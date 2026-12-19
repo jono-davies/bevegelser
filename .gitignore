@@ -1,0 +1,8 @@
+build/
+dist/
+test/build/
+plugin.dylib
+plugin.so
+plugin.dll
+.DS_Store
+compile_flags.txt

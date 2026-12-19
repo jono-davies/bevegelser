@@ -1,0 +1,174 @@
+// JSON round-trip tests. Needs jansson (from the Rack SDK).
+#include <cstdlib>
+#include <cstring>
+#include <string>
+#include "check.hpp"
+#include "Compiled.hpp"
+#include "DemoSong.hpp"
+#include "DefaultSong.hpp"
+#include "SongJson.hpp"
+
+using namespace mv;
+
+static std::string dump(json_t* j) {
+	char* s = json_dumps(j, JSON_SORT_KEYS | JSON_INDENT(1));
+	std::string out = s ? s : "";
+	std::free(s);
+	return out;
+}
+
+TEST(round_trip) {
+	Song song = makeDemoSong();
+	song.endMode = EndMode::LoopSong;
+	song.beatsPerBar = 3;
+	song.lanes[2].invert = true;
+	song.lanes[0].slew = 0.25f;
+	// One of everything unusual.
+	Event e;
+	e.lane = 1;
+	e.type = EventType::Ramp;
+	e.from = previousValue();
+	e.anchor = Anchor::End;
+	e.start = 96;
+	e.length = WHOLE_LENGTH;
+	e.pass = PassCond::EveryNth;
+	e.passN = 3;
+	song.parts[1].events.push_back(e);
+	Event b;
+	b.lane = 5;
+	b.type = EventType::Burst;
+	b.burstCount = 7;
+	b.repeatBars = 2;
+	song.songEvents.push_back(b);
+	Event w;
+	w.lane = 6;
+	w.type = EventType::Wave;
+	w.shape = WaveShape::Random;
+	w.cycles = 3.5f;
+	w.phase = 0.25f;
+	song.parts[0].events.push_back(w);
+
+	json_t* j1 = songToJson(song);
+	Song loaded;
+	CHECK(songFromJson(j1, loaded));
+	json_t* j2 = songToJson(loaded);
+	CHECK(dump(j1) == dump(j2));
+	CHECK(dump(j1).size() > 1000);
+
+	CHECK_EQ(loaded.parts.size(), 5);
+	CHECK_EQ(loaded.sections.size(), 5);
+	CHECK(loaded.lanes[0].name == "VOL");
+	CHECK(loaded.lanes[2].kind == LaneKind::Gate);
+	CHECK(loaded.endMode == EndMode::LoopSong);
+	CHECK(std::isnan(loaded.parts[1].events.back().from));
+	CHECK(loaded.parts[1].events.back().anchor == Anchor::End);
+	CHECK(loaded.songEvents.back().burstCount == 7);
+
+	// The loaded song plays identically.
+	std::shared_ptr<const CompiledSong> a = compile(song), c = compile(loaded);
+	CHECK_EQ(a->total, c->total);
+	bool same = true;
+	for (int lane = 0; lane < NUM_LANES; lane++) {
+		for (int64_t t = 0; t < a->total; t += 37) {
+			if (a->cvAt(lane, (double) t) != c->cvAt(lane, (double) t))
+				same = false;
+			if (a->gateAt(lane, (double) t) != c->gateAt(lane, (double) t))
+				same = false;
+		}
+		if (a->lanes[lane].triggers != c->lanes[lane].triggers)
+			same = false;
+	}
+	CHECK(same);
+
+	json_decref(j1);
+	json_decref(j2);
+}
+
+// Loading runs the cell converter. A song already in cell form must come back unchanged.
+TEST(cell_song_round_trip) {
+	Song song = makeExampleSong();
+	setCellHold(cellRef(song, 3, 5), 1.f);
+	json_t* j = songToJson(song);
+	std::string before = dump(j);
+	Song loaded;
+	CHECK(songFromJson(j, loaded));
+	json_decref(j);
+	normaliseSong(loaded);
+	json_t* j2 = songToJson(loaded);
+	std::string after = dump(j2);
+	json_decref(j2);
+	CHECK(before == after);
+	if (before != after) {
+		size_t i = 0;
+		while (i < before.size() && i < after.size() && before[i] == after[i])
+			i++;
+		size_t from = i > 200 ? i - 200 : 0;
+		std::printf("--- before:\n%s\n--- after:\n%s\n", before.substr(from, 320).c_str(), after.substr(from, 320).c_str());
+	}
+
+	Song blank = makeDefaultSong();
+	json_t* j3 = songToJson(blank);
+	Song loaded2;
+	CHECK(songFromJson(j3, loaded2));
+	normaliseSong(loaded2);
+	json_t* j4 = songToJson(loaded2);
+	CHECK(dump(j3) == dump(j4));
+	json_decref(j3);
+	json_decref(j4);
+}
+
+TEST(bad_input) {
+	Song s;
+	CHECK(!songFromJson(NULL, s));
+	json_t* arr = json_array();
+	CHECK(!songFromJson(arr, s));
+	json_decref(arr);
+
+	// Wrong types and out-of-range values fall back to safe defaults.
+	json_error_t err;
+	json_t* j = json_loads(
+		"{\"beatsPerBar\": 99, \"beatUnit\": 5, \"ppqn\": 7, \"endMode\": \"nope\","
+		" \"lanes\": [{\"kind\": 3, \"name\": 12}, \"x\"],"
+		" \"parts\": [{\"bars\": 0, \"events\": [{\"lane\": 40, \"type\": \"zzz\", \"length\": -9}, 5]}],"
+		" \"sections\": [{\"part\": 0, \"repeats\": 1000}, {\"part\": 9}],"
+		" \"songEvents\": \"no\"}",
+		0, &err);
+	CHECK(j != NULL);
+	CHECK(songFromJson(j, s));
+	CHECK_EQ(s.beatsPerBar, 16);
+	CHECK_EQ(s.beatUnit, 4);
+	CHECK_EQ(s.ppqn, 4);
+	CHECK(s.endMode == EndMode::Stop);
+	CHECK(s.lanes[0].kind == LaneKind::CV);
+	CHECK_EQ(s.parts.size(), 1);
+	CHECK_EQ(s.parts[0].bars, 1);
+	CHECK_EQ(s.parts[0].events.size(), 1);
+	CHECK_EQ(s.parts[0].events[0].lane, NUM_LANES - 1);
+	CHECK_EQ(s.parts[0].events[0].length, WHOLE_LENGTH);
+	CHECK_EQ(s.sections.size(), 1); // the one pointing at a missing part is dropped
+	CHECK_EQ(s.sections[0].repeats, 32);
+	CHECK(s.songEvents.empty());
+	CHECK(compile(s)->total > 0);
+	json_decref(j);
+}
+
+TEST(play_state_json) {
+	PlayState st;
+	st.pos = 1234.5;
+	st.running = true;
+	st.started = true;
+	json_t* j = playStateToJson(st);
+	PlayState back;
+	playStateFromJson(j, back);
+	CHECK_EQ(back.pos, 1234.5);
+	CHECK(back.running && back.started);
+	json_decref(j);
+}
+
+int main() {
+	RUN(round_trip);
+	RUN(cell_song_round_trip);
+	RUN(bad_input);
+	RUN(play_state_json);
+	return report();
+}

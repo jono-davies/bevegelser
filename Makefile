@@ -1,0 +1,23 @@
+# Movements — VCV Rack 2 plugin.
+#   make            build the plugin
+#   make install    build and copy it into your Rack plugins folder
+#   make -C test    run the engine tests
+RACK_DIR ?= $(HOME)/Rack-SDK
+
+FLAGS += -Isrc
+CFLAGS +=
+CXXFLAGS +=
+LDFLAGS +=
+
+# `make SELFTEST=1` builds in the scripted UI self-test (see src/SelfTest.cpp). Not for release.
+ifdef SELFTEST
+	FLAGS += -DMOVEMENTS_SELFTEST
+endif
+
+SOURCES += $(wildcard src/*.cpp)
+SOURCES += $(wildcard src/core/*.cpp)
+
+DISTRIBUTABLES += res
+DISTRIBUTABLES += $(wildcard LICENSE*)
+
+include $(RACK_DIR)/plugin.mk

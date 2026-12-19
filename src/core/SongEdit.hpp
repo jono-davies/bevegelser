@@ -1,0 +1,497 @@
+// Movements — editing helpers shared by the UI. No Rack dependencies.
+#pragma once
+#include <algorithm>
+#include <cstdint>
+#include <cstdio>
+#include <string>
+#include "Song.hpp"
+
+namespace mv {
+
+// Where an event sits inside its scope, in ticks from the scope start.
+// end == start for point events (trigger, set).
+struct EventSpan {
+	int64_t start = 0;
+	int64_t end = 0;
+};
+
+inline bool isPointEvent(EventType t) {
+	return t == EventType::Trigger || t == EventType::Set;
+}
+
+inline int64_t songTicks(const Song& s) {
+	int64_t total = 0;
+	for (size_t i = 0; i < s.sections.size(); i++) {
+		const Section& sec = s.sections[i];
+		if (sec.part < 0 || sec.part >= (int) s.parts.size())
+			continue;
+		total += (int64_t) std::max(1, s.parts[sec.part].bars) * s.barTicks() * std::max(1, sec.repeats);
+	}
+	return total;
+}
+
+inline int64_t sectionStartTick(const Song& s, int index) {
+	int64_t total = 0;
+	for (int i = 0; i < index && i < (int) s.sections.size(); i++) {
+		const Section& sec = s.sections[i];
+		if (sec.part < 0 || sec.part >= (int) s.parts.size())
+			continue;
+		total += (int64_t) std::max(1, s.parts[sec.part].bars) * s.barTicks() * std::max(1, sec.repeats);
+	}
+	return total;
+}
+
+// First occurrence of the event in a scope of scopeLen ticks.
+// Returns false if it falls outside the scope (and so is not played).
+inline bool eventSpan(const Event& e, int64_t scopeLen, EventSpan& out) {
+	int64_t start = e.anchor == Anchor::End ? scopeLen - e.start : e.start;
+	if (start < 0 || start >= scopeLen)
+		return false;
+	out.start = start;
+	if (isPointEvent(e.type))
+		out.end = start;
+	else if (e.length < 0)
+		out.end = scopeLen;
+	else
+		out.end = start + e.length;
+	return true;
+}
+
+inline int64_t snapTick(double tick, int grid) {
+	if (grid <= 1)
+		return (int64_t) std::floor(tick + 0.5);
+	return (int64_t) std::floor(tick / grid + 0.5) * grid;
+}
+
+// Place the event so that it starts `start` ticks into the scope, keeping its anchor.
+inline void setEventStart(Event& e, int64_t start, int64_t scopeLen) {
+	if (start < 0)
+		start = 0;
+	if (start > scopeLen - 1)
+		start = scopeLen - 1;
+	e.start = (int) (e.anchor == Anchor::End ? scopeLen - start : start);
+}
+
+// Set both ends. A whole-length event becomes a fixed-length one.
+inline void setEventSpan(Event& e, int64_t start, int64_t end, int64_t scopeLen) {
+	setEventStart(e, start, scopeLen);
+	if (!isPointEvent(e.type))
+		e.length = (int) std::max<int64_t>(1, end - start);
+}
+
+inline Event defaultEvent(LaneKind kind, int lane, int64_t start, int barTicks) {
+	Event e;
+	e.lane = lane;
+	e.start = (int) start;
+	e.length = barTicks;
+	if (kind == LaneKind::Gate) {
+		e.type = EventType::Gate;
+	}
+	else {
+		e.type = EventType::Ramp;
+		e.from = previousValue();
+		e.to = 1.f;
+	}
+	return e;
+}
+
+// Change an event's type, keeping what carries over and filling in sensible values.
+inline void setEventType(Event& e, EventType type, int barTicks) {
+	bool wasPoint = isPointEvent(e.type);
+	e.type = type;
+	if (wasPoint && !isPointEvent(type) && e.length >= 0 && e.length < 1)
+		e.length = barTicks;
+	if (type == EventType::Wave && std::isnan(e.from))
+		e.from = 0.f;
+}
+
+// ---------------------------------------------------------------- cells
+// The module's editing model: every part holds exactly one event per lane,
+// covering the whole part. It is one of three things:
+//   Hold    (EventType::Set)     the lane sits at `to` for the whole section
+//   Ramp    (EventType::Ramp)    slides from `from` to `to` over the section
+//   Trigger (EventType::Trigger) a pulse as the section starts; `from` between pulses
+enum class CellType { Hold, Ramp, Trigger };
+
+inline float clampNorm(float v) {
+	if (!(v > 0.f))
+		return 0.f; // also turns -0 and NaN into a plain 0
+	return v > 1.f ? 1.f : v;
+}
+
+// Where 0 V sits in a lane's range, normalised (clamped into the range).
+inline float zeroNorm(const Lane& l) {
+	float range = l.max - l.min;
+	return range != 0.f ? clampNorm((0.f - l.min) / range) : 0.f;
+}
+
+inline CellType cellType(const Event& e) {
+	if (e.type == EventType::Ramp)
+		return CellType::Ramp;
+	if (e.type == EventType::Trigger)
+		return CellType::Trigger;
+	return CellType::Hold;
+}
+
+inline void setCellHold(Event& e, float value) {
+	e.type = EventType::Set;
+	e.from = e.to = clampNorm(value);
+}
+
+inline Event defaultCell(const Lane& l, int lane) {
+	Event e;
+	e.lane = lane;
+	e.start = 0;
+	e.length = WHOLE_LENGTH;
+	e.curve = 0.f;
+	setCellHold(e, zeroNorm(l));
+	return e;
+}
+
+// Change what a cell does, carrying its value over where that makes sense.
+inline void setCellType(Event& e, CellType type, const Lane& l) {
+	CellType cur = cellType(e);
+	if (cur == type)
+		return;
+	float value = cur == CellType::Trigger ? zeroNorm(l) : clampNorm(e.to);
+	switch (type) {
+		case CellType::Hold:
+			setCellHold(e, value);
+			break;
+		case CellType::Ramp:
+			e.type = EventType::Ramp;
+			e.from = value;
+			e.to = value < 0.5f ? 1.f : 0.f;
+			e.curve = 0.f;
+			e.sCurve = false;
+			break;
+		case CellType::Trigger:
+			e.type = EventType::Trigger;
+			e.from = zeroNorm(l);
+			e.to = 1.f;
+			break;
+	}
+}
+
+inline const Event* findCell(const Part& p, int lane) {
+	for (size_t i = 0; i < p.events.size(); i++) {
+		if (p.events[i].lane == lane)
+			return &p.events[i];
+	}
+	return NULL;
+}
+
+// The cell for a lane in a part (a copy; the default if the part has none).
+inline Event cellValue(const Song& s, int part, int lane) {
+	if (part >= 0 && part < (int) s.parts.size()) {
+		const Event* e = findCell(s.parts[part], lane);
+		if (e)
+			return *e;
+	}
+	return defaultCell(s.lanes[lane < 0 || lane >= NUM_LANES ? 0 : lane], lane);
+}
+
+// The cell for a lane in a part, created if missing. `part` must be valid.
+inline Event& cellRef(Song& s, int part, int lane) {
+	Part& p = s.parts[part];
+	for (size_t i = 0; i < p.events.size(); i++) {
+		if (p.events[i].lane == lane)
+			return p.events[i];
+	}
+	p.events.push_back(defaultCell(s.lanes[lane], lane));
+	return p.events.back();
+}
+
+// Give a part its full set of cells (keeps any it already has).
+inline void fillCells(Song& s, int part) {
+	for (int lane = 0; lane < NUM_LANES; lane++)
+		cellRef(s, part, lane);
+}
+
+// Change a lane's voltage range, keeping every cell at the same voltage where it still fits.
+inline void setLaneRange(Song& s, int lane, float min, float max) {
+	Lane& l = s.lanes[lane];
+	float oldMin = l.min, oldRange = l.max - l.min;
+	float range = max - min;
+	l.min = min;
+	l.max = max;
+	l.rest = zeroNorm(l);
+	for (size_t p = 0; p < s.parts.size(); p++) {
+		for (size_t i = 0; i < s.parts[p].events.size(); i++) {
+			Event& e = s.parts[p].events[i];
+			if (e.lane != lane)
+				continue;
+			float* values[2] = {&e.from, &e.to};
+			for (int k = 0; k < 2; k++) {
+				if (std::isnan(*values[k]))
+					continue;
+				float volts = oldMin + *values[k] * oldRange;
+				*values[k] = range != 0.f ? clampNorm((volts - min) / range) : 0.f;
+			}
+			if (e.type == EventType::Trigger)
+				e.to = 1.f;
+		}
+	}
+}
+
+// Bring any song into the cell model: one whole-section event per lane per part,
+// every lane a CV lane, nothing song-wide. Songs saved by earlier versions keep
+// the first thing each lane did in each part; the rest is dropped.
+inline void normaliseSong(Song& s) {
+	LaneKind oldKind[NUM_LANES];
+	bool inverted[NUM_LANES];
+	for (int i = 0; i < NUM_LANES; i++) {
+		Lane& l = s.lanes[i];
+		oldKind[i] = l.kind;
+		inverted[i] = l.kind == LaneKind::Gate && l.invert;
+		if (l.kind == LaneKind::Gate) {
+			l.kind = LaneKind::CV;
+			l.min = 0.f;
+			l.max = l.gateLevel > 0.f ? l.gateLevel : 10.f;
+		}
+		l.invert = false;
+		l.rest = zeroNorm(l);
+	}
+	for (size_t p = 0; p < s.parts.size(); p++) {
+		Part& part = s.parts[p];
+		std::vector<Event> cells;
+		for (int lane = 0; lane < NUM_LANES; lane++) {
+			const Lane& l = s.lanes[lane];
+			const Event* pick = NULL;
+			for (size_t i = 0; i < part.events.size(); i++) {
+				const Event& e = part.events[i];
+				if (e.lane != lane)
+					continue;
+				bool trig = e.type == EventType::Trigger || e.type == EventType::Burst;
+				if (kindOf(e.type) != oldKind[lane] && !(trig && oldKind[lane] == LaneKind::CV))
+					continue;
+				if (!pick || (e.anchor == Anchor::Start && (pick->anchor != Anchor::Start || e.start < pick->start)))
+					pick = &e;
+			}
+			Event c = defaultCell(l, lane);
+			if (pick) {
+				switch (pick->type) {
+					case EventType::Gate:
+						setCellHold(c, inverted[lane] ? 0.f : 1.f);
+						break;
+					case EventType::Trigger:
+					case EventType::Burst:
+						setCellType(c, CellType::Trigger, l);
+						break;
+					case EventType::Set:
+						setCellHold(c, pick->to);
+						break;
+					case EventType::Ramp:
+					case EventType::Wave:
+						c.type = EventType::Ramp;
+						c.from = std::isnan(pick->from) ? zeroNorm(l) : clampNorm(pick->from);
+						c.to = clampNorm(pick->to);
+						c.curve = pick->type == EventType::Ramp ? std::max(-1.f, std::min(1.f, pick->curve)) : 0.f;
+						c.sCurve = pick->type == EventType::Ramp && pick->sCurve;
+						break;
+				}
+			}
+			cells.push_back(c);
+		}
+		part.events.swap(cells);
+	}
+	s.songEvents.clear();
+}
+
+inline std::string partLetter(int index) {
+	return std::string(1, char('A' + (index % 26)));
+}
+
+// "A" or "A INTRO": the letter, plus the name if the part has been given one.
+inline std::string partLabel(const Song& s, int part, const char* gap = " ") {
+	std::string out = partLetter(part);
+	if (part >= 0 && part < (int) s.parts.size() && !s.parts[part].name.empty())
+		out += gap + s.parts[part].name;
+	return out;
+}
+
+inline int addPart(Song& s, int bars = 4) {
+	if ((int) s.parts.size() >= MAX_PARTS)
+		return -1;
+	Part p;
+	p.bars = bars;
+	p.colour = (int) s.parts.size() % 8;
+	s.parts.push_back(p); // no name: the letter is enough until the user gives one
+	fillCells(s, (int) s.parts.size() - 1);
+	return (int) s.parts.size() - 1;
+}
+
+inline int duplicatePart(Song& s, int index) {
+	if (index < 0 || index >= (int) s.parts.size() || (int) s.parts.size() >= MAX_PARTS)
+		return -1;
+	Part p = s.parts[index];
+	p.colour = (int) s.parts.size() % 8;
+	s.parts.push_back(p);
+	return (int) s.parts.size() - 1;
+}
+
+// Remove a part, the sections that play it, and fix up the remaining indices.
+inline bool removePart(Song& s, int index) {
+	if (index < 0 || index >= (int) s.parts.size())
+		return false;
+	s.parts.erase(s.parts.begin() + index);
+	std::vector<Section> kept;
+	for (size_t i = 0; i < s.sections.size(); i++) {
+		Section sec = s.sections[i];
+		if (sec.part == index)
+			continue;
+		if (sec.part > index)
+			sec.part--;
+		kept.push_back(sec);
+	}
+	s.sections.swap(kept);
+	return true;
+}
+
+inline bool insertSection(Song& s, int at, int part, int repeats = 1) {
+	if ((int) s.sections.size() >= MAX_SECTIONS || part < 0 || part >= (int) s.parts.size())
+		return false;
+	at = std::max(0, std::min(at, (int) s.sections.size()));
+	Section sec;
+	sec.part = part;
+	sec.repeats = repeats;
+	s.sections.insert(s.sections.begin() + at, sec);
+	return true;
+}
+
+// Keep letters tidy after sections are added, removed or moved.
+// While no part has been given a name, letters simply run A, B, C... from left
+// to right: parts are reordered by where they first appear in the song, and
+// parts no section plays are dropped. Once any part has a name, nothing is
+// re-lettered (a new part just takes the next unused letter).
+// Returns true if anything changed.
+inline bool relabelParts(Song& s) {
+	for (size_t i = 0; i < s.parts.size(); i++) {
+		if (!s.parts[i].name.empty())
+			return false;
+	}
+	if (s.sections.empty())
+		return false;
+	std::vector<int> newIndex(s.parts.size(), -1);
+	std::vector<Part> ordered;
+	for (size_t i = 0; i < s.sections.size(); i++) {
+		int p = s.sections[i].part;
+		if (p < 0 || p >= (int) s.parts.size())
+			continue;
+		if (newIndex[p] < 0) {
+			newIndex[p] = (int) ordered.size();
+			ordered.push_back(s.parts[p]);
+		}
+	}
+	bool changed = ordered.size() != s.parts.size();
+	for (size_t i = 0; i < newIndex.size() && !changed; i++)
+		changed = newIndex[i] != (int) i;
+	if (!changed)
+		return false;
+	for (size_t i = 0; i < s.sections.size(); i++) {
+		int p = s.sections[i].part;
+		if (p >= 0 && p < (int) newIndex.size())
+			s.sections[i].part = newIndex[p];
+	}
+	s.parts.swap(ordered);
+	return true;
+}
+
+// Copy what every lane does in part `from` into the part played by `section`.
+// A one-time copy: the two stay independent, and the section keeps its own
+// letter, name, length and colour. If the section shares its part with other
+// sections, it is given its own part first so that they are not changed.
+inline bool copySettingsToSection(Song& s, int from, int section) {
+	if (section < 0 || section >= (int) s.sections.size() || from < 0 || from >= (int) s.parts.size())
+		return false;
+	int to = s.sections[section].part;
+	if (to < 0 || to >= (int) s.parts.size() || to == from)
+		return false;
+	int uses = 0;
+	for (size_t i = 0; i < s.sections.size(); i++)
+		uses += s.sections[i].part == to ? 1 : 0;
+	if (uses > 1) {
+		int p = duplicatePart(s, to);
+		if (p < 0)
+			return false;
+		s.sections[section].part = p;
+		to = p;
+	}
+	s.parts[to].events = s.parts[from].events;
+	fillCells(s, to);
+	return true;
+}
+
+// Insert a section with a letter of its own (blank, all lanes at 0 V).
+// Returns the new part's index before any re-lettering, or -1.
+inline int insertNewSection(Song& s, int at, int bars) {
+	if ((int) s.sections.size() >= MAX_SECTIONS)
+		return -1;
+	if ((int) s.parts.size() >= MAX_PARTS)
+		relabelParts(s); // drops letters nothing plays, if that is allowed
+	// A free colour, so the new section doesn't look like a neighbour.
+	bool used[8] = {};
+	for (size_t i = 0; i < s.parts.size(); i++)
+		used[s.parts[i].colour & 7] = true;
+	int p = addPart(s, bars);
+	if (p < 0)
+		return -1;
+	for (int c = 0; c < 8; c++) {
+		if (!used[c]) {
+			s.parts[p].colour = c;
+			break;
+		}
+	}
+	insertSection(s, at, p);
+	return p;
+}
+
+inline bool moveSection(Song& s, int from, int to) {
+	int n = (int) s.sections.size();
+	if (from < 0 || from >= n)
+		return false;
+	to = std::max(0, std::min(to, n - 1));
+	if (from == to)
+		return false;
+	Section sec = s.sections[from];
+	s.sections.erase(s.sections.begin() + from);
+	s.sections.insert(s.sections.begin() + to, sec);
+	return true;
+}
+
+// "5.3" style position (bar.beat, both from 1) for a tick.
+// "1:04", or "1:02:03" from an hour up.
+inline std::string formatDuration(double seconds) {
+	if (!(seconds >= 0.0))
+		seconds = 0.0;
+	long total = (long) (seconds + 0.5);
+	char buf[32];
+	if (total >= 3600)
+		std::snprintf(buf, sizeof(buf), "%ld:%02ld:%02ld", total / 3600, (total / 60) % 60, total % 60);
+	else
+		std::snprintf(buf, sizeof(buf), "%ld:%02ld", total / 60, total % 60);
+	return buf;
+}
+
+inline std::string formatBarBeat(int64_t tick, const Song& s) {
+	int bar = s.barTicks();
+	int beat = bar / std::max(1, s.beatsPerBar);
+	char buf[32];
+	std::snprintf(buf, sizeof(buf), "%d.%d", (int) (tick / bar) + 1, (int) ((tick % bar) / beat) + 1);
+	return buf;
+}
+
+// Parse "5" or "5.3" into ticks. Returns -1 if it can't be read.
+inline int64_t parseBarBeat(const std::string& text, const Song& s) {
+	int b = 0, bt = 1;
+	int n = std::sscanf(text.c_str(), "%d.%d", &b, &bt);
+	if (n < 1 || b < 1)
+		return -1;
+	if (n < 2 || bt < 1)
+		bt = 1;
+	int bar = s.barTicks();
+	int beat = bar / std::max(1, s.beatsPerBar);
+	return (int64_t) (b - 1) * bar + (int64_t) (bt - 1) * beat;
+}
+
+} // namespace mv

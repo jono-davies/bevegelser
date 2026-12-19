@@ -1,0 +1,1203 @@
+// Unit tests for the Movements engine. No Rack or jansson needed.
+#include "check.hpp"
+#include "Compiled.hpp"
+#include "DemoSong.hpp"
+#include "DefaultSong.hpp"
+#include "Engine.hpp"
+
+using namespace mv;
+
+static const int BAR = 384; // 4/4
+
+// ---------- builders ----------
+
+static Event evSet(int lane, int start, float v) {
+	Event e;
+	e.lane = lane;
+	e.type = EventType::Set;
+	e.start = start;
+	e.to = v;
+	return e;
+}
+static Event evRamp(int lane, int start, int length, float from, float to) {
+	Event e;
+	e.lane = lane;
+	e.type = EventType::Ramp;
+	e.start = start;
+	e.length = length;
+	e.from = from;
+	e.to = to;
+	return e;
+}
+static Event evWave(int lane, int length, WaveShape shape, float cycles) {
+	Event e;
+	e.lane = lane;
+	e.type = EventType::Wave;
+	e.length = length;
+	e.shape = shape;
+	e.cycles = cycles;
+	e.from = 0.f;
+	e.to = 1.f;
+	return e;
+}
+static Event evGate(int lane, int start, int length) {
+	Event e;
+	e.lane = lane;
+	e.type = EventType::Gate;
+	e.start = start;
+	e.length = length;
+	return e;
+}
+static Event evTrig(int lane, int start) {
+	Event e;
+	e.lane = lane;
+	e.type = EventType::Trigger;
+	e.start = start;
+	return e;
+}
+static int rawPart(Song& s, int bars) {
+	Part p;
+	p.bars = bars;
+	s.parts.push_back(p);
+	return (int) s.parts.size() - 1;
+}
+static void addSection(Song& s, int part, int repeats = 1) {
+	Section sec;
+	sec.part = part;
+	sec.repeats = repeats;
+	s.sections.push_back(sec);
+}
+// One part of `bars` bars, played once.
+static Song single(int bars) {
+	Song s;
+	addSection(s, rawPart(s, bars));
+	return s;
+}
+
+// Drives an engine with a 120 BPM clock at 48 kHz and counts output edges.
+struct Rig {
+	Engine e;
+	EngineOutput out;
+	float dt;
+	int samplesPerPulse;
+	bool first;
+	bool connected;
+	int rises[NUM_LANES];
+	int trigs[NUM_LANES];
+	bool wasHigh[NUM_LANES];
+	int barRises, partRises, endRises;
+	bool barHigh, partHigh, endHigh;
+
+	explicit Rig(const Song& song, int ppqn = 4) {
+		dt = 1.f / 48000.f;
+		samplesPerPulse = 24000 / ppqn; // 120 BPM
+		first = true;
+		connected = true;
+		for (int i = 0; i < NUM_LANES; i++) {
+			rises[i] = trigs[i] = 0;
+			wasHigh[i] = false;
+		}
+		barRises = partRises = endRises = 0;
+		barHigh = partHigh = endHigh = false;
+		e.setSong(compile(song));
+	}
+	void step(bool edge) {
+		e.process(dt, connected, edge, out);
+		for (int i = 0; i < NUM_LANES; i++) {
+			bool high = out.lane[i] > 5.f;
+			if (high && !wasHigh[i])
+				rises[i]++;
+			wasHigh[i] = high;
+			if (out.laneTrig[i])
+				trigs[i]++;
+		}
+		if (out.bar > 5.f && !barHigh) barRises++;
+		if (out.part > 5.f && !partHigh) partRises++;
+		if (out.end > 5.f && !endHigh) endRises++;
+		barHigh = out.bar > 5.f;
+		partHigh = out.part > 5.f;
+		endHigh = out.end > 5.f;
+	}
+	void idle(int samples) {
+		for (int i = 0; i < samples; i++)
+			step(false);
+	}
+	// n clock pulses. Always returns on the sample of the last pulse, so the
+	// position is exactly on the pulse grid.
+	void run(int n) {
+		for (int i = 0; i < n; i++) {
+			if (!first)
+				idle(samplesPerPulse - 1);
+			first = false;
+			step(true);
+		}
+	}
+};
+
+// ---------- compiler and evaluator ----------
+
+TEST(layout) {
+	std::shared_ptr<const CompiledSong> c = compile(makeDemoSong());
+	CHECK_EQ(c->barTicks, BAR);
+	CHECK_EQ(c->ticksPerPulse, 24);
+	CHECK_EQ(c->total, 32 * BAR);
+	CHECK_EQ(c->spans.size(), 5);
+	CHECK_EQ(c->spans[3].start, 24 * BAR);
+	CHECK_EQ(c->spanAt(0), 0);
+	CHECK_EQ(c->spanAt(8 * BAR), 1);
+	CHECK_EQ(c->spanAt(8 * BAR - 1), 0);
+	CHECK_EQ(c->spanAt(1e9), 4);
+
+	Song s = single(2);
+	s.beatsPerBar = 6;
+	s.beatUnit = 8;
+	CHECK_EQ(compile(s)->barTicks, 288);
+	CHECK_EQ(compile(Song())->total, 0);
+	CHECK_EQ(compile(Song())->spanAt(0), -1);
+}
+
+TEST(cv_ramp_set_rest) {
+	Song s = single(4);
+	s.lanes[1].rest = 0.25f;
+	s.parts[0].events.push_back(evRamp(0, 0, 2 * BAR, 0.f, 1.f));
+	s.parts[0].events.push_back(evSet(2, BAR, 0.7f));
+	std::shared_ptr<const CompiledSong> c = compile(s);
+	CHECK_NEAR(c->cvAt(0, 0), 0.0, 1e-6);
+	CHECK_NEAR(c->cvAt(0, BAR), 0.5, 1e-6);
+	CHECK_NEAR(c->cvAt(0, 2 * BAR), 1.0, 1e-6);
+	CHECK_NEAR(c->cvAt(0, 3 * BAR), 1.0, 1e-6); // holds after finishing
+	CHECK_NEAR(c->cvAt(1, 100), 0.25, 1e-6);    // no events: rest value
+	CHECK_NEAR(c->cvAt(2, BAR - 1), 0.0, 1e-6);
+	CHECK_NEAR(c->cvAt(2, BAR), 0.7, 1e-6);
+	// The search hint gives the same answers going forwards and backwards.
+	int hint = -1;
+	CHECK_NEAR(c->cvAt(2, BAR + 5, &hint), 0.7, 1e-6);
+	CHECK_NEAR(c->cvAt(2, BAR + 6, &hint), 0.7, 1e-6);
+	CHECK_NEAR(c->cvAt(2, 3, &hint), 0.0, 1e-6);
+}
+
+TEST(cv_previous) {
+	Song s = single(4);
+	s.parts[0].events.push_back(evSet(0, 0, 0.6f));
+	s.parts[0].events.push_back(evRamp(0, 2 * BAR, BAR, previousValue(), 0.f));
+	// "previous" taken from a ramp that is still in progress
+	s.parts[0].events.push_back(evRamp(1, 0, 4 * BAR, 0.f, 1.f));
+	s.parts[0].events.push_back(evRamp(1, 2 * BAR, BAR, previousValue(), 0.f));
+	// "previous" with nothing before it: rest
+	s.lanes[2].rest = 0.4f;
+	s.parts[0].events.push_back(evRamp(2, 0, BAR, previousValue(), 1.f));
+	std::shared_ptr<const CompiledSong> c = compile(s);
+	CHECK_NEAR(c->cvAt(0, 2 * BAR), 0.6, 1e-6);
+	CHECK_NEAR(c->cvAt(0, 2 * BAR + BAR / 2), 0.3, 1e-6);
+	CHECK_NEAR(c->cvAt(0, 3 * BAR), 0.0, 1e-6);
+	CHECK_NEAR(c->cvAt(1, 2 * BAR - 1), 0.5, 2e-3);
+	CHECK_NEAR(c->cvAt(1, 2 * BAR), 0.5, 1e-6);
+	CHECK_NEAR(c->cvAt(1, 3 * BAR), 0.0, 1e-6);
+	CHECK_NEAR(c->cvAt(2, 0), 0.4, 1e-6);
+	CHECK_NEAR(c->cvAt(2, BAR / 2), 0.7, 1e-6);
+}
+
+TEST(cv_curves) {
+	CHECK_NEAR(shapeCurve(0.5f, 0.f, false), 0.5, 1e-6);
+	CHECK(shapeCurve(0.5f, 1.f, false) < 0.001f);  // exponential: slow then fast
+	CHECK(shapeCurve(0.5f, -1.f, false) > 0.95f);  // logarithmic: fast then slow
+	CHECK_NEAR(shapeCurve(0.25f, 0.f, true), 0.15625, 1e-6);
+	CHECK_NEAR(shapeCurve(0.f, 0.7f, false), 0.0, 1e-6);
+	CHECK_NEAR(shapeCurve(1.f, 0.7f, false), 1.0, 1e-6);
+	CHECK_NEAR(shapeCurve(1.f, -0.7f, false), 1.0, 1e-6);
+}
+
+TEST(cv_wave) {
+	Song s = single(8);
+	s.parts[0].events.push_back(evWave(0, 4 * BAR, WaveShape::Triangle, 2.f));
+	s.parts[0].events.push_back(evWave(1, 4 * BAR, WaveShape::Saw, 2.f));
+	s.parts[0].events.push_back(evWave(2, 4 * BAR, WaveShape::Square, 2.f));
+	s.parts[0].events.push_back(evWave(3, 4 * BAR, WaveShape::Sine, 1.f));
+	std::shared_ptr<const CompiledSong> c = compile(s);
+	CHECK_NEAR(c->cvAt(0, 0), 0.0, 1e-6);
+	CHECK_NEAR(c->cvAt(0, BAR / 2), 0.5, 1e-6);
+	CHECK_NEAR(c->cvAt(0, BAR), 1.0, 1e-6);
+	CHECK_NEAR(c->cvAt(0, 2 * BAR), 0.0, 1e-6);
+	CHECK_NEAR(c->cvAt(0, 6 * BAR), 0.0, 1e-4); // held after the end
+	CHECK_NEAR(c->cvAt(1, BAR), 0.5, 1e-6);
+	CHECK_NEAR(c->cvAt(1, 6 * BAR), 1.0, 1e-4); // saw ends high
+	CHECK_NEAR(c->cvAt(2, 10), 1.0, 1e-6);
+	CHECK_NEAR(c->cvAt(2, BAR + 10), 0.0, 1e-6);
+	CHECK_NEAR(c->cvAt(2, 6 * BAR), 0.0, 1e-6); // square ends low
+	CHECK_NEAR(c->cvAt(3, 0), 0.0, 1e-6);
+	CHECK_NEAR(c->cvAt(3, 2 * BAR), 1.0, 1e-6);
+
+	// Random steps: one value per cycle, in range, the same every time.
+	Song r = single(4);
+	r.parts[0].events.push_back(evWave(0, 4 * BAR, WaveShape::Random, 4.f));
+	std::shared_ptr<const CompiledSong> a = compile(r), b = compile(r);
+	bool varies = false;
+	for (int bar = 0; bar < 4; bar++) {
+		float v = a->cvAt(0, bar * BAR + 5);
+		CHECK(v >= 0.f && v <= 1.f);
+		CHECK_EQ(v, a->cvAt(0, bar * BAR + 300));
+		CHECK_EQ(v, b->cvAt(0, bar * BAR + 5));
+		if (v != a->cvAt(0, 5))
+			varies = true;
+	}
+	CHECK(varies);
+}
+
+TEST(cv_anchor_and_whole_length) {
+	Song s = single(4);
+	Event riser = evRamp(0, BAR, WHOLE_LENGTH, 0.f, 1.f);
+	riser.anchor = Anchor::End; // the last bar of the part
+	s.parts[0].events.push_back(riser);
+	s.parts[0].events.push_back(evRamp(1, 0, WHOLE_LENGTH, 0.f, 1.f));
+	CHECK_NEAR(compile(s)->cvAt(0, 3 * BAR - 1), 0.0, 1e-6);
+	CHECK_NEAR(compile(s)->cvAt(0, 3 * BAR + BAR / 2), 0.5, 1e-6);
+	CHECK_NEAR(compile(s)->cvAt(1, 2 * BAR), 0.5, 1e-6);
+	// The riser stays on the last bar when the part gets longer.
+	s.parts[0].bars = 6;
+	CHECK_NEAR(compile(s)->cvAt(0, 5 * BAR + BAR / 2), 0.5, 1e-6);
+	CHECK_NEAR(compile(s)->cvAt(1, 3 * BAR), 0.5, 1e-6);
+}
+
+TEST(cv_song_scope_merges_with_parts) {
+	Song s;
+	int a = rawPart(s, 4);
+	addSection(s, a, 2);
+	s.parts[a].events.push_back(evSet(0, 0, 0.2f));
+	s.songEvents.push_back(evSet(0, 0, 0.9f));        // same tick as the part's: part wins
+	s.songEvents.push_back(evSet(0, 2 * BAR, 0.9f));
+	std::shared_ptr<const CompiledSong> c = compile(s);
+	CHECK_NEAR(c->cvAt(0, 0), 0.2, 1e-6);
+	CHECK_NEAR(c->cvAt(0, 2 * BAR), 0.9, 1e-6);
+	CHECK_NEAR(c->cvAt(0, 4 * BAR), 0.2, 1e-6); // second pass of the part
+	CHECK_NEAR(c->cvAt(0, 7 * BAR), 0.2, 1e-6);
+}
+
+TEST(gates) {
+	Song s;
+	int a = rawPart(s, 4);
+	addSection(s, a, 2);
+	s.parts[a].events.push_back(evGate(4, BAR, BAR + 100));
+	s.parts[a].events.push_back(evGate(4, 2 * BAR, BAR / 2)); // overlaps: OR-ed
+	Event late = evGate(5, 3 * BAR, 4 * BAR);                 // runs past the part end
+	late.pass = PassCond::First;
+	s.parts[a].events.push_back(late);
+	// Wrong kind for the lane: kept in the song, not played.
+	s.parts[a].events.push_back(evRamp(6, 0, BAR, 0.f, 1.f));
+	s.parts[a].events.push_back(evGate(0, 0, BAR));
+	std::shared_ptr<const CompiledSong> c = compile(s);
+	CHECK(!c->gateAt(4, BAR - 1));
+	CHECK(c->gateAt(4, BAR));
+	CHECK(c->gateAt(4, 2 * BAR + BAR / 2 - 1));
+	CHECK(!c->gateAt(4, 2 * BAR + BAR / 2));
+	CHECK_EQ(c->lanes[4].gates.size(), 2); // one merged interval per pass
+	CHECK(c->gateAt(5, 4 * BAR - 1));
+	CHECK(!c->gateAt(5, 4 * BAR)); // clipped at the end of its pass
+	CHECK(!c->gateAt(5, 7 * BAR + 10));
+	CHECK(c->lanes[6].cv.empty());
+	CHECK(c->lanes[6].gates.empty());
+	CHECK(c->lanes[0].gates.empty());
+	CHECK(!c->gateAt(0, 10));
+}
+
+TEST(triggers_repeat_burst_pass) {
+	Song s;
+	int a = rawPart(s, 8);
+	addSection(s, a, 4);
+	Event every2 = evTrig(4, 0);
+	every2.repeatBars = 2;
+	every2.pass = PassCond::First;
+	s.parts[a].events.push_back(every2);
+	Event burst;
+	burst.lane = 5;
+	burst.type = EventType::Burst;
+	burst.start = BAR;
+	burst.length = BAR;
+	burst.burstCount = 4;
+	burst.pass = PassCond::Last;
+	s.parts[a].events.push_back(burst);
+	Event nth = evTrig(6, 0);
+	nth.pass = PassCond::EveryNth;
+	nth.passN = 2;
+	s.parts[a].events.push_back(nth);
+	Event notFirst = evTrig(7, 0);
+	notFirst.pass = PassCond::NotFirst;
+	s.parts[a].events.push_back(notFirst);
+	Event hidden = evTrig(7, 9 * BAR); // beyond the end of the part
+	s.parts[a].events.push_back(hidden);
+
+	std::shared_ptr<const CompiledSong> c = compile(s);
+	const int64_t PASS = 8 * BAR;
+	const std::vector<int64_t>& t4 = c->lanes[4].triggers;
+	CHECK_EQ(t4.size(), 4);
+	if (t4.size() == 4) {
+		CHECK_EQ(t4[0], 0);
+		CHECK_EQ(t4[1], 2 * BAR);
+		CHECK_EQ(t4[3], 6 * BAR);
+	}
+	const std::vector<int64_t>& t5 = c->lanes[5].triggers;
+	CHECK_EQ(t5.size(), 4);
+	if (t5.size() == 4) {
+		CHECK_EQ(t5[0], 3 * PASS + BAR);
+		CHECK_EQ(t5[1], 3 * PASS + BAR + 96);
+		CHECK_EQ(t5[3], 3 * PASS + BAR + 288);
+	}
+	const std::vector<int64_t>& t6 = c->lanes[6].triggers;
+	CHECK_EQ(t6.size(), 2);
+	if (t6.size() == 2) {
+		CHECK_EQ(t6[0], PASS);
+		CHECK_EQ(t6[1], 3 * PASS);
+	}
+	CHECK_EQ(c->lanes[7].triggers.size(), 3);
+	CHECK(!c->truncated);
+}
+
+// ---------- transport ----------
+
+TEST(demo_song_plays_through) {
+	Rig r(makeDemoSong());
+	r.e.setRunning(true);
+
+	// Before the first clock: CV shows its starting value, gates stay low.
+	r.idle(100);
+	CHECK(!r.e.hasStarted());
+	CHECK_NEAR(r.out.lane[0], 0.0, 1e-6);
+	CHECK_NEAR(r.out.lane[7], 0.0, 1e-6); // PAN: 0.5 of -5..+5 V
+	CHECK_EQ(r.trigs[4], 0);
+
+	r.run(1);
+	CHECK(r.e.hasStarted());
+	CHECK_EQ(r.e.position(), 0);
+	CHECK_EQ(r.trigs[4], 1); // the event on tick 0 fires on the first clock
+	CHECK_EQ(r.barRises, 1);
+	CHECK_EQ(r.partRises, 1);
+
+	r.run(4 * 16); // bar 5
+	CHECK_EQ(r.e.position(), 4 * BAR);
+	CHECK_NEAR(r.out.lane[0], 0.5, 1e-3); // 0.8 * 0.5^4 of 10 V
+	CHECK_NEAR(r.out.lane[3], 10.0, 1e-6); // bass in
+	CHECK_NEAR(r.out.lane[2], 0.0, 1e-6);
+
+	r.run(4 * 16); // bar 9: verse
+	CHECK_EQ(r.e.section(), 1);
+	CHECK_NEAR(r.out.lane[0], 8.0, 1e-3);
+	CHECK_NEAR(r.out.lane[1], 5.0, 1e-3);
+	CHECK_NEAR(r.out.lane[2], 10.0, 1e-6);
+	CHECK_NEAR(r.out.lane[7], -3.0, 1e-3);
+	CHECK_NEAR(r.out.index, 1.0 / 12.0, 1e-6);
+	CHECK_NEAR(r.out.phase, 0.0, 1e-6);
+
+	r.run(4 * 16); // bar 13: halfway through the verse
+	CHECK_NEAR(r.out.phase, 5.0, 1e-3);
+
+	r.run(20 * 16); // to the end of bar 32
+	CHECK_EQ(r.e.position(), 32 * BAR);
+	CHECK(r.e.hasEnded());
+	CHECK(!r.e.isRunning());
+	r.idle(200);
+	CHECK_EQ(r.endRises, 1);
+	CHECK_EQ(r.barRises, 32);
+	CHECK_EQ(r.partRises, 5);
+	CHECK_EQ(r.trigs[4], 5);  // one per part
+	CHECK_EQ(r.trigs[5], 8);  // every 4 bars
+	CHECK_EQ(r.rises[2], 2);  // drums: verse+chorus, then the outro
+	CHECK_EQ(r.rises[3], 1);  // bass: one unbroken gate
+	CHECK_NEAR(r.out.lane[0], 0.0, 1e-3); // faded out, and held
+	CHECK_NEAR(r.out.lane[2], 0.0, 1e-6);
+
+	// Further clocks do nothing once ended; run again restarts from the top.
+	r.run(8);
+	CHECK_EQ(r.e.position(), 32 * BAR);
+	r.idle(100);
+	r.e.setRunning(true);
+	r.run(1);
+	CHECK_EQ(r.e.position(), 0);
+	CHECK_EQ(r.trigs[4], 6);
+}
+
+TEST(clock_interpolation) {
+	Rig r(makeDemoSong());
+	r.e.setRunning(true);
+	r.run(1);
+	r.idle(3000);
+	CHECK_EQ(r.e.position(), 0); // no tempo known yet: hold
+	r.idle(2999);
+	r.step(true);
+	r.first = false;
+	CHECK_EQ(r.e.position(), 24);
+	CHECK_NEAR(r.e.clockPeriod(), 0.125, 1e-4);
+
+	// Glides between pulses.
+	double last = r.e.position();
+	bool monotonic = true;
+	for (int i = 0; i < 3000; i++) {
+		r.step(false);
+		if (r.e.position() < last)
+			monotonic = false;
+		last = r.e.position();
+	}
+	CHECK(monotonic);
+	CHECK_NEAR(r.e.position(), 36.0, 0.05);
+
+	// If the clock is late, wait just short of the next pulse tick.
+	r.idle(20000);
+	CHECK(r.e.position() < 48.0);
+	CHECK(r.e.position() > 47.9);
+	r.step(true);
+	CHECK_EQ(r.e.position(), 48);
+}
+
+TEST(reset_and_stop) {
+	Rig r(makeDemoSong());
+	r.e.setRunning(true);
+	r.run(40);
+	CHECK_EQ(r.e.position(), 39 * 24);
+
+	// Stopped: clocks are ignored and outputs hold.
+	r.e.setRunning(false);
+	float bass = r.out.lane[3];
+	r.run(10);
+	CHECK_EQ(r.e.position(), 39 * 24);
+	CHECK_EQ(r.out.lane[3], bass);
+	r.e.setRunning(true);
+	r.run(1);
+	CHECK_EQ(r.e.position(), 40 * 24);
+
+	// Reset between pulses: back to the top, waiting; the next clock plays tick 0.
+	r.idle(100);
+	r.e.reset();
+	r.idle(100);
+	CHECK(!r.e.hasStarted());
+	CHECK_EQ(r.e.position(), 0);
+	int before = r.trigs[4];
+	r.step(true);
+	CHECK(r.e.hasStarted());
+	CHECK_EQ(r.e.position(), 0);
+	CHECK_EQ(r.trigs[4], before + 1);
+	r.run(3);
+	CHECK_EQ(r.e.position(), 3 * 24);
+
+	// Reset together with a clock pulse (reset first): that pulse plays tick 0 at once,
+	// so the song stays in step with whatever sent both.
+	r.idle(100);
+	r.e.reset();
+	before = r.trigs[4];
+	r.step(true);
+	CHECK(r.e.hasStarted());
+	CHECK_EQ(r.e.position(), 0);
+	CHECK_EQ(r.trigs[4], before + 1);
+	r.step(true); // a second edge inside the 1 ms window does not advance
+	CHECK(r.e.position() < 1);
+
+	// The other order: the clock pulse lands a sample before the reset.
+	r.idle(2000);
+	r.step(true);
+	CHECK(r.e.position() > 0);
+	r.e.reset();
+	before = r.trigs[4];
+	r.step(false);
+	CHECK(r.e.hasStarted());
+	CHECK(r.e.position() < 1);
+	CHECK_EQ(r.trigs[4], before + 1);
+	r.first = false;
+	r.run(2);
+	CHECK_EQ(r.e.position(), 2 * 24);
+
+	// Rest-when-stopped option.
+	r.e.settings.restWhenStopped = true;
+	r.run(5 * 16);
+	CHECK(r.out.lane[3] > 5.f);
+	r.e.setRunning(false);
+	r.idle(10);
+	CHECK_EQ(r.out.lane[3], 0);
+	CHECK_NEAR(r.out.lane[0], 0.0, 1e-6);
+}
+
+// A: 1 bar, B: 1 bar, C: 1 bar, each with a trigger on its first tick (lanes 4, 5, 6).
+static Song abc(int aRepeats = 1, int aBars = 1) {
+	Song s;
+	int a = rawPart(s, aBars), b = rawPart(s, 1), c = rawPart(s, 1);
+	s.parts[a].events.push_back(evTrig(4, 0));
+	s.parts[b].events.push_back(evTrig(5, 0));
+	s.parts[c].events.push_back(evTrig(6, 0));
+	addSection(s, a, aRepeats);
+	addSection(s, b);
+	addSection(s, c);
+	return s;
+}
+
+TEST(loop_section) {
+	Rig r(abc());
+	r.e.setRunning(true);
+	r.e.setLoop(true);
+	r.run(1 + 48); // three bars of clock, all spent in A
+	CHECK_EQ(r.e.section(), 0);
+	CHECK_EQ(r.e.position(), 0);
+	CHECK_EQ(r.trigs[4], 4);
+	CHECK_EQ(r.trigs[5], 0);
+	CHECK_EQ(r.partRises, 4);
+	r.e.setLoop(false);
+	r.run(16);
+	CHECK_EQ(r.e.section(), 1);
+	CHECK_EQ(r.trigs[5], 1);
+
+	// Looping a repeated section loops all of its passes.
+	Rig r2(abc(2));
+	r2.e.setRunning(true);
+	r2.e.setLoop(true);
+	r2.run(1 + 16);
+	CHECK_EQ(r2.e.pass(), 1);
+	r2.run(16);
+	CHECK_EQ(r2.e.position(), 0);
+	CHECK_EQ(r2.e.pass(), 0);
+}
+
+TEST(cue) {
+	{ // At the end of the current play-through of the part.
+		Rig r(abc(2, 2));
+		r.e.setRunning(true);
+		r.run(1);
+		r.e.cueSection(2);
+		CHECK_EQ(r.e.cuedSection(), 2);
+		r.run(31);
+		CHECK_EQ(r.e.section(), 0);
+		r.run(1);
+		CHECK_EQ(r.e.section(), 2);
+		CHECK_EQ(r.e.position(), 5 * BAR);
+		CHECK_EQ(r.e.cuedSection(), -1);
+		CHECK_EQ(r.trigs[4], 1);
+		CHECK_EQ(r.trigs[5], 0); // skipped
+		CHECK_EQ(r.trigs[6], 1);
+	}
+	{ // At the next bar.
+		Rig r(abc(2, 2));
+		r.e.settings.cueBoundary = CueBoundary::NextBar;
+		r.e.setRunning(true);
+		r.run(1);
+		r.e.cueSection(2);
+		r.run(16);
+		CHECK_EQ(r.e.position(), 5 * BAR);
+		CHECK_EQ(r.trigs[6], 1);
+	}
+	{ // Immediately.
+		Rig r(abc(2, 2));
+		r.e.settings.cueBoundary = CueBoundary::Immediately;
+		r.e.setRunning(true);
+		r.run(3);
+		r.idle(3000); // halfway between pulses
+		r.e.cueSection(1);
+		r.step(false);
+		CHECK_EQ(r.e.section(), 1);
+		CHECK_NEAR(r.e.position(), 4 * BAR + 12, 0.1); // still on the pulse grid
+		CHECK_EQ(r.trigs[5], 1);
+		r.idle(2998);
+		r.step(true);
+		CHECK_EQ(r.e.position(), 4 * BAR + 24);
+	}
+	{ // Next / previous step through sections; the last one clamps.
+		Rig r(abc());
+		r.e.setRunning(true);
+		r.run(1);
+		r.e.cueNext();
+		CHECK_EQ(r.e.cuedSection(), 1);
+		r.e.cueNext();
+		r.e.cueNext();
+		CHECK_EQ(r.e.cuedSection(), 2);
+		r.e.cuePrev();
+		CHECK_EQ(r.e.cuedSection(), 1);
+		// A cue beats the loop, and the loop then holds the new section.
+		r.e.setLoop(true);
+		r.run(16);
+		CHECK_EQ(r.e.section(), 1);
+		r.run(16);
+		CHECK_EQ(r.e.section(), 1);
+		CHECK_EQ(r.trigs[5], 2);
+	}
+	{ // Stopped: a cue moves the playhead at once and plays from there.
+		Rig r(abc());
+		r.e.cueSection(2);
+		CHECK_EQ(r.e.position(), 2 * BAR);
+		r.e.setRunning(true);
+		r.run(1);
+		CHECK_EQ(r.e.position(), 2 * BAR);
+		CHECK_EQ(r.trigs[6], 1);
+		CHECK_EQ(r.trigs[4], 0);
+	}
+}
+
+TEST(end_modes) {
+	Song s = abc();
+	s.endMode = EndMode::LoopSong;
+	Rig r(s);
+	r.e.setRunning(true);
+	r.run(1 + 2 * 48);
+	CHECK(r.e.isRunning());
+	CHECK_EQ(r.e.position(), 0);
+	CHECK_EQ(r.endRises, 2);
+	CHECK_EQ(r.trigs[4], 3);
+	CHECK_EQ(r.trigs[6], 2);
+
+	s.endMode = EndMode::LoopLast;
+	Rig r2(s);
+	r2.e.setRunning(true);
+	r2.run(1 + 48 + 16);
+	CHECK(r2.e.isRunning());
+	CHECK_EQ(r2.e.section(), 2);
+	CHECK_EQ(r2.e.position(), 2 * BAR);
+	CHECK_EQ(r2.trigs[4], 1);
+	CHECK_EQ(r2.trigs[6], 3);
+	CHECK_EQ(r2.endRises, 2);
+}
+
+TEST(locate) {
+	Rig r(makeDemoSong());
+	r.e.locate(8 * BAR); // verse
+	r.idle(10);
+	CHECK_NEAR(r.out.lane[1], 5.0, 1e-3); // CV shows the value there straight away
+	CHECK_NEAR(r.out.lane[2], 0.0, 1e-6); // gates wait for the first clock
+	r.e.setRunning(true);
+	r.run(1);
+	CHECK_EQ(r.e.position(), 8 * BAR);
+	CHECK_EQ(r.trigs[4], 1);
+	CHECK_NEAR(r.out.lane[2], 10.0, 1e-6);
+	CHECK_NEAR(r.out.lane[0], 8.0, 1e-3); // the fade-in's end value is held
+	r.run(1);
+	CHECK_EQ(r.e.position(), 8 * BAR + 24);
+	// Mid-song, mid-gate: gates come up, skipped triggers do not fire.
+	r.e.setRunning(false);
+	r.e.locate(20 * BAR);
+	r.e.setRunning(true);
+	r.run(1);
+	CHECK_NEAR(r.out.lane[2], 10.0, 1e-6);
+	CHECK_EQ(r.trigs[4], 1);
+	CHECK_EQ(r.trigs[5], 0);
+}
+
+TEST(internal_tempo) {
+	Song s = single(1);
+	s.parts[0].events.push_back(evTrig(4, 0));
+	s.parts[0].events.push_back(evTrig(5, 192));
+	Rig r(s);
+	r.connected = false;
+	r.e.settings.internalBpm = 120.f;
+	r.e.setRunning(true);
+	r.idle(48000); // one second = half a bar
+	CHECK_NEAR(r.e.position(), 192.0, 0.5);
+	CHECK_EQ(r.trigs[4], 1);
+	r.idle(48100);
+	CHECK(r.e.hasEnded());
+	CHECK_EQ(r.trigs[5], 1);
+	CHECK_EQ(r.endRises, 1);
+}
+
+TEST(lane_options) {
+	Song s = single(2);
+	s.lanes[0].slew = 1.f; // one second across the full 10 V
+	s.parts[0].events.push_back(evSet(0, 24, 1.f));
+	s.lanes[1].mute = true;
+	s.parts[0].events.push_back(evSet(1, 0, 1.f));
+	s.lanes[1].rest = 0.3f;
+	s.lanes[4].invert = true;
+	s.lanes[4].gateLevel = 5.f;
+	s.parts[0].events.push_back(evGate(4, 24, 24));
+	s.lanes[5].mute = true;
+	s.parts[0].events.push_back(evGate(5, 0, BAR));
+	s.parts[0].events.push_back(evTrig(6, 48));
+	Rig r(s);
+	r.e.setRunning(true);
+	r.run(1);
+	CHECK_NEAR(r.out.lane[0], 0.0, 1e-6);
+	CHECK_NEAR(r.out.lane[1], 3.0, 1e-4);  // muted CV: rest value
+	CHECK_NEAR(r.out.lane[4], 5.0, 1e-6);  // inverted: high when idle
+	CHECK_NEAR(r.out.lane[5], 0.0, 1e-6);  // muted gate
+	r.run(1);
+	CHECK_NEAR(r.out.lane[4], 0.0, 1e-6);
+	r.idle(4800); // 0.1 s after the jump to 10 V
+	CHECK_NEAR(r.out.lane[0], 1.0, 0.01);
+	r.idle(1199);
+	r.first = false;
+
+	// Trigger length: 1 ms at 48 kHz.
+	int high = 0;
+	r.step(true);
+	for (int i = 0; i < 200; i++) {
+		if (r.out.lane[6] > 5.f)
+			high++;
+		r.step(false);
+	}
+	CHECK(high >= 47 && high <= 49);
+}
+
+TEST(retrigger_option) {
+	Song s = single(4);
+	s.parts[0].events.push_back(evGate(4, 0, BAR));
+	s.parts[0].events.push_back(evGate(4, BAR, BAR)); // starts as the first one ends
+	Rig a(s);
+	a.e.setRunning(true);
+	a.run(40);
+	CHECK_EQ(a.rises[4], 1);
+	Rig b(s);
+	b.e.settings.retriggerGates = true;
+	b.e.setRunning(true);
+	b.run(40);
+	CHECK_EQ(b.rises[4], 2);
+}
+
+TEST(song_swap_while_playing) {
+	Song s = abc();
+	Rig r(s);
+	r.e.setRunning(true);
+	r.run(1 + 16); // on B's first tick; its trigger has fired
+	CHECK_EQ(r.trigs[5], 1);
+	s.parts[1].events.push_back(evTrig(7, 48));
+	r.e.setSong(compile(s));
+	r.idle(10);
+	CHECK_EQ(r.e.position() >= BAR, 1);
+	CHECK_EQ(r.trigs[5], 1); // not fired twice
+	r.run(2);
+	CHECK_EQ(r.trigs[7], 1); // the new event plays
+
+	// Song gets shorter than the playhead.
+	Song shortSong = single(1);
+	r.e.setSong(compile(shortSong));
+	r.idle(10);
+	CHECK(r.e.position() <= BAR);
+}
+
+TEST(clock_resolutions) {
+	Song s = single(1);
+	s.parts[0].events.push_back(evTrig(4, 0));
+	s.parts[0].events.push_back(evTrig(4, 100)); // off the pulse grid
+	s.parts[0].events.push_back(evTrig(4, 200));
+	s.ppqn = 1;
+	Rig r(s, 1);
+	r.e.setRunning(true);
+	r.run(5);
+	CHECK(r.e.hasEnded());
+	CHECK_EQ(r.trigs[4], 3);
+
+	s.ppqn = 24;
+	Rig r24(s, 24);
+	r24.e.setRunning(true);
+	r24.run(1 + 96);
+	CHECK(r24.e.hasEnded());
+	CHECK_EQ(r24.trigs[4], 3);
+}
+
+TEST(seconds_per_tick) {
+	Song s = single(4);
+	const float at120 = 60.f / (120.f * 96.f);
+	Rig r(s);
+	r.e.setRunning(true);
+	// Clock patched but no pulses yet: rate unknown.
+	CHECK_NEAR(r.e.secondsPerTick(true), 0.f, 1e-9);
+	// No clock patched: the internal tempo.
+	CHECK_NEAR(r.e.secondsPerTick(false), at120, 1e-9);
+	r.e.settings.internalBpm = 60.f;
+	CHECK_NEAR(r.e.secondsPerTick(false), 2.f * at120, 1e-9);
+	// After a few pulses at 120 BPM the measured rate matches.
+	r.run(6);
+	CHECK_NEAR(r.e.secondsPerTick(true), at120, 1e-6);
+	// Halve the tempo: the estimate follows straight away.
+	r.samplesPerPulse *= 2;
+	r.run(3);
+	CHECK_NEAR(r.e.secondsPerTick(true), 2.f * at120, 1e-6);
+
+	// 24 PPQN clock at 120 BPM gives the same answer.
+	Song s24 = single(4);
+	s24.ppqn = 24;
+	Rig r24(s24, 24);
+	r24.e.setRunning(true);
+	r24.run(30);
+	CHECK_NEAR(r24.e.secondsPerTick(true), at120, 1e-6);
+}
+
+// ---------- cells: one setting per lane per section ----------
+
+TEST(new_sections_get_their_own_letter) {
+	// Unnamed song: insert after A. Letters run A..F left to right and the new one is blank.
+	Song s = makeDefaultSong();
+	setCellHold(cellRef(s, 0, 0), 1.f); // A: lane 1 at max
+	setCellHold(cellRef(s, 1, 0), 0.5f); // B: lane 1 at half
+	s.parts[1].bars = 4;
+	int p = insertNewSection(s, 1, 8);
+	CHECK_EQ(p, 5);
+	CHECK(relabelParts(s));
+	CHECK_EQ((int) s.parts.size(), 6);
+	CHECK_EQ((int) s.sections.size(), 6);
+	for (int i = 0; i < 6; i++)
+		CHECK_EQ(s.sections[i].part, i); // A B C D E F in order, no letter twice
+	CHECK_EQ(cellValue(s, 0, 0).to, 1.f);  // A unchanged
+	CHECK_EQ(cellValue(s, 1, 0).to, 0.f);  // the new B is blank
+	CHECK_EQ(s.parts[1].bars, 8);
+	CHECK_EQ(cellValue(s, 2, 0).to, 0.5f); // the old B is now C, with its settings
+	CHECK_EQ(s.parts[2].bars, 4);
+	// Editing the new section touches nothing else.
+	setCellHold(cellRef(s, 1, 3), 1.f);
+	CHECK_EQ(cellValue(s, 0, 3).to, 0.f);
+	CHECK_EQ(cellValue(s, 2, 3).to, 0.f);
+	CHECK(!relabelParts(s)); // already tidy
+
+	// Moving a section re-letters too; a repeated letter stays shared.
+	s.sections[4].part = 0; // A B C D A F
+	relabelParts(s);        // the old E is dropped: A B C D A E
+	CHECK_EQ((int) s.parts.size(), 5);
+	CHECK_EQ(s.sections[4].part, 0);
+	CHECK_EQ(s.sections[5].part, 4);
+	moveSection(s, 0, 2);   // B C A D A E -> re-lettered A B C D C E
+	relabelParts(s);
+	CHECK_EQ(s.sections[0].part, 0);
+	CHECK_EQ(s.sections[2].part, 2);
+	CHECK_EQ(s.sections[4].part, 2);
+	CHECK_EQ(cellValue(s, 2, 0).to, 1.f); // the section that had lane 1 at max is now C
+
+	// With a custom name anywhere, nothing is re-lettered: the new one takes the next free letter.
+	Song n = makeDefaultSong();
+	n.parts[2].name = "DROP";
+	setCellHold(cellRef(n, 0, 0), 1.f);
+	p = insertNewSection(n, 0, 8);
+	CHECK_EQ(p, 5);
+	CHECK(!relabelParts(n));
+	CHECK_EQ(n.sections[0].part, 5); // F, at the front
+	CHECK_EQ(n.sections[1].part, 0); // A still A
+	CHECK_EQ(n.sections[3].part, 2);
+	CHECK_EQ(cellValue(n, 5, 0).to, 0.f);
+	CHECK_EQ(cellValue(n, 0, 0).to, 1.f);
+
+	// Sixteen letters is the limit.
+	Song full = makeDefaultSong();
+	for (int i = 0; i < 11; i++)
+		CHECK(insertNewSection(full, 0, 4) >= 0);
+	CHECK_EQ((int) full.parts.size(), MAX_PARTS);
+	CHECK_EQ(insertNewSection(full, 0, 4), -1);
+}
+
+TEST(copy_settings_keeps_sections_separate) {
+	Song s = makeDefaultSong();
+	s.parts[0].name = "INTRO";
+	s.parts[0].bars = 16;
+	setCellHold(cellRef(s, 0, 0), 1.f);
+	setCellType(cellRef(s, 0, 1), CellType::Trigger, s.lanes[1]);
+	Part before = s.parts[2];
+	CHECK(copySettingsToSection(s, 0, 2)); // section 3 (C) takes A's settings
+	CHECK_EQ(s.sections[2].part, 2);       // still C
+	CHECK(s.parts[2].name.empty());        // A's name is not copied
+	CHECK_EQ(s.parts[2].bars, before.bars);
+	CHECK_EQ(s.parts[2].colour, before.colour);
+	CHECK_EQ(cellValue(s, 2, 0).to, 1.f);
+	CHECK(cellType(cellValue(s, 2, 1)) == CellType::Trigger);
+	CHECK_EQ((int) s.parts.size(), 5);
+	// Changing either afterwards leaves the other alone.
+	setCellHold(cellRef(s, 2, 0), 0.25f);
+	CHECK_EQ(cellValue(s, 0, 0).to, 1.f);
+	setCellHold(cellRef(s, 0, 3), 1.f);
+	CHECK_EQ(cellValue(s, 2, 3).to, 0.f);
+	CHECK(!copySettingsToSection(s, 2, 2)); // from itself: nothing to do
+
+	// A section that shares its letter (older songs) is separated first.
+	Song o = makeDefaultSong();
+	o.sections[3].part = 1; // A B C B E
+	setCellHold(cellRef(o, 0, 0), 1.f);
+	CHECK(copySettingsToSection(o, 0, 3));
+	CHECK_EQ(o.sections[3].part, 5);
+	CHECK_EQ(cellValue(o, 5, 0).to, 1.f);
+	CHECK_EQ(cellValue(o, 1, 0).to, 0.f); // the other B is untouched
+}
+
+TEST(default_song) {
+	Song s = makeDefaultSong();
+	CHECK_EQ((int) s.parts.size(), 5);
+	CHECK_EQ((int) s.sections.size(), 5);
+	for (int p = 0; p < 5; p++) {
+		CHECK_EQ((int) s.parts[p].events.size(), NUM_LANES);
+		CHECK(s.parts[p].name.empty());
+		CHECK_EQ(s.sections[p].part, p);
+	}
+	for (int i = 0; i < NUM_LANES; i++) {
+		CHECK(s.lanes[i].kind == LaneKind::CV);
+		CHECK(s.lanes[i].name == std::string(1, char('1' + i)));
+	}
+	std::shared_ptr<const CompiledSong> c = compile(s);
+	CHECK_EQ(c->total, (int64_t) 40 * BAR);
+	for (int i = 0; i < NUM_LANES; i++) {
+		CHECK_NEAR(c->cvAt(i, 0.0), 0.f, 1e-6);
+		CHECK_NEAR(c->cvAt(i, 20.5 * BAR), 0.f, 1e-6);
+		CHECK(c->lanes[i].triggers.empty());
+	}
+}
+
+TEST(cells_do_not_carry_over) {
+	Song s = makeDefaultSong();
+	setCellHold(cellRef(s, 1, 0), 0.8f); // B: lane 1 at 8 V
+	Event& r = cellRef(s, 2, 0);         // C: ramp 2 V to 10 V
+	setCellType(r, CellType::Ramp, s.lanes[0]);
+	r.from = 0.2f;
+	r.to = 1.f;
+	std::shared_ptr<const CompiledSong> c = compile(s);
+	CHECK_NEAR(c->cvAt(0, 4.0 * BAR), 0.f, 1e-6);    // A
+	CHECK_NEAR(c->cvAt(0, 8.0 * BAR), 0.8f, 1e-6);   // B from its first tick
+	CHECK_NEAR(c->cvAt(0, 15.9 * BAR), 0.8f, 1e-6);
+	CHECK_NEAR(c->cvAt(0, 16.0 * BAR), 0.2f, 1e-6);  // C starts at its own value
+	CHECK_NEAR(c->cvAt(0, 20.0 * BAR), 0.6f, 1e-4);
+	CHECK_NEAR(c->cvAt(0, 24.0 * BAR), 0.f, 1e-6);   // D is back at 0 V
+	CHECK_NEAR(c->cvAt(1, 10.0 * BAR), 0.f, 1e-6);   // other lanes untouched
+}
+
+TEST(cell_type_changes) {
+	Song s = makeDefaultSong();
+	const Lane& l = s.lanes[0];
+	Event e = defaultCell(l, 0);
+	CHECK(cellType(e) == CellType::Hold);
+	CHECK_NEAR(e.to, 0.f, 1e-6);
+	setCellType(e, CellType::Ramp, l); // from 0 V: ramps up to max
+	CHECK(cellType(e) == CellType::Ramp);
+	CHECK_NEAR(e.from, 0.f, 1e-6);
+	CHECK_NEAR(e.to, 1.f, 1e-6);
+	setCellType(e, CellType::Hold, l); // keeps the end value
+	CHECK_NEAR(e.to, 1.f, 1e-6);
+	setCellType(e, CellType::Ramp, l); // from max: ramps down
+	CHECK_NEAR(e.from, 1.f, 1e-6);
+	CHECK_NEAR(e.to, 0.f, 1e-6);
+	setCellType(e, CellType::Trigger, l);
+	CHECK(cellType(e) == CellType::Trigger);
+	CHECK_NEAR(e.from, 0.f, 1e-6);
+	setCellType(e, CellType::Hold, l);
+	CHECK_NEAR(e.to, 0.f, 1e-6);
+	CHECK_EQ(e.start, 0);
+	CHECK_EQ(e.length, WHOLE_LENGTH);
+}
+
+TEST(trigger_cell_on_any_lane) {
+	Song s = makeDefaultSong();
+	setCellType(cellRef(s, 1, 2), CellType::Trigger, s.lanes[2]); // B, lane 3
+	s.sections[1].repeats = 2;
+	Rig r(s);
+	r.e.setRunning(true);
+	float peak = 0.f;
+	int highSamples = 0;
+	for (int pulse = 0; pulse < 48 * 16 + 4; pulse++) {
+		for (int i = 0; i < r.samplesPerPulse; i++) {
+			r.step(i == 0);
+			peak = std::max(peak, r.out.lane[2]);
+			if (r.out.lane[2] > 5.f)
+				highSamples++;
+		}
+	}
+	CHECK(r.e.hasEnded());
+	CHECK_EQ(r.trigs[2], 2); // once per pass of B
+	CHECK_NEAR(peak, 10.f, 1e-6);
+	CHECK(highSamples >= 2 * 40 && highSamples <= 2 * 60); // two 1 ms pulses at 48 kHz
+	CHECK_EQ(r.trigs[0], 0);
+}
+
+TEST(lane_range_keeps_volts) {
+	Song s = makeDefaultSong();
+	setCellHold(cellRef(s, 0, 0), 0.3f); // 3 V
+	setLaneRange(s, 0, -5.f, 5.f);
+	CHECK_NEAR(cellRef(s, 0, 0).to, 0.8f, 1e-6); // still 3 V
+	CHECK_NEAR(cellRef(s, 1, 0).to, 0.5f, 1e-6); // untouched cells stay at 0 V
+	CHECK_NEAR(s.lanes[0].rest, 0.5f, 1e-6);
+	setLaneRange(s, 0, 0.f, 1.f);
+	CHECK_NEAR(cellRef(s, 0, 0).to, 1.f, 1e-6); // 3 V no longer fits: clamps to the top
+}
+
+TEST(older_songs_are_converted) {
+	Song s = makeDemoSong();
+	normaliseSong(s);
+	CHECK(s.songEvents.empty());
+	for (int i = 0; i < NUM_LANES; i++)
+		CHECK(s.lanes[i].kind == LaneKind::CV);
+	for (size_t p = 0; p < s.parts.size(); p++) {
+		CHECK_EQ((int) s.parts[p].events.size(), NUM_LANES);
+		for (int lane = 0; lane < NUM_LANES; lane++) {
+			const Event& e = s.parts[p].events[lane];
+			CHECK_EQ(e.lane, lane);
+			CHECK_EQ(e.start, 0);
+			CHECK_EQ(e.length, WHOLE_LENGTH);
+			CHECK(e.type == EventType::Set || e.type == EventType::Ramp || e.type == EventType::Trigger);
+			CHECK(e.from >= 0.f && e.from <= 1.f && e.to >= 0.f && e.to <= 1.f);
+		}
+	}
+	// Converting twice changes nothing more.
+	Song again = s;
+	normaliseSong(again);
+	for (size_t p = 0; p < s.parts.size(); p++) {
+		for (int lane = 0; lane < NUM_LANES; lane++) {
+			CHECK(again.parts[p].events[lane].type == s.parts[p].events[lane].type);
+			CHECK_NEAR(again.parts[p].events[lane].to, s.parts[p].events[lane].to, 1e-6);
+		}
+	}
+	// The example song is already in cell form and compiles to the expected length.
+	Song ex = makeExampleSong();
+	CHECK_EQ(compile(ex)->total, (int64_t) 40 * BAR);
+	CHECK_NEAR(compile(ex)->cvAt(7, 0.0), 0.5f, 1e-6); // PAN rests at 0 V in a -5..+5 range
+}
+
+TEST(run_and_clock_arriving_together) {
+	// The clock source starts: its first pulse lands a sample before run is switched on.
+	Rig r(single(4));
+	r.step(true);
+	CHECK(!r.e.hasStarted());
+	r.e.setRunning(true);
+	r.step(false);
+	CHECK(r.e.hasStarted());
+	CHECK_EQ(r.e.position(), 0);
+	r.first = false;
+	r.run(4);
+	CHECK_EQ(r.e.position(), 4 * 24); // in step: pulse n is tick 24n
+
+	// Run switched on long after the last pulse: wait for the next one.
+	Rig r2(single(4));
+	r2.step(true);
+	r2.idle(12000);
+	r2.e.setRunning(true);
+	r2.idle(500);
+	CHECK(!r2.e.hasStarted());
+	r2.step(true);
+	CHECK(r2.e.hasStarted());
+	CHECK_EQ(r2.e.position(), 0);
+}
+
+TEST(late_start_and_reset_pulses) {
+	// Playing, then the clock module is stopped and started again. Its reset pulse
+	// arrives 10 ms after its first clock pulse: that pulse was still tick 0.
+	Rig r(single(4));
+	r.e.setRunning(true);
+	r.run(6);
+	r.idle(48000);
+	CHECK(r.e.clockStalled());
+	CHECK(r.e.clockJustStarted());
+	r.step(true);              // first pulse of the new run
+	r.idle(480);               // 10 ms
+	CHECK(!r.e.clockStalled());
+	CHECK(r.e.clockJustStarted());
+	r.e.reset();
+	r.step(false);
+	CHECK(r.e.hasStarted());
+	CHECK(r.e.position() < 1);
+	r.idle(r.samplesPerPulse - 482);
+	r.step(true);
+	CHECK_EQ(r.e.position(), 24);
+	r.run(3);
+	CHECK_EQ(r.e.position(), 4 * 24);
+	r.idle(48000 / 2);
+	CHECK(!r.e.clockJustStarted() || r.e.clockStalled());
+
+	// Reset arriving after two pulses of the new run (still inside the window).
+	r.idle(48000);
+	r.step(true);
+	r.idle(r.samplesPerPulse - 1);
+	r.step(true);
+	r.idle(100);
+	r.e.reset();
+	r.step(false);
+	CHECK(r.e.position() >= 24 && r.e.position() < 25);
+	r.idle(r.samplesPerPulse - 102);
+	r.step(true);
+	CHECK_EQ(r.e.position(), 2 * 24);
+
+	// A reset in the middle of steady playing is not a late start: wait for the next pulse.
+	r.run(8);
+	r.idle(480);
+	r.e.reset();
+	r.step(false);
+	CHECK(!r.e.hasStarted());
+	r.idle(r.samplesPerPulse - 482);
+	r.step(true);
+	CHECK(r.e.hasStarted());
+	CHECK_EQ(r.e.position(), 0);
+}
+
+TEST(clock_stalled) {
+	Rig r(single(4));
+	r.e.setRunning(true);
+	r.idle(48000 / 4);
+	CHECK(!r.e.clockStalled()); // a quarter of a second in: too soon to say
+	r.idle(48000 / 2);
+	CHECK(r.e.clockStalled());  // no pulses at all for over half a second
+	r.run(8);
+	CHECK(!r.e.clockStalled());
+	r.idle(r.samplesPerPulse * 2);
+	CHECK(!r.e.clockStalled()); // two periods late could still be a slow pulse
+	r.idle(r.samplesPerPulse);
+	CHECK(r.e.clockStalled());  // three periods: the clock has stopped
+	CHECK(r.e.isRunning());     // which does not by itself stop the song
+	r.first = true;
+	r.run(1);
+	CHECK(!r.e.clockStalled());
+}
+
+TEST(empty_and_missing_song) {
+	Engine e;
+	EngineOutput out;
+	e.setRunning(true);
+	e.cueNext();
+	e.locate(100);
+	e.process(1.f / 48000.f, true, true, out);
+	CHECK_EQ(out.lane[0], 0);
+
+	Rig r((Song()));
+	r.e.setRunning(true);
+	r.e.cueNext();
+	r.e.setLoop(true);
+	r.run(4);
+	CHECK_EQ(r.e.position(), 0);
+	CHECK_EQ(r.e.section(), -1);
+}
+
+TEST(play_state) {
+	Rig r(makeDemoSong());
+	r.e.setRunning(true);
+	r.run(1 + 9 * 16 + 3);
+	PlayState st = r.e.getState();
+	int fired = 0;
+
+	Rig r2(makeDemoSong());
+	r2.e.setState(st);
+	r2.idle(10);
+	CHECK_EQ(r2.e.position(), r.e.position());
+	CHECK(r2.e.isRunning());
+	CHECK_EQ(r2.e.section(), 1);
+	fired = r2.trigs[4];
+	CHECK_EQ(fired, 0); // restoring does not re-fire anything
+	r2.run(1);
+	CHECK_EQ(r2.e.position(), r.e.position() + 24);
+}
+
+int main() {
+	RUN(layout);
+	RUN(cv_ramp_set_rest);
+	RUN(cv_previous);
+	RUN(cv_curves);
+	RUN(cv_wave);
+	RUN(cv_anchor_and_whole_length);
+	RUN(cv_song_scope_merges_with_parts);
+	RUN(gates);
+	RUN(triggers_repeat_burst_pass);
+	RUN(demo_song_plays_through);
+	RUN(clock_interpolation);
+	RUN(reset_and_stop);
+	RUN(loop_section);
+	RUN(cue);
+	RUN(end_modes);
+	RUN(locate);
+	RUN(internal_tempo);
+	RUN(lane_options);
+	RUN(retrigger_option);
+	RUN(song_swap_while_playing);
+	RUN(clock_resolutions);
+	RUN(seconds_per_tick);
+	RUN(run_and_clock_arriving_together);
+	RUN(clock_stalled);
+	RUN(late_start_and_reset_pulses);
+	RUN(default_song);
+	RUN(copy_settings_keeps_sections_separate);
+	RUN(new_sections_get_their_own_letter);
+	RUN(cells_do_not_carry_over);
+	RUN(cell_type_changes);
+	RUN(trigger_cell_on_any_lane);
+	RUN(lane_range_keeps_volts);
+	RUN(older_songs_are_converted);
+	RUN(empty_and_missing_song);
+	RUN(play_state);
+	return report();
+}

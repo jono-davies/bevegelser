@@ -1,0 +1,104 @@
+# Bevegelser
+
+A Raskeld Modular module: arrangement automation for VCV Rack 2. A song is a row of sections (A, B, C…). For each section, each of the 8 lanes does exactly one thing: holds a voltage, ramps between two voltages, or fires a trigger as the section starts. Patch a clock in and press RUN.
+
+The full design is in `movements-spec.md`.
+
+The module was called Movements while it was being built. Its name in Rack and on the panel is Bevegelser; the internal identifier (`Movements`, in `plugin.json` and the file names) is unchanged so that patches made so far still load.
+
+## Build and install
+
+Needs the Rack 2 SDK (defaults to `~/Rack-SDK`; override with `RACK_DIR=...`).
+
+| Command | What it does |
+|---|---|
+| `make` | Build the plugin |
+| `make install` | Build and copy it into your Rack plugins folder (restart Rack afterwards) |
+| `make -C test` | Run the engine and JSON unit tests |
+| `make clean && make SELFTEST=1` | Debug build that runs a scripted UI test when the module is on screen, writes `selftest.log` and pictures to the Rack user folder, then quits Rack. Not for release. |
+
+## Quick start
+
+1. Add Bevegelser to a patch. It opens with five 8-bar sections, A to E, and eight lanes labelled 1 to 8, all flat at 0 V.
+2. Patch a lane output (right-hand column, level with its lane) to something, e.g. a VCA's level input.
+3. Double-click the lane in the sections where you want it on. It jumps to max; double-click again to drop it back to min.
+4. Press RUN. With nothing patched into CLOCK it plays at its internal tempo (120 BPM; module menu to change). For sync, patch a clock into CLOCK and set its resolution in the module menu (default: 4 pulses per quarter note).
+
+The module menu has "Load the example song" if you want to see a filled-in arrangement.
+
+## Editing
+
+The grid is sections across, lanes down. Each square is a cell: what that lane does during that section.
+
+| A cell can be | What it does |
+|---|---|
+| **Gate** | Holds one voltage for the whole section. Min and Max are the quick settings. |
+| **Ramp** | Slides from a start voltage to an end voltage over the section, with a curve. |
+| **Trigger** | Sits at 0 V and fires a short pulse to the top of the lane's range as the section starts (on every repeat). |
+
+Cells don't carry over: each section starts at its own value.
+
+| Do this | To |
+|---|---|
+| Double-click a cell | Switch it between min and max (quick mute / unmute) |
+| Drag a cell up or down | Set its voltage. On a ramp, the left half sets the start and the right half the end. Hold Shift for fine steps. |
+| Alt-drag a ramp up or down | Bend its curve |
+| Right-click a cell | Min, Max, a typed voltage; Gate / Ramp / Trigger; ramp start, end and curve; copy, paste; use the same setting in every section |
+| Delete | Reset the selected cell to 0 V |
+| Cmd/Ctrl-C, Cmd/Ctrl-V | Copy the selected cell; paste into the cell under the mouse |
+| Right-click a lane label | Label, voltage range, slew, mute; set every section to min or max |
+| Double-click a lane label | Rename it |
+| Right-click a section | Optional name, length in bars, colour, repeats; insert a new section before or after; move, delete; copy settings from another section |
+| Double-click a section | Name it |
+| Drag a section | Reorder the song |
+| Click the bar ruler | Move the playhead (stopped) or cue that section (playing) |
+| Cmd/Ctrl-scroll, scroll | Zoom, then scroll when zoomed in |
+
+Everything is undoable with Rack's normal undo.
+
+A new section always gets a letter of its own and starts blank. While no section has a custom name, the letters are kept in order from left to right (A, B, C…) whenever sections are inserted, moved or deleted; a section's settings and colour go with it, only its letter changes. Once any section has a custom name, letters are left alone and a new section takes the next unused letter.
+
+Sections never share settings. "Copy settings from" in the section menu copies what each lane does in another section into this one, once; the section keeps its own letter, name and length, and the two can be changed separately afterwards. (Songs from earlier builds may contain sections that share a letter; "Copy to a new letter" separates one.)
+
+## Playing
+
+| Control | Does |
+|---|---|
+| RUN | Start / stop. The RUN input takes a clock module's run output as it comes: a pulse on start, pulses on start and stop, or a gate held while running. A rising edge starts playback, or stops it if the clock has been ticking steadily; an edge that arrives while the clock is stopped, or within 150 ms of it starting again, always starts. While the clock is stopped the RUN light is dim. The module menu can force one behaviour: trigger toggles, gate, or start pulse (always starts). |
+| RST | Back to the start |
+| LOOP | Hold the current section, repeating it until pressed again |
+| PART ◂ ▸ | Cue the previous / next section. It starts when the current one finishes (or at the next bar, or at once: module menu). The CUE input does the same as ▸, or selects a section by voltage. |
+| ZOOM | Show just one section (the one playing; when stopped, the selected one) instead of the whole song |
+| BAR, PART, END | Triggers on each bar, each section start, and the end of the song |
+| INDEX | A voltage identifying the current section letter (1/12 V or 1 V per letter) |
+| PHASE | 0–10 V ramp across the current section (or the whole song) |
+| POLY | All 8 lanes on one polyphonic cable |
+
+Lane lights show the lane's level in white and flash red on a trigger.
+
+## Times
+
+Once the module knows the tempo, the display shows clock times as well as bars:
+
+- top right: time left in the song and its total length (`-0:47 of 1:04`), and the tempo;
+- on each section in the song strip: how long it lasts, when the block is wide enough (the section's right-click menu always shows it).
+
+With a clock patched in, the tempo is measured from the clock, so times read `--:--` until two pulses have arrived, and they follow tempo changes. With no clock, the internal tempo is used.
+
+## Patches from earlier versions
+
+Earlier builds allowed several events anywhere inside a part, song-wide events, gate lanes and waves. Those songs are converted when loaded: each lane keeps the first thing it did in each part, stretched to the whole section; everything else is dropped. Gate lanes become ordinary lanes (a gate becomes "max").
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `src/core/` | Song model, cell helpers (`SongEdit.hpp`), compiler, playback engine, JSON. No Rack dependencies; unit-tested in `test/`. |
+| `src/core/DefaultSong.hpp` | The blank starting song and the example song |
+| `src/Movements.*` | The Rack module: I/O, transport, hand-off between UI and audio threads, save/load |
+| `src/TimelineDisplay.*`, `src/TimelineMenus.cpp` | The display: drawing, mouse editing, right-click menus |
+| `src/MovementsWidget.cpp` | Panel, jacks, buttons, lettering, module menu |
+| `res/Movements.svg` | Panel artwork (shapes only; lettering is drawn in code) |
+| `res/raskeld-logo.png` | The Raskeld logo, white on transparent, drawn on the panel in code |
+
+The engine underneath still understands the older, freer event model (it is what the unit tests in `test/` exercise, via `DemoSong.hpp`); the module only ever gives it one whole-section event per lane per part.

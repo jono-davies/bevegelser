@@ -1,0 +1,29 @@
+{
+  "slug": "Movements",
+  "name": "Raskeld Modular",
+  "version": "2.0.0",
+  "license": "proprietary",
+  "brand": "Raskeld Modular",
+  "author": "",
+  "authorEmail": "",
+  "authorUrl": "",
+  "pluginUrl": "",
+  "manualUrl": "",
+  "sourceUrl": "",
+  "donateUrl": "",
+  "changelogUrl": "",
+  "modules": [
+    {
+      "slug": "Movements",
+      "name": "Bevegelser",
+      "description": "Arrangement automation: a clocked timeline of gates, triggers and CV shapes across the parts of a song",
+      "tags": [
+        "Sequencer",
+        "Clock modulator",
+        "Envelope generator",
+        "Controller",
+        "Utility"
+      ]
+    }
+  ]
+}

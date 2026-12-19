@@ -1,0 +1,174 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 570 380" width="1140" height="760" font-family="Helvetica Neue, Helvetica, Arial, sans-serif">
+  <defs>
+    <g id="jack">
+      <circle r="10.5" fill="#d4d2cc" stroke="#6f6d68" stroke-width="1"/>
+      <circle r="7" fill="#9a9892"/>
+      <circle r="5" fill="#111"/>
+    </g>
+    <g id="btn">
+      <circle r="9" fill="#f7f6f2" stroke="#2b2b2b" stroke-width="1.2"/>
+      <circle r="5.5" fill="#dedcd5"/>
+    </g>
+    <g id="screw">
+      <circle r="4" fill="#bdbbb5" stroke="#8a8883" stroke-width="0.6"/>
+      <path d="M-2.4,0H2.4" stroke="#6f6d68" stroke-width="1"/>
+    </g>
+    <clipPath id="tl"><rect x="52" y="46" width="432" height="252"/></clipPath>
+  </defs>
+
+  <!-- panel -->
+  <rect width="570" height="380" fill="#e9e7e1"/>
+  <use xlink:href="#screw" x="15" y="7.5"/>
+  <use xlink:href="#screw" x="555" y="7.5"/>
+  <use xlink:href="#screw" x="15" y="372.5"/>
+  <use xlink:href="#screw" x="555" y="372.5"/>
+
+  <!-- header -->
+  <text x="30" y="21" font-size="13" font-weight="700" letter-spacing="3.2" fill="#2b2b2b">MOVEMENTS</text>
+  <text x="152" y="21" font-size="7" letter-spacing="1.2" fill="#77746d">ARRANGEMENT AUTOMATION</text>
+  <text x="536" y="70" font-size="6.5" letter-spacing="1" fill="#2b2b2b" text-anchor="middle">OUT</text>
+
+  <!-- display -->
+  <rect x="14" y="30" width="478" height="270" rx="4" fill="#15181b"/>
+
+  <!-- status line -->
+  <polygon points="20,35.5 20,42.5 26,39" fill="#6fd3c0"/>
+  <text x="31" y="41.8" font-size="7" font-family="Menlo, Monaco, monospace" fill="#d8dcdf">B  VERSE   bar 11.3   pass 1/1</text>
+  <text x="486" y="41.8" font-size="7" font-family="Menlo, Monaco, monospace" fill="#6f777d" text-anchor="end">SONG  32 bars  4/4</text>
+
+  <!-- song strip -->
+  <g font-size="6.5" font-weight="700" letter-spacing="0.8" fill="#15181b">
+    <rect x="52.5" y="47" width="107" height="15" rx="2" fill="#8fb8de"/><text x="57" y="57.4">A  INTRO</text>
+    <rect x="160.5" y="47" width="107" height="15" rx="2" fill="#9bd0a8"/><text x="165" y="57.4">B  VERSE</text>
+    <rect x="268.5" y="47" width="107" height="15" rx="2" fill="#f0a58a"/><text x="273" y="57.4">C  CHORUS</text>
+    <rect x="376.5" y="47" width="53" height="15" rx="2" fill="#c9a6e0"/><text x="381" y="57.4">D  BREAK</text>
+    <rect x="430.5" y="47" width="53" height="15" rx="2" fill="#e6cf7a"/><text x="435" y="57.4">E  OUT</text>
+  </g>
+
+  <!-- ruler -->
+  <g font-size="6" font-family="Menlo, Monaco, monospace" fill="#6f777d">
+    <text x="54" y="74">1</text><text x="108" y="74">5</text><text x="162" y="74">9</text><text x="216" y="74">13</text>
+    <text x="270" y="74">17</text><text x="324" y="74">21</text><text x="378" y="74">25</text><text x="432" y="74">29</text>
+  </g>
+  <g stroke="#3a4147" stroke-width="0.6">
+    <path d="M52,66V78M106,70V78M160,66V78M214,70V78M268,66V78M322,70V78M376,66V78M430,66V78M484,66V78"/>
+  </g>
+
+  <!-- lane separators -->
+  <g stroke="#262b30" stroke-width="0.6">
+    <path d="M16,80H490M16,107H490M16,134H490M16,161H490M16,188H490M16,215H490M16,242H490M16,269H490M16,296H490"/>
+    <path d="M49,80V296"/>
+  </g>
+  <!-- part boundaries -->
+  <g stroke="#2f363c" stroke-width="0.6" stroke-dasharray="1.5 2">
+    <path d="M160,80V296M268,80V296M376,80V296M430,80V296"/>
+  </g>
+
+  <!-- lane labels -->
+  <g font-size="6.5" font-family="Menlo, Monaco, monospace" fill="#8a9299">
+    <text x="19" y="96">1 VOL</text>
+    <text x="19" y="123">2 FILT</text>
+    <text x="19" y="150">3 DRUM</text>
+    <text x="19" y="177">4 BASS</text>
+    <text x="19" y="204">5 SWCH</text>
+    <text x="19" y="231">6 FILL</text>
+    <text x="19" y="258">7 SEND</text>
+    <text x="19" y="285">8 PAN</text>
+  </g>
+
+  <g clip-path="url(#tl)">
+    <!-- lane 1: VOL (cv) exp fade in, dip in break, fade out -->
+    <path d="M52,104 Q124,104 160,87 H376 V96 H430 V87 L484,104 Z" fill="#6fd3c0" fill-opacity="0.16"/>
+    <path d="M52,104 Q124,104 160,87 H376 V96 H430 V87 L484,104" fill="none" stroke="#6fd3c0" stroke-width="1.3" stroke-linejoin="round"/>
+
+    <!-- lane 2: FILT (cv) steps + s-curve riser -->
+    <path d="M52,124.7 H160 V120.5 H268 V114.2 H376 V126.8 C406,126.8 400,110 430,110 V122.6 H484 V131 H52 Z" fill="#6fd3c0" fill-opacity="0.16"/>
+    <path d="M52,124.7 H160 V120.5 H268 V114.2 H376 V126.8 C406,126.8 400,110 430,110 V122.6 H484" fill="none" stroke="#6fd3c0" stroke-width="1.3" stroke-linejoin="round"/>
+
+    <!-- lane 3: DRUM gate -->
+    <rect x="160.5" y="140" width="215" height="15" rx="2" fill="#f0b35a" fill-opacity="0.85"/>
+    <rect x="430.5" y="140" width="26.5" height="15" rx="2" fill="#f0b35a" fill-opacity="0.85"/>
+
+    <!-- lane 4: BASS gate -->
+    <rect x="106.5" y="167" width="323" height="15" rx="2" fill="#f0b35a" fill-opacity="0.85"/>
+
+    <!-- lane 5: SWCH triggers at part starts -->
+    <g fill="#f0b35a">
+      <rect x="52" y="194" width="2" height="15"/><rect x="160" y="194" width="2" height="15"/>
+      <rect x="268" y="194" width="2" height="15"/><rect x="376" y="194" width="2" height="15"/>
+      <rect x="430" y="194" width="2" height="15"/>
+    </g>
+
+    <!-- lane 6: FILL trigger every 4 bars (repeat ghosts dimmed) -->
+    <g fill="#f0b35a">
+      <rect x="92.5" y="221" width="2" height="15"/>
+      <g fill-opacity="0.45">
+        <rect x="146.5" y="221" width="2" height="15"/><rect x="200.5" y="221" width="2" height="15"/>
+        <rect x="254.5" y="221" width="2" height="15"/><rect x="308.5" y="221" width="2" height="15"/>
+        <rect x="362.5" y="221" width="2" height="15"/><rect x="416.5" y="221" width="2" height="15"/>
+        <rect x="470.5" y="221" width="2" height="15"/>
+      </g>
+    </g>
+
+    <!-- lane 7: SEND triangle wave in chorus -->
+    <path d="M52,266 H268 L281.5,247 L295,266 L308.5,247 L322,266 L335.5,247 L349,266 L362.5,247 L376,266 H484" fill="none" stroke="#6fd3c0" stroke-width="1.3" stroke-linejoin="round"/>
+
+    <!-- lane 8: PAN (bipolar) -->
+    <path d="M52,282.5 H484" stroke="#2f363c" stroke-width="0.6"/>
+    <path d="M52,282.5 H160 V288.8 H268 V274.1 H376 V282.5 H430 L484,282.5" fill="none" stroke="#6fd3c0" stroke-width="1.3" stroke-linejoin="round"/>
+
+    <!-- selected event highlight (lane 2 riser) -->
+    <rect x="376.5" y="108.5" width="53" height="24" rx="2" fill="none" stroke="#ffffff" stroke-width="0.8" stroke-dasharray="2 1.5"/>
+    <rect x="374.5" y="118.5" width="4" height="4" fill="#fff"/><rect x="427.5" y="118.5" width="4" height="4" fill="#fff"/>
+
+    <!-- playhead -->
+    <path d="M193.75,64V298" stroke="#ffffff" stroke-width="1"/>
+    <polygon points="190,64 197.5,64 193.75,70" fill="#ffffff"/>
+  </g>
+
+  <!-- lane LEDs + outputs -->
+  <rect x="520" y="76" width="32" height="224" rx="16" fill="#2b2f33"/>
+  <g>
+    <circle cx="504" cy="93.5" r="3" fill="#6fd3c0"/><use xlink:href="#jack" x="536" y="93.5"/>
+    <circle cx="504" cy="120.5" r="3" fill="#4d9d8f"/><use xlink:href="#jack" x="536" y="120.5"/>
+    <circle cx="504" cy="147.5" r="3" fill="#f0b35a"/><use xlink:href="#jack" x="536" y="147.5"/>
+    <circle cx="504" cy="174.5" r="3" fill="#f0b35a"/><use xlink:href="#jack" x="536" y="174.5"/>
+    <circle cx="504" cy="201.5" r="3" fill="#c9c6bd"/><use xlink:href="#jack" x="536" y="201.5"/>
+    <circle cx="504" cy="228.5" r="3" fill="#c9c6bd"/><use xlink:href="#jack" x="536" y="228.5"/>
+    <circle cx="504" cy="255.5" r="3" fill="#c9c6bd"/><use xlink:href="#jack" x="536" y="255.5"/>
+    <circle cx="504" cy="282.5" r="3" fill="#4d9d8f"/><use xlink:href="#jack" x="536" y="282.5"/>
+  </g>
+
+  <!-- bottom row: inputs -->
+  <g font-size="6.5" letter-spacing="1" fill="#2b2b2b" text-anchor="middle">
+    <text x="30" y="324">CLOCK</text><text x="64" y="324">RESET</text><text x="98" y="324">RUN</text><text x="132" y="324">CUE</text>
+    <text x="176" y="324">RUN</text><text x="204" y="324">RST</text><text x="232" y="324">LOOP</text>
+    <text x="274" y="324">PART</text><text x="316" y="324">VIEW</text>
+    <text x="362" y="324">BAR</text><text x="396" y="324">PART</text><text x="430" y="324">END</text>
+    <text x="464" y="324">INDEX</text><text x="498" y="324">PHASE</text><text x="532" y="324">POLY</text>
+  </g>
+  <use xlink:href="#jack" x="30" y="346"/>
+  <use xlink:href="#jack" x="64" y="346"/>
+  <use xlink:href="#jack" x="98" y="346"/>
+  <use xlink:href="#jack" x="132" y="346"/>
+
+  <!-- divider -->
+  <path d="M154,316V364M338,316V364" stroke="#c4c1b8" stroke-width="0.8"/>
+
+  <!-- buttons -->
+  <use xlink:href="#btn" x="176" y="346"/><circle cx="176" cy="346" r="3" fill="#6fd3c0"/>
+  <use xlink:href="#btn" x="204" y="346"/>
+  <use xlink:href="#btn" x="232" y="346"/>
+  <use xlink:href="#btn" x="260" y="346"/><polygon points="262.5,342 262.5,350 256.5,346" fill="#2b2b2b"/>
+  <use xlink:href="#btn" x="288" y="346"/><polygon points="285.5,342 285.5,350 291.5,346" fill="#2b2b2b"/>
+  <use xlink:href="#btn" x="316" y="346"/>
+
+  <!-- utility outputs -->
+  <rect x="346" y="330" width="202" height="32" rx="16" fill="#2b2f33"/>
+  <use xlink:href="#jack" x="362" y="346"/>
+  <use xlink:href="#jack" x="396" y="346"/>
+  <use xlink:href="#jack" x="430" y="346"/>
+  <use xlink:href="#jack" x="464" y="346"/>
+  <use xlink:href="#jack" x="498" y="346"/>
+  <use xlink:href="#jack" x="532" y="346"/>
+</svg>

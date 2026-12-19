@@ -1,0 +1,173 @@
+--- a new module: five lettered sections, eight numbered lanes at 0 V
+ok    five sections
+ok    every lane is flat at 0 V in every section
+ok    sections have letters only, no names
+ok    lanes are labelled 1 to 8
+ok    the song is 40 bars
+--- quick min / max: double-click a cell
+ok    double-click sets B lane 2 to max
+ok    only section B changes
+ok    the cell is selected
+ok    double-click again mutes it (back to min)
+ok    undo
+ok    redo
+--- drag a cell up and down to set its value
+ok    dragging up half the lane height sets 5 V
+ok    and the output follows
+ok    sideways dragging does nothing
+ok    undo restores 0 V
+--- cell menu: Min, Max, type
+ok    right-click on a cell opens its menu
+ok    its submenus build
+ok    Max exists
+ok    Max sets the top of the range
+ok    Min exists
+ok    Min sets the bottom of the range
+ok    Ramp exists
+ok    a ramp from 0 V goes up to max
+ok    it spans the whole section
+ok    half way through C the ramp is half way up
+--- ramp: start, end, curve
+ok    a ramp's menu has start, end and curve
+ok    Curve > S-curve exists
+ok    S-curve is applied
+ok    Curve > Slow start exists
+ok    slow start is applied
+ok    Swap exists
+ok    start and end swap
+ok    dragging the left half sets the start value
+ok    dragging the right half sets the end value
+ok    it is still a ramp
+--- trigger
+ok    Trigger exists
+ok    D lane 5 is a trigger
+ok    one pulse, as section D starts
+ok    dragging a trigger leaves it alone
+ok    Gate exists
+ok    back to a gate at 0 V
+ok    no pulse any more
+ok    and to a trigger again
+--- keyboard: copy, paste, reset
+ok    click selects a cell
+ok    paste puts the copied value in the cell under the mouse
+ok    and selects it
+ok    Delete resets the cell to 0 V
+ok    without deleting anything else
+ok    Use this in every section exists
+ok    lane 1 is 5 V in all five sections
+ok    undo brings the ramp in C back
+--- lane menu
+ok    right-click on a lane label opens a menu
+ok    lane submenus build
+ok    Range > -5 to +5 V exists
+ok    range is applied
+ok    the 5 V cell is still 5 V
+ok    untouched cells are still 0 V
+ok    undo restores the range
+ok    Set all to Max exists
+ok    lane 8 is at max in every section
+ok    Set all to Min exists
+ok    and back to min
+ok    double-click on a lane label opens the rename box
+--- sections
+ok    right-click on a section opens a menu
+ok    the section is selected
+ok    section submenus build
+ok    Repeats > x2 exists
+ok    B plays twice: 48 bars
+ok    Length > 4 bars exists
+ok    B is 4 bars: 40 bars again
+ok    Copy settings from > A exists
+ok    B now has A's settings
+ok    B keeps its own letter, has no name, and keeps its length
+ok    changing B afterwards leaves A alone
+ok    undo
+ok    double-click on a section opens the name box
+ok    dragging a section reorders the song, and the letters still run A to E
+ok    undo restores the order
+ok    Insert section after exists
+ok    six sections lettered A to F, none twice
+ok    the new C is as long as B
+ok    and it is selected
+ok    double-click sets lane 4 to max in the new section
+ok    and no other section changes
+ok    Insert section before exists
+ok    inserted at the front as A; the old A is now B
+ok    undo twice: five sections again
+ok    insert with a named section in the song
+ok    the new section is F; nothing else is re-lettered
+ok    back to five
+ok    Copy to a new letter exists
+ok    the last section becomes E again
+ok    with its own full set of cells
+ok    Delete section exists
+ok    the section is removed
+--- transport, on the example song
+ok    example song is 40 bars
+ok    clicking the ruler moves the playhead when stopped
+ok    still stopped
+ok    RUN starts playback on the internal tempo
+ok    the playhead advances
+ok    playing section B
+ok    VOL holds 8 V
+ok    DRUM is at max
+ok    PAN is -2 V
+ok    FILL is 0 V
+ok    POLY matches the lanes
+ok    RUN light is on
+ok    lane 1 light shows the level
+ok    tempo is known, so times can be shown
+ok    still advancing
+ok    LOOP button holds the section
+ok    PART > cues the next section
+ok    cells can be edited while playing
+ok    RESET returns to the start
+ok    and clears the cue; LOOP is off
+ok    the SWCH trigger pulsed to 10 V as section A started
+ok    FILL, with no trigger in A, did not
+ok    SWCH is back at 0 V after the pulse
+ok    RUN stops playback
+--- RUN input from a clock module's start/stop button
+ok    RUN input is automatic by default
+ok    run gate: start press 1 plays in step (running 1, at tick 192, expected about 192)
+ok    run gate: start press 2 plays in step (running 1, at tick 192, expected about 192)
+ok    run gate: start press 3 plays in step (running 1, at tick 192, expected about 192)
+ok    run gate: start press 4 plays in step (running 1, at tick 192, expected about 194)
+ok    run gate: start press 5 plays in step (running 1, at tick 192, expected about 211)
+ok    run gate: stopped before the next test
+ok    start pulse only: start press 1 plays in step (running 1, at tick 192, expected about 192)
+ok    start pulse only: start press 2 plays in step (running 1, at tick 192, expected about 192)
+ok    start pulse only: start press 3 plays in step (running 1, at tick 192, expected about 192)
+ok    start pulse only: start press 4 plays in step (running 1, at tick 192, expected about 194)
+ok    start pulse only: start press 5 plays in step (running 1, at tick 192, expected about 211)
+ok    start pulse only: stopped before the next test
+ok    start and stop pulses: start press 1 plays in step (running 1, at tick 192, expected about 192)
+ok    start and stop pulses: the stop pulse stops it
+ok    start and stop pulses: start press 2 plays in step (running 1, at tick 192, expected about 192)
+ok    start and stop pulses: the stop pulse stops it
+ok    start and stop pulses: start press 3 plays in step (running 1, at tick 192, expected about 192)
+ok    start and stop pulses: the stop pulse stops it
+ok    start and stop pulses: start press 4 plays in step (running 1, at tick 192, expected about 194)
+ok    start and stop pulses: the stop pulse stops it
+ok    start and stop pulses: start press 5 plays in step (running 1, at tick 192, expected about 211)
+ok    start and stop pulses: the stop pulse stops it
+ok    start and stop pulses: stopped before the next test
+ok    start-pulse mode: a pulse starts it
+ok    start-pulse mode: another pulse while the clock ticks does not stop it
+ok    stopped again
+ok    no clock patched: a pulse starts it
+ok    no clock patched: the next pulse stops it
+ok    no clock patched: a gate's falling edge is ignored
+ok    and the next rise stops it
+--- ZOOM, save and load, older songs, empty song
+ok    ZOOM button is on
+ok    the display shows just the selected section
+ok    ZOOM again shows the whole song
+ok    the song survives save and load
+ok    an older song loads as one setting per lane per section
+ok    an empty song draws without trouble
+ok    the strip menu can add the first section
+ok    song has one section with a cell per lane
+ok    and its cells can be edited
+ok    Initialize returns to the blank five-section song
+SELFTEST DONE: 160 checks, 0 failed
