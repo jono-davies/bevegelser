@@ -1,20 +1,20 @@
 {
-  "slug": "Movements",
+  "slug": "RaskeldModular",
   "name": "Raskeld Modular",
   "version": "2.0.0",
-  "license": "proprietary",
+  "license": "GPL-3.0-or-later",
   "brand": "Raskeld Modular",
-  "author": "",
+  "author": "Jonathan Davies",
   "authorEmail": "",
   "authorUrl": "",
   "pluginUrl": "",
-  "manualUrl": "",
-  "sourceUrl": "",
+  "manualUrl": "https://github.com/jono-davies/bevegelser/blob/main/README.md",
+  "sourceUrl": "https://github.com/jono-davies/bevegelser",
   "donateUrl": "",
   "changelogUrl": "",
   "modules": [
     {
-      "slug": "Movements",
+      "slug": "Bevegelser",
       "name": "Bevegelser",
       "description": "Arrangement automation: a clocked timeline of gates, triggers and CV shapes across the parts of a song",
       "tags": [
@@ -26,7 +26,7 @@
       ]
     },
     {
-      "slug": "MovementsExpander",
+      "slug": "BevegelserExpander",
       "name": "Bevegelser Expander",
       "description": "Eight more lanes for Bevegelser. Place it touching the right-hand side of Bevegelser (or of another expander); up to three",
       "tags": [

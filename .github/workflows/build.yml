@@ -1,0 +1,56 @@
+# Builds the plugin on Linux, Windows and Mac to catch compile errors
+# before a commit is sent to the VCV Library.
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+env:
+  SDK_VERSION: 2.6.6
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest,  sdk: lin-x64 }
+          - { os: macos-latest,   sdk: mac-arm64 }
+          - { os: windows-latest, sdk: win-x64 }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: ${{ matrix.os == 'windows-latest' && 'msys2 {0}' || 'bash' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up MSYS2 (Windows)
+        if: matrix.os == 'windows-latest'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          install: >-
+            make zip unzip curl jq zstd
+            mingw-w64-x86_64-gcc
+
+      - name: Install tools (Linux)
+        if: matrix.os == 'ubuntu-latest'
+        run: sudo apt-get update && sudo apt-get install -y jq zstd libglu1-mesa-dev
+
+      - name: Fetch the Rack SDK
+        run: |
+          curl -sSL -o sdk.zip "https://vcvrack.com/downloads/Rack-SDK-${SDK_VERSION}-${{ matrix.sdk }}.zip"
+          unzip -q sdk.zip
+
+      - name: Build the plugin
+        run: make dist RACK_DIR="$PWD/Rack-SDK"
+
+      - name: Run the engine tests
+        run: make -C test
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plugin-${{ matrix.sdk }}
+          path: dist/*.vcvplugin

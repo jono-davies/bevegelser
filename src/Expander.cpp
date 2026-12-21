@@ -209,4 +209,4 @@ TimelineDisplay* movementsExpanderDisplay(ModuleWidget* w) {
 }
 #endif
 
-Model* modelMovementsExpander = createModel<MovementsExpander, MovementsExpanderWidget>("MovementsExpander");
+Model* modelMovementsExpander = createModel<MovementsExpander, MovementsExpanderWidget>("BevegelserExpander");

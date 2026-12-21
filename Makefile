@@ -1,4 +1,4 @@
-# Movements — VCV Rack 2 plugin.
+# Raskeld Modular (Bevegelser) — VCV Rack 2 plugin.
 #   make            build the plugin
 #   make install    build and copy it into your Rack plugins folder
 #   make -C test    run the engine tests

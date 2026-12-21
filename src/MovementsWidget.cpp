@@ -304,4 +304,4 @@ struct MovementsWidget : ModuleWidget {
 	}
 };
 
-Model* modelMovements = createModel<Movements, MovementsWidget>("Movements");
+Model* modelMovements = createModel<Movements, MovementsWidget>("Bevegelser");

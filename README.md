@@ -4,7 +4,7 @@ A Raskeld Modular module: arrangement automation for VCV Rack 2. A song is a row
 
 The full design is in `movements-spec.md`.
 
-The module was called Movements while it was being built. Its name in Rack and on the panel is Bevegelser; the internal identifier (`Movements`, in `plugin.json` and the file names) is unchanged so that patches made so far still load.
+The module was called Movements while it was being built, which is why some source files still carry that name. The plugin's identifier is `RaskeldModular`; the modules are `Bevegelser` and `BevegelserExpander`.
 
 ## Build and install
 
@@ -120,3 +120,11 @@ Earlier builds allowed several events anywhere inside a part, song-wide events, 
 | `res/raskeld-logo.png` | The Raskeld logo, white on transparent, drawn on the panel in code |
 
 The engine underneath still understands the older, freer event model (it is what the unit tests in `test/` exercise, via `DemoSong.hpp`); the module only ever gives it one whole-section event per lane per part.
+
+## Licence
+
+Copyright © 2026 Jonathan Davies (Raskeld Modular).
+
+Bevegelser is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. It comes with no warranty. See [LICENSE](LICENSE) for the full text.
+
+The Raskeld Modular name and logo are not covered by that licence and may not be used for derived works without permission.
