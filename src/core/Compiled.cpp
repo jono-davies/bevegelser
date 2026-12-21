@@ -166,7 +166,7 @@ float evalInst(const Inst& in, double pos) {
 	double f = x - cycle;
 	double w = 0.0;
 	switch (in.shape) {
-		case WaveShape::Sine: w = 0.5 - 0.5 * std::cos(2.0 * M_PI * f); break;
+		case WaveShape::Sine: w = 0.5 - 0.5 * std::cos(2.0 * 3.14159265358979323846 * f); break;
 		case WaveShape::Triangle: w = f < 0.5 ? 2.0 * f : 2.0 - 2.0 * f; break;
 		case WaveShape::Saw: w = f; break;
 		case WaveShape::Square: w = f < 0.5 ? 1.0 : 0.0; break;

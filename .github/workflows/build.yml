@@ -48,7 +48,13 @@ jobs:
         run: make dist RACK_DIR="$PWD/Rack-SDK"
 
       - name: Run the engine tests
-        run: make -C test
+        run: make -C test engine
+
+      # The save-format test links against Rack itself, which only loads
+      # cleanly on the Mac runner.
+      - name: Run the save-format tests (Mac)
+        if: matrix.os == 'macos-latest'
+        run: make -C test json RACK_DIR="$PWD/Rack-SDK"
 
       - uses: actions/upload-artifact@v4
         with:
