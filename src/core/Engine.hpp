@@ -77,6 +77,9 @@ public:
 	// True when no clock pulse has arrived for a while (2.5 periods, or half a
 	// second if the rate isn't known yet): the clock source has been stopped.
 	bool clockStalled() const;
+	// Only the first n lanes are played; the rest output 0 V. The module sets this
+	// to 8 per connected panel so that unused lanes cost nothing.
+	void setActiveLanes(int n) { activeLanes = n < 0 ? 0 : (n > NUM_LANES ? NUM_LANES : n); }
 	// True while the clock is stopped and for a short while (START_WINDOW) after it
 	// starts again. A clock module's start and reset pulses can arrive a little
 	// after its first clock pulse; inside this window they still belong to that start.
@@ -115,6 +118,7 @@ private:
 	void armStart();
 	bool pendingStart = false; // run or reset arrived just after a clock pulse: that pulse is the first one
 
+	int activeLanes = NUM_LANES;
 	float trigTimer[NUM_LANES];
 	float retrigTimer[NUM_LANES];
 	bool trigNow[NUM_LANES];

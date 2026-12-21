@@ -117,6 +117,51 @@ TEST(cell_song_round_trip) {
 	json_decref(j4);
 }
 
+TEST(eight_lane_songs_still_load) {
+	// A song saved before expanders existed: 8 lanes, 8 cells per part.
+	Song song = makeExampleSong();
+	json_t* j = songToJson(song);
+	json_t* lanes = json_object_get(j, "lanes");
+	while (json_array_size(lanes) > 8)
+		json_array_remove(lanes, json_array_size(lanes) - 1);
+	size_t pi;
+	json_t* part;
+	json_array_foreach(json_object_get(j, "parts"), pi, part) {
+		json_t* events = json_object_get(part, "events");
+		for (size_t k = json_array_size(events); k-- > 0;) {
+			if (json_integer_value(json_object_get(json_array_get(events, k), "lane")) >= 8)
+				json_array_remove(events, k);
+		}
+		CHECK_EQ((int) json_array_size(events), 8);
+	}
+	Song loaded;
+	CHECK(songFromJson(j, loaded));
+	json_decref(j);
+	normaliseSong(loaded);
+	CHECK(loaded.lanes[0].name == "VOL");
+	CHECK(loaded.lanes[8].name == "9");
+	CHECK(loaded.lanes[8].kind == LaneKind::CV);
+	CHECK_EQ((int) loaded.parts[0].events.size(), NUM_LANES);
+	std::shared_ptr<const CompiledSong> a = compile(song), c = compile(loaded);
+	bool same = a->total == c->total;
+	for (int lane = 0; lane < NUM_LANES && same; lane++) {
+		for (int64_t t = 0; t < a->total; t += 53)
+			same = same && a->cvAt(lane, (double) t) == c->cvAt(lane, (double) t);
+	}
+	CHECK(same);
+
+	// Expander lanes survive save and load.
+	setCellHold(cellRef(song, 2, 20), 0.5f);
+	song.lanes[20].name = "FX";
+	json_t* j2 = songToJson(song);
+	Song again;
+	CHECK(songFromJson(j2, again));
+	json_decref(j2);
+	normaliseSong(again);
+	CHECK(again.lanes[20].name == "FX");
+	CHECK_EQ(cellValue(again, 2, 20).to, 0.5f);
+}
+
 TEST(bad_input) {
 	Song s;
 	CHECK(!songFromJson(NULL, s));
@@ -168,6 +213,7 @@ TEST(play_state_json) {
 int main() {
 	RUN(round_trip);
 	RUN(cell_song_round_trip);
+	RUN(eight_lane_songs_still_load);
 	RUN(bad_input);
 	RUN(play_state_json);
 	return report();

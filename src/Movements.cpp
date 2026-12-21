@@ -1,4 +1,5 @@
 #include "Movements.hpp"
+#include "Expander.hpp"
 #include "core/DefaultSong.hpp"
 #include "core/SongJson.hpp"
 
@@ -35,7 +36,7 @@ Movements::Movements() {
 	configInput(RESET_INPUT, "Reset");
 	configInput(RUN_INPUT, "Run");
 	configInput(CUE_INPUT, "Cue");
-	for (int i = 0; i < NUM_LANES; i++)
+	for (int i = 0; i < PANEL_LANES; i++)
 		configOutput(LANE_OUTPUT + i, string::f("Lane %d", i + 1));
 	configOutput(BAR_OUTPUT, "Bar trigger");
 	configOutput(PART_OUTPUT, "Part trigger");
@@ -242,8 +243,39 @@ void Movements::process(const ProcessArgs& args) {
 	EngineOutput out;
 	engine.process(args.sampleTime, clockConnected, clockEdge, out);
 
-	outputs[POLY_OUTPUT].setChannels(NUM_LANES);
-	for (int i = 0; i < NUM_LANES; i++) {
+	// Expanders touching on the right each take the next 8 lanes. Their values
+	// are written straight into each one's message buffer (one sample behind).
+	{
+		int n = 0;
+		const CompiledSong* cs = engine.getSong();
+		Module* e = rightExpander.module;
+		while (e && e->model == modelMovementsExpander && n < MAX_EXPANDERS) {
+			ExpanderMessage* msg = (ExpanderMessage*) e->leftExpander.producerMessage;
+			if (msg) {
+				int base = PANEL_LANES * (n + 1);
+				for (int i = 0; i < PANEL_LANES; i++) {
+					float v = out.lane[base + i];
+					msg->lane[i] = v;
+					msg->trig[i] = out.laneTrig[base + i];
+					float level = 0.f;
+					if (cs) {
+						const CompiledLane& l = cs->lanes[base + i];
+						float range = l.max - l.min;
+						level = range != 0.f ? clamp((v - l.min) / range, 0.f, 1.f) : 0.f;
+					}
+					msg->level[i] = level;
+				}
+				e->leftExpander.requestMessageFlip();
+			}
+			e = e->rightExpander.module;
+			n++;
+		}
+		engine.setActiveLanes(PANEL_LANES * (1 + n));
+		uiExpanders.store(n, std::memory_order_relaxed);
+	}
+
+	outputs[POLY_OUTPUT].setChannels(PANEL_LANES);
+	for (int i = 0; i < PANEL_LANES; i++) {
 		outputs[LANE_OUTPUT + i].setVoltage(out.lane[i]);
 		outputs[POLY_OUTPUT].setVoltage(out.lane[i], i);
 		if (out.laneTrig[i])
@@ -258,7 +290,7 @@ void Movements::process(const ProcessArgs& args) {
 	if (lightDivider.process()) {
 		float dt = args.sampleTime * lightDivider.getDivision();
 		const CompiledSong* s = engine.getSong();
-		for (int i = 0; i < NUM_LANES; i++) {
+		for (int i = 0; i < PANEL_LANES; i++) {
 			float cv = 0.f, gate = 0.f;
 			if (s) {
 				const CompiledLane& l = s->lanes[i];

@@ -211,7 +211,7 @@ void Engine::fireUpTo(double limit) {
 	int64_t last = (int64_t) std::floor(limit);
 	if (last < nextTick)
 		return;
-	for (int i = 0; i < NUM_LANES; i++) {
+	for (int i = 0; i < activeLanes; i++) {
 		const CompiledLane& l = song->lanes[i];
 		if (!l.triggers.empty()) {
 			std::vector<int64_t>::const_iterator it =
@@ -387,7 +387,7 @@ void Engine::process(float dt, bool clockConnected, bool clockEdge, EngineOutput
 
 	// --- Lane outputs ---
 	bool silent = settings.restWhenStopped && !running;
-	for (int i = 0; i < NUM_LANES; i++) {
+	for (int i = 0; i < activeLanes; i++) {
 		const CompiledLane& l = s.lanes[i];
 		if (l.kind == LaneKind::CV) {
 			float norm = (l.mute || silent) ? l.rest : s.cvAt(i, pos, &cvHint[i]);

@@ -116,7 +116,18 @@ int TimelineDisplay::laneAt(float y) const {
 	if (y < LANES_Y)
 		return -1;
 	int lane = (int) ((y - LANES_Y) / LANE_H);
-	return lane < NUM_LANES ? lane : -1;
+	return lane < PANEL_LANES ? lane + laneOffset : -1;
+}
+
+void TimelineDisplay::setSource(Movements* m, int offset) {
+	if (m == module && offset == laneOffset)
+		return;
+	module = m;
+	laneOffset = offset;
+	selCellSection = selCellLane = selSection = -1;
+	drag.mode = DRAG_NONE;
+	seenRevision = -1;
+	tip.clear();
 }
 
 
@@ -611,6 +622,15 @@ void TimelineDisplay::drawLayer(const DrawArgs& args, int layer) {
 			nvgScissor(vg, 0.f, 0.f, box.size.x, box.size.y);
 			nvgFontFaceId(vg, mono->handle);
 			nvgTextLetterSpacing(vg, 0.f);
+			if (!notice.empty()) {
+				nvgFontSize(vg, 11.f);
+				nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+				nvgFillColor(vg, COL_DIM);
+				nvgText(vg, box.size.x * 0.5f, box.size.y * 0.5f, notice.c_str(), NULL);
+				nvgRestore(vg);
+				OpaqueWidget::drawLayer(args, layer);
+				return;
+			}
 			drawStatus(vg);
 			drawStrip(vg);
 			drawRuler(vg);
@@ -814,11 +834,11 @@ void TimelineDisplay::drawLanes(NVGcontext* vg) {
 	const CompiledSong* c = songCompiled();
 	View& v = view();
 	int64_t len = scopeLen();
-	float bottom = LANES_Y + LANE_H * NUM_LANES;
+	float bottom = LANES_Y + LANE_H * PANEL_LANES;
 
 	// Lane separators and the gutter edge
 	nvgBeginPath(vg);
-	for (int i = 0; i <= NUM_LANES; i++)
+	for (int i = laneOffset; i <= laneOffset + PANEL_LANES; i++)
 		nvgRect(vg, 2.f, laneTop(i) - 0.3f, box.size.x - 4.f, 0.6f);
 	nvgRect(vg, GUTTER_W - 0.3f, LANES_Y, 0.6f, bottom - LANES_Y);
 	nvgFillColor(vg, COL_GRID);
@@ -827,7 +847,7 @@ void TimelineDisplay::drawLanes(NVGcontext* vg) {
 	// Labels
 	nvgFontSize(vg, 9.f);
 	nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
-	for (int i = 0; i < NUM_LANES; i++) {
+	for (int i = laneOffset; i < laneOffset + PANEL_LANES; i++) {
 		const Lane& lane = s.lanes[i];
 		nvgBeginPath(vg);
 		nvgRect(vg, 3.f, laneTop(i) + 9.5f, 1.5f, 8.f);
@@ -868,7 +888,7 @@ void TimelineDisplay::drawLanes(NVGcontext* vg) {
 	nvgFillColor(vg, COL_GRID2);
 	nvgFill(vg);
 
-	for (int i = 0; i < NUM_LANES; i++) {
+	for (int i = laneOffset; i < laneOffset + PANEL_LANES; i++) {
 		const CompiledLane& l = c->lanes[i];
 		float top = laneTop(i);
 		float alpha = l.mute ? 0.3f : 1.f;
@@ -963,7 +983,7 @@ void TimelineDisplay::drawCellOverlays(NVGcontext* vg) {
 	if (!module || !c || c->spans.empty())
 		return;
 	const Song& s = song();
-	float bottom = LANES_Y + LANE_H * NUM_LANES;
+	float bottom = LANES_Y + LANE_H * PANEL_LANES;
 
 	nvgSave(vg);
 	nvgIntersectScissor(vg, TL_X - 1.f, LANES_Y, TL_W + 2.f, bottom - LANES_Y);
@@ -1008,7 +1028,7 @@ void TimelineDisplay::drawPlayhead(NVGcontext* vg) {
 	float x = xOf(tick);
 	if (x < TL_X - 0.5f || x > TL_X + TL_W + 0.5f)
 		return;
-	float bottom = LANES_Y + LANE_H * NUM_LANES;
+	float bottom = LANES_Y + LANE_H * PANEL_LANES;
 	nvgBeginPath(vg);
 	nvgRect(vg, x - 0.5f, RULER_Y, 1.f, bottom - RULER_Y);
 	nvgMoveTo(vg, x - 3.75f, RULER_Y);

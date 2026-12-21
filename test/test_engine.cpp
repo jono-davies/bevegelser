@@ -903,6 +903,43 @@ TEST(copy_settings_keeps_sections_separate) {
 	CHECK_EQ(cellValue(o, 1, 0).to, 0.f); // the other B is untouched
 }
 
+TEST(expander_lanes) {
+	// Lanes beyond the first 8 belong to expanders: same cells, same engine.
+	CHECK_EQ(NUM_LANES, 32);
+	Song s = makeDefaultSong();
+	CHECK(s.lanes[8].name == "9");
+	CHECK(s.lanes[31].name == "32");
+	setCellHold(cellRef(s, 0, 8), 1.f);                               // lane 9 at max in A
+	setCellType(cellRef(s, 1, 20), CellType::Trigger, s.lanes[20]);   // lane 21 triggers on B
+	setLaneRange(s, 31, -5.f, 5.f);
+	setCellHold(cellRef(s, 0, 31), 1.f);                              // lane 32 at +5 V in A
+	Rig r(s);
+	r.e.setRunning(true);
+	r.run(4);
+	CHECK_NEAR(r.out.lane[8], 10.f, 1e-4);
+	CHECK_NEAR(r.out.lane[31], 5.f, 1e-4);
+	CHECK_NEAR(r.out.lane[0], 0.f, 1e-6);
+	CHECK_EQ(r.trigs[20], 0);
+	r.run(8 * 16);
+	CHECK_EQ(r.trigs[20], 1);
+	CHECK_NEAR(r.out.lane[8], 0.f, 1e-4);
+	CHECK_NEAR(r.out.lane[31], 0.f, 1e-4); // 0 V, the middle of its range
+
+	// Lanes that no panel shows are not played.
+	Rig q(s);
+	q.e.setActiveLanes(PANEL_LANES);
+	q.e.setRunning(true);
+	q.run(4 + 8 * 16);
+	CHECK_NEAR(q.out.lane[8], 0.f, 1e-6);
+	CHECK_EQ(q.trigs[20], 0);
+	q.e.setActiveLanes(16);
+	q.e.reset();
+	q.idle(100);
+	q.run(4);
+	CHECK_NEAR(q.out.lane[8], 10.f, 1e-4);
+	CHECK_NEAR(q.out.lane[31], 0.f, 1e-6);
+}
+
 TEST(default_song) {
 	Song s = makeDefaultSong();
 	CHECK_EQ((int) s.parts.size(), 5);
@@ -914,7 +951,7 @@ TEST(default_song) {
 	}
 	for (int i = 0; i < NUM_LANES; i++) {
 		CHECK(s.lanes[i].kind == LaneKind::CV);
-		CHECK(s.lanes[i].name == std::string(1, char('1' + i)));
+		CHECK(s.lanes[i].name == std::to_string(i + 1));
 	}
 	std::shared_ptr<const CompiledSong> c = compile(s);
 	CHECK_EQ(c->total, (int64_t) 40 * BAR);
@@ -1190,6 +1227,7 @@ int main() {
 	RUN(clock_stalled);
 	RUN(late_start_and_reset_pulses);
 	RUN(default_song);
+	RUN(expander_lanes);
 	RUN(copy_settings_keeps_sections_separate);
 	RUN(new_sections_get_their_own_letter);
 	RUN(cells_do_not_carry_over);

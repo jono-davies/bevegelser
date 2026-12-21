@@ -133,7 +133,7 @@ struct MovementsWidget : ModuleWidget {
 		addChild(display);
 
 		// Lane outputs, each level with its lane in the display.
-		for (int i = 0; i < NUM_LANES; i++) {
+		for (int i = 0; i < PANEL_LANES; i++) {
 			float y = 93.5f + 27.f * i;
 			addChild(createLightCentered<SmallLight<LaneLight>>(Vec(504.f, y), module, Movements::LANE_LIGHT + i * 2));
 			addOutput(createOutputCentered<PJ301MPort>(Vec(536.f, y), module, Movements::LANE_OUTPUT + i));

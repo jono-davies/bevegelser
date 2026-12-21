@@ -9,11 +9,11 @@ inline Song makeDemoSong() {
 	Song song;
 	const int BAR = song.barTicks();
 
-	const char* names[NUM_LANES] = {"VOL", "FILT", "DRUM", "BASS", "SWCH", "FILL", "SEND", "PAN"};
-	const LaneKind kinds[NUM_LANES] = {
+	const char* names[PANEL_LANES] = {"VOL", "FILT", "DRUM", "BASS", "SWCH", "FILL", "SEND", "PAN"};
+	const LaneKind kinds[PANEL_LANES] = {
 		LaneKind::CV, LaneKind::CV, LaneKind::Gate, LaneKind::Gate,
 		LaneKind::Gate, LaneKind::Gate, LaneKind::CV, LaneKind::CV};
-	for (int i = 0; i < NUM_LANES; i++) {
+	for (int i = 0; i < PANEL_LANES; i++) {
 		song.lanes[i].name = names[i];
 		song.lanes[i].kind = kinds[i];
 	}

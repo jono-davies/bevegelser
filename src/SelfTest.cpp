@@ -6,6 +6,7 @@
 
 #include <cstdio>
 #include "Movements.hpp"
+#include "Expander.hpp"
 #include "TimelineDisplay.hpp"
 #include "core/DefaultSong.hpp"
 #include "core/DemoSong.hpp"
@@ -13,6 +14,8 @@
 
 using namespace mv;
 using namespace tl;
+
+TimelineDisplay* movementsExpanderDisplay(ModuleWidget* w);
 
 struct MovementsSelfTest {
 	Movements* m;
@@ -25,7 +28,13 @@ struct MovementsSelfTest {
 	int waitUntil = 20;
 	double mark = 0.0;
 	int64_t sampleFrame = 0;
-	float peak[NUM_LANES] = {};
+	float peak[PANEL_LANES] = {};
+	float peakX[MAX_EXPANDERS][PANEL_LANES] = {}; // highest voltage seen on each expander output
+	TimelineDisplay* mainD = NULL;
+	MovementsExpander* x1 = NULL;
+	MovementsExpander* x2 = NULL;
+	TimelineDisplay* xd1 = NULL;
+	TimelineDisplay* xd2 = NULL;
 
 	struct Step {
 		int wait; // frames to let pass after this step
@@ -226,7 +235,7 @@ struct MovementsSelfTest {
 					blank = blank && cellType(cell(p, l)) == CellType::Hold && cell(p, l).to == 0.f;
 			}
 			for (int l = 0; l < NUM_LANES; l++)
-				numbered = numbered && m->song.lanes[l].name == std::string(1, char('1' + l)) && m->song.lanes[l].kind == LaneKind::CV;
+				numbered = numbered && m->song.lanes[l].name == std::to_string(l + 1) && m->song.lanes[l].kind == LaneKind::CV;
 			check(blank, "every lane is flat at 0 V in every section");
 			check(!named, "sections have letters only, no names");
 			check(numbered, "lanes are labelled 1 to 8");
@@ -514,7 +523,7 @@ struct MovementsSelfTest {
 			doubleClick(cellPos(3, 5));
 			check(cell(3, 5).to == 1.f, "cells can be edited while playing");
 			pulse(Movements::LOOP_PARAM);
-			for (int k = 0; k < NUM_LANES; k++)
+			for (int k = 0; k < PANEL_LANES; k++)
 				peak[k] = 0.f;
 			pulse(Movements::RESET_PARAM);
 		});
@@ -696,6 +705,111 @@ struct MovementsSelfTest {
 			doubleClick(cellPos(0, 0));
 			check(cell(0, 0).to == 1.f, "and its cells can be edited");
 		});
+		// ---- expanders: two of them sit to the right of the main module ----
+		add(3, [=]() {
+			note("expanders");
+			m->song = makeDefaultSong();
+			m->songChanged();
+			mainD = d;
+			x1 = dynamic_cast<MovementsExpander*>(m->rightExpander.module);
+			x2 = x1 ? dynamic_cast<MovementsExpander*>(x1->rightExpander.module) : NULL;
+			check(x1 && x2, "two expanders are linked to the right of the main module");
+			if (!x1 || !x2)
+				return;
+			xd1 = movementsExpanderDisplay(APP->scene->rack->getModule(x1->id));
+			xd2 = movementsExpanderDisplay(APP->scene->rack->getModule(x2->id));
+			check(xd1 && xd2, "each has a display");
+		});
+		add(3, [=]() {
+			if (!xd1 || !xd2)
+				return;
+			int p1 = 0, p2 = 0;
+			check(x1->findMain(&p1) == m && p1 == 1 && x2->findMain(&p2) == m && p2 == 2, "they find the main module, in order");
+			check(xd1->module == m && xd1->laneOffset == 8 && xd1->notice.empty(), "the first shows lanes 9-16 of the same song");
+			check(xd2->module == m && xd2->laneOffset == 16, "the second shows lanes 17-24");
+			check(m->uiExpanders == 2, "the main module counts two expanders");
+			check(x1->outputInfos[0]->name == "Lane 9" && x2->outputInfos[7]->name == "Lane 24", "jacks are named after their lanes");
+			d = xd1;
+			doubleClick(cellPos(0, 8));
+			check(cell(0, 8).to == 1.f && cell(0, 0).to == 0.f && cell(0, 16).to == 0.f, "double-click on the expander sets lane 9 to max in A, and nothing else");
+			check(d->selCellLane == 8 && mainD->selCellLane != 8, "the selection belongs to that display");
+		});
+		add(2, [=]() {
+			press(Vec(10.f, laneY(10)), GLFW_MOUSE_BUTTON_RIGHT);
+			check(topMenu() != NULL, "right-click on an expander lane label opens its menu");
+			check(chooseSub("Range", "-5 to +5 V"), "Range > -5 to +5 V");
+			check(m->song.lanes[10].min == -5.f && m->song.lanes[0].min == 0.f, "lane 11 is now bipolar; lane 1 is not");
+			closeMenus();
+		});
+		add(2, [=]() {
+			press(Vec(cellPos(1, 8).x, stripY()), GLFW_MOUSE_BUTTON_RIGHT);
+			check(choose("Insert section after"), "sections can be edited from the expander");
+			check(m->song.sections.size() == 6 && cell(0, 8).to == 1.f, "six sections; lane 9 keeps its setting");
+			APP->history->undo();
+			check(m->song.sections.size() == 5, "undo");
+			closeMenus();
+			d = xd2;
+			doubleClick(cellPos(0, 16));
+			rightClickCell(0, 17);
+			check(choose("Trigger"), "set lane 18 to a trigger from the second expander");
+			check(cell(0, 16).to == 1.f && cellType(cell(0, 17)) == CellType::Trigger, "lanes 17 and 18 are set in A");
+			closeMenus();
+			d = mainD;
+			for (int i = 0; i < MAX_EXPANDERS; i++)
+				for (int k = 0; k < PANEL_LANES; k++)
+					peakX[i][k] = 0.f;
+			pulse(Movements::RESET_PARAM);
+		});
+		add(3, [=]() { pulse(Movements::RUN_PARAM); });
+		add(8, [=]() {});
+		add(2, [=]() {
+			if (!x1 || !x2)
+				return;
+			check(m->uiRunning, "playing");
+			check(near(x1->outputs[MovementsExpander::LANE_OUTPUT + 0].getVoltage(), 10.f), "expander 1, output 1 (lane 9) is at 10 V");
+			check(near(x1->outputs[MovementsExpander::LANE_OUTPUT + 1].getVoltage(), 0.f), "its output 2 is at 0 V");
+			// (An unpatched output reports no channels, so only the voltage can be checked here.)
+			check(near(x1->outputs[MovementsExpander::POLY_OUTPUT].getVoltage(0), 10.f), "its POLY output carries the same lanes");
+			check(near(x2->outputs[MovementsExpander::LANE_OUTPUT + 0].getVoltage(), 10.f), "expander 2, output 1 (lane 17) is at 10 V");
+			check(near(peakX[1][1], 10.f), "lane 18's trigger pulsed to 10 V on expander 2");
+			check(near(m->outputs[Movements::LANE_OUTPUT + 0].getVoltage(), 0.f), "the main module's lane 1 is still 0 V");
+			check(x1->lights[MovementsExpander::LINK_LIGHT].getBrightness() > 0.5f
+				&& x1->lights[MovementsExpander::LANE_LIGHT + 0].getBrightness() > 0.5f, "link light and lane light are lit");
+			shot("shot-6-expanders");
+		});
+		add(3, [=]() { pulse(Movements::RUN_PARAM); });
+		add(3, [=]() {
+			if (!x2)
+				return;
+			// Pull the second expander away: it unlinks and goes quiet.
+			ModuleWidget* w = APP->scene->rack->getModule(x2->id);
+			APP->scene->rack->setModulePosForce(w, w->box.pos.plus(Vec(20.f * RACK_GRID_WIDTH, 0.f)));
+		});
+		add(3, [=]() {
+			if (!x2)
+				return;
+			check(x2->findMain() == NULL, "moved away, the second expander is no longer linked");
+			check(xd2->module == NULL && !xd2->notice.empty(), "its display says where to put it");
+			check(m->uiExpanders == 1, "the main module counts one expander");
+			Module::ProcessArgs args;
+			args.sampleRate = 44100.f;
+			args.sampleTime = 1.f / 44100.f;
+			for (int i = 0; i < 4410; i++)
+				x2->process(args);
+			check(x2->outputs[MovementsExpander::LANE_OUTPUT + 0].getVoltage() == 0.f, "and its outputs are at 0 V");
+			check(x2->lights[MovementsExpander::LINK_LIGHT].getBrightness() == 0.f
+				&& x2->lights[MovementsExpander::LANE_LIGHT + 0].getBrightness() == 0.f, "its link light and lane lights are off");
+			check(cell(0, 16).to == 1.f, "lane 17's settings are kept in the song");
+			shot("shot-7-unlinked");
+			ModuleWidget* w = APP->scene->rack->getModule(x2->id);
+			APP->scene->rack->setModulePosForce(w, w->box.pos.minus(Vec(20.f * RACK_GRID_WIDTH, 0.f)));
+		});
+		add(3, [=]() {
+			if (!x2)
+				return;
+			check(x2->findMain() == m && xd2->module == m && xd2->notice.empty(), "put back, it links again");
+		});
+
 		add(3, [=]() {
 			m->onReset();
 		});
@@ -704,9 +818,24 @@ struct MovementsSelfTest {
 		});
 	}
 
+	// Rack's engine resolves each module's neighbour pointers as it runs. It is
+	// idle here, so do the same from the neighbour ids the rack has assigned.
+	void resolveNeighbours() {
+		std::vector<int64_t> ids = APP->engine->getModuleIds();
+		for (size_t i = 0; i < ids.size(); i++) {
+			Module* mod = APP->engine->getModule(ids[i]);
+			if (!mod)
+				continue;
+			mod->leftExpander.module = mod->leftExpander.moduleId >= 0 ? APP->engine->getModule(mod->leftExpander.moduleId) : NULL;
+			mod->rightExpander.module = mod->rightExpander.moduleId >= 0 ? APP->engine->getModule(mod->rightExpander.moduleId) : NULL;
+		}
+	}
+
 	// Called once per frame. Returns false when finished.
 	bool step() {
 		frame++;
+		if (APP->engine->getBlock() == 0)
+			resolveNeighbours();
 		// With no audio device Rack's engine is idle, so run it from here:
 		// one display frame's worth of samples (30 fps at 44.1 kHz).
 		if (APP->engine->getBlock() == 0) {
@@ -717,8 +846,20 @@ struct MovementsSelfTest {
 			for (int i = 0; i < 1470; i++) {
 				args.frame = sampleFrame++;
 				m->process(args);
-				for (int k = 0; k < NUM_LANES; k++)
+				for (int k = 0; k < PANEL_LANES; k++)
 					peak[k] = std::max(peak[k], m->outputs[Movements::LANE_OUTPUT + k].getVoltage());
+				// Expanders: do what Rack's engine does between samples (swap the
+				// message buffers), then run them.
+				int xi = 0;
+				for (Module* e = m->rightExpander.module; e && e->model == modelMovementsExpander && xi < MAX_EXPANDERS; e = e->rightExpander.module, xi++) {
+					if (e->leftExpander.messageFlipRequested) {
+						std::swap(e->leftExpander.producerMessage, e->leftExpander.consumerMessage);
+						e->leftExpander.messageFlipRequested = false;
+					}
+					e->process(args);
+					for (int k = 0; k < PANEL_LANES; k++)
+						peakX[xi][k] = std::max(peakX[xi][k], e->outputs[MovementsExpander::LANE_OUTPUT + k].getVoltage());
+				}
 			}
 		}
 		if (!pending.empty()) {

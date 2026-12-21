@@ -26,7 +26,7 @@ struct Movements : Module {
 		INPUTS_LEN
 	};
 	enum OutputId {
-		ENUMS(LANE_OUTPUT, mv::NUM_LANES),
+		ENUMS(LANE_OUTPUT, mv::PANEL_LANES),
 		BAR_OUTPUT,
 		PART_OUTPUT,
 		END_OUTPUT,
@@ -36,7 +36,7 @@ struct Movements : Module {
 		OUTPUTS_LEN
 	};
 	enum LightId {
-		ENUMS(LANE_LIGHT, mv::NUM_LANES * 2), // per lane: level (bone), trigger flash (red)
+		ENUMS(LANE_LIGHT, mv::PANEL_LANES * 2), // per lane: level (bone), trigger flash (red)
 		RUN_LIGHT,
 		LOOP_LIGHT,
 		VIEW_LIGHT,
@@ -89,6 +89,8 @@ struct Movements : Module {
 	std::atomic<bool> uiLoop{false};
 	// Seconds per tick at the current tempo; 0 while the clock's rate is unknown.
 	std::atomic<float> uiSecPerTick{0.f};
+	// How many expanders are linked on the right (0-3).
+	std::atomic<int> uiExpanders{0};
 
 	Movements();
 	void process(const ProcessArgs& args) override;
@@ -121,5 +123,5 @@ private:
 	dsp::SchmittTrigger clockTrigger, resetTrigger, runTrigger, cueTrigger;
 	dsp::BooleanTrigger runButton, resetButton, loopButton, prevButton, nextButton, viewButton;
 	dsp::ClockDivider lightDivider;
-	float trigFlash[mv::NUM_LANES] = {};
+	float trigFlash[mv::PANEL_LANES] = {};
 };

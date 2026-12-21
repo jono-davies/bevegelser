@@ -246,6 +246,8 @@ Sections refer to parts by their index in `parts`. Song-scoped events are one li
 
 ## 12. Build status
 
+**Expander (added after this spec):** a second module, Bevegelser Expander, adds lanes in blocks of eight (up to three expanders, 32 lanes). The song holds all 32 lanes; expanders are views and outputs only. See `README.md`.
+
 **Editing model (supersedes sections 4, 5, 8 and 9 where they differ; `README.md` describes the current behaviour):** editing was simplified to one setting per lane per section. Each cell is a Gate (hold one voltage, with Min and Max as quick settings), a Ramp (start, end, curve) or a Trigger (a pulse as the section starts). There are no events part-way through a section, no waves or bursts, no song-wide events, no separate gate lanes and no SONG/PART views. A new module starts with five 8-bar sections A to E (names optional) and eight lanes labelled 1 to 8 at 0 V. Cells do not carry over between sections. The VIEW button became ZOOM (show one section). The engine still supports the fuller event model internally; songs saved by earlier builds are converted on load.
 
 **Look (supersedes the colours in sections 7 and 8 and in the mockup):** the module is released under the brand Raskeld Modular with a black metal look. Black panel, bone-white lettering, the Raskeld logo top right, bone capsules behind the outputs, twig-shaped dividers. In the display, CV is bone white and gates are blood red; lane lights and button lights follow. Part colours are bone, ash, blood, slate, parchment, lichen, dried rose and steel.

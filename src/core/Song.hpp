@@ -8,7 +8,10 @@
 
 namespace mv {
 
-static const int NUM_LANES = 8;
+// Lanes in a song. The main module plays the first 8; each expander adds 8 more.
+static const int NUM_LANES = 32;
+static const int PANEL_LANES = 8;   // lanes shown and output by one module
+static const int MAX_EXPANDERS = (NUM_LANES / PANEL_LANES) - 1;
 static const int TICKS_PER_QUARTER = 96;
 static const int MAX_PARTS = 16;
 static const int MAX_SECTIONS = 64;
@@ -95,8 +98,8 @@ struct Song {
 
 	Song() {
 		for (int i = 0; i < NUM_LANES; i++) {
-			lanes[i].kind = i < 4 ? LaneKind::CV : LaneKind::Gate;
-			lanes[i].name = std::string(1, char('1' + i));
+			lanes[i].kind = (i < 4 || i >= PANEL_LANES) ? LaneKind::CV : LaneKind::Gate;
+			lanes[i].name = std::to_string(i + 1);
 		}
 	}
 

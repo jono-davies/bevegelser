@@ -169,5 +169,38 @@ ok    an empty song draws without trouble
 ok    the strip menu can add the first section
 ok    song has one section with a cell per lane
 ok    and its cells can be edited
+--- expanders
+ok    two expanders are linked to the right of the main module
+ok    each has a display
+ok    they find the main module, in order
+ok    the first shows lanes 9-16 of the same song
+ok    the second shows lanes 17-24
+ok    the main module counts two expanders
+ok    jacks are named after their lanes
+ok    double-click on the expander sets lane 9 to max in A, and nothing else
+ok    the selection belongs to that display
+ok    right-click on an expander lane label opens its menu
+ok    Range > -5 to +5 V
+ok    lane 11 is now bipolar; lane 1 is not
+ok    sections can be edited from the expander
+ok    six sections; lane 9 keeps its setting
+ok    undo
+ok    set lane 18 to a trigger from the second expander
+ok    lanes 17 and 18 are set in A
+ok    playing
+ok    expander 1, output 1 (lane 9) is at 10 V
+ok    its output 2 is at 0 V
+ok    its POLY output carries the same lanes
+ok    expander 2, output 1 (lane 17) is at 10 V
+ok    lane 18's trigger pulsed to 10 V on expander 2
+ok    the main module's lane 1 is still 0 V
+ok    link light and lane light are lit
+ok    moved away, the second expander is no longer linked
+ok    its display says where to put it
+ok    the main module counts one expander
+ok    and its outputs are at 0 V
+ok    its link light and lane lights are off
+ok    lane 17's settings are kept in the song
+ok    put back, it links again
 ok    Initialize returns to the blank five-section song
-SELFTEST DONE: 160 checks, 0 failed
+SELFTEST DONE: 192 checks, 0 failed

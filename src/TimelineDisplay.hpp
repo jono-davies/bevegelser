@@ -20,6 +20,13 @@ static const float VALUE_H = 21.f; // height a lane's 0..1 range is drawn over
 struct TimelineDisplay : OpaqueWidget {
 	friend struct MovementsSelfTest;
 	Movements* module = NULL;
+	// First lane shown: 0 on the main module, 8, 16 or 24 on an expander.
+	// Lane numbers everywhere else in this class are song lanes (0-31).
+	int laneOffset = 0;
+	// Shown in place of the timeline when set (an expander with nothing to show).
+	std::string notice;
+	// Point the display at a module and block of lanes; clears the selection if either changed.
+	void setSource(Movements* m, int offset);
 
 	struct View {
 		double start = 0.0;      // tick at the left edge
@@ -85,7 +92,7 @@ private:
 	float xOf(double tick);
 	double tickAt(float x);
 	int laneAt(float y) const;
-	float laneTop(int lane) const { return tl::LANES_Y + tl::LANE_H * lane; }
+	float laneTop(int lane) const { return tl::LANES_Y + tl::LANE_H * (lane - laneOffset); }
 	float valueY(int lane, float norm) const { return laneTop(lane) + 24.f - norm * tl::VALUE_H; }
 	int partOfSection(int section) const; // -1 if there is no such section
 	void selectCell(int section, int lane);

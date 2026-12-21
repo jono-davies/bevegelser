@@ -76,6 +76,23 @@ Sections never share settings. "Copy settings from" in the section menu copies w
 
 Lane lights show the lane's level in white and flash red on a trigger.
 
+## Expander: more lanes
+
+Bevegelser Expander adds eight more lanes. Place it so it touches the right-hand side of Bevegelser and it links by itself (the LINK light comes on); a second and third expander can follow, for 32 lanes in all.
+
+| Position | Lanes |
+|---|---|
+| Bevegelser | 1–8 |
+| First expander | 9–16 |
+| Second expander | 17–24 |
+| Third expander | 25–32 |
+
+- Each expander shows the same sections and playhead as the main module, with its own eight lanes, outputs and lights, and a POLY output for those eight.
+- Editing works exactly as on the main module. The sections are shared: insert, move or rename one on any panel and all of them follow.
+- Every lane's settings are stored in the main module's song. An expander holds nothing itself, so taking one away and putting it back loses nothing, and one undo history covers everything.
+- An expander that is not touching Bevegelser (or a linked expander) outputs 0 V and says so on its display. Rack only links modules side by side in the same row.
+- Expander outputs are one audio sample behind the main module's (about 0.02 ms).
+
 ## Times
 
 Once the module knows the tempo, the display shows clock times as well as bars:
@@ -98,7 +115,8 @@ Earlier builds allowed several events anywhere inside a part, song-wide events, 
 | `src/Movements.*` | The Rack module: I/O, transport, hand-off between UI and audio threads, save/load |
 | `src/TimelineDisplay.*`, `src/TimelineMenus.cpp` | The display: drawing, mouse editing, right-click menus |
 | `src/MovementsWidget.cpp` | Panel, jacks, buttons, lettering, module menu |
-| `res/Movements.svg` | Panel artwork (shapes only; lettering is drawn in code) |
+| `src/Expander.*` | The expander module and its panel |
+| `res/Movements.svg`, `res/Expander.svg` | Panel artwork (shapes only; lettering is drawn in code) |
 | `res/raskeld-logo.png` | The Raskeld logo, white on transparent, drawn on the panel in code |
 
 The engine underneath still understands the older, freer event model (it is what the unit tests in `test/` exercise, via `DemoSong.hpp`); the module only ever gives it one whole-section event per lane per part.

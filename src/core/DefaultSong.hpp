@@ -4,14 +4,14 @@
 
 namespace mv {
 
-// A blank arrangement: 8 lanes numbered 1-8 at 0-10 V, and five 8-bar sections
+// A blank arrangement: lanes numbered from 1 at 0-10 V (8 per module), and five 8-bar sections
 // A to E, every lane flat at 0 V.
 inline Song makeDefaultSong() {
 	Song s;
 	for (int i = 0; i < NUM_LANES; i++) {
 		s.lanes[i] = Lane();
 		s.lanes[i].kind = LaneKind::CV;
-		s.lanes[i].name = std::string(1, char('1' + i));
+		s.lanes[i].name = std::to_string(i + 1);
 	}
 	for (int i = 0; i < 5; i++) {
 		int p = addPart(s, 8);
@@ -23,8 +23,8 @@ inline Song makeDefaultSong() {
 // A worked example, also shown in the module browser.
 inline Song makeExampleSong() {
 	Song s = makeDefaultSong();
-	static const char* const names[NUM_LANES] = {"VOL", "FILT", "DRUM", "BASS", "SWCH", "FILL", "SEND", "PAN"};
-	for (int i = 0; i < NUM_LANES; i++)
+	static const char* const names[PANEL_LANES] = {"VOL", "FILT", "DRUM", "BASS", "SWCH", "FILL", "SEND", "PAN"};
+	for (int i = 0; i < PANEL_LANES; i++)
 		s.lanes[i].name = names[i];
 	setLaneRange(s, 7, -5.f, 5.f);
 
