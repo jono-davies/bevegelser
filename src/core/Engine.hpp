@@ -89,6 +89,13 @@ public:
 	// 0 while the clock's rate is not yet known.
 	float secondsPerTick(bool clockConnected) const;
 
+	// Which run of values Random events give. It changes every time the song
+	// starts or jumps, so they play something new each time; the display reads
+	// it to draw what will actually be played.
+	uint32_t randomSalt() const { return salt; }
+	// Give the engine something unpredictable to start from (the time, say).
+	void setRandomSeed(uint32_t seed) { salt = seed | 1u; }
+
 	PlayState getState() const;
 	void setState(const PlayState& s);
 
@@ -105,6 +112,8 @@ private:
 	double sincePulse = 0.0; // ticks advanced since the last clock pulse
 	int64_t nextTick = 0;    // smallest integer tick whose triggers have not fired yet
 	int epoch = 0;           // bumped on every start or jump
+	uint32_t salt = 0x9e3779b9U;
+	void newEpoch();
 
 	float sinceClock = 0.f;
 	float period = 0.f;

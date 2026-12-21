@@ -26,6 +26,7 @@ struct SongAction : history::ModuleAction {
 
 Movements::Movements() {
 	config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
+	engine.setRandomSeed(random::u32());
 	configButton(RUN_PARAM, "Run");
 	configButton(RESET_PARAM, "Reset");
 	configButton(LOOP_PARAM, "Loop current section");
@@ -317,6 +318,7 @@ void Movements::process(const ProcessArgs& args) {
 		lights[VIEW_LIGHT].setBrightness(partView ? 1.f : 0.f);
 
 		uiPos = engine.position();
+		uiRandomSalt = engine.randomSalt();
 		uiSection = engine.section();
 		uiPass = engine.pass();
 		uiCue = engine.cuedSection();

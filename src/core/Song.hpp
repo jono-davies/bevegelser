@@ -18,11 +18,15 @@ static const int MAX_SECTIONS = 64;
 static const int WHOLE_LENGTH = -1; // Event::length: stretch to the end of the scope
 
 enum class LaneKind { CV, Gate };
-enum class EventType { Gate, Trigger, Burst, Set, Ramp, Wave };
+enum class EventType { Gate, Trigger, Burst, Set, Ramp, Wave, Random };
 enum class Anchor { Start, End };
 enum class PassCond { Always, First, Last, EveryNth, NotFirst };
 enum class WaveShape { Sine, Triangle, Saw, Square, Random };
 enum class EndMode { Stop, LoopSong, LoopLast };
+// What a Random event's voltages are rounded to. 1 V per octave, with C at 0 V.
+enum class Quantise { Off, Semitones, Major, Minor, MajorPentatonic, MinorPentatonic, Fifths, Octaves };
+static const int NUM_QUANTISE = 8;
+static const int MAX_RANDOM_EVERY = 256;
 
 inline bool isGateType(EventType t) {
 	return t == EventType::Gate || t == EventType::Trigger || t == EventType::Burst;
@@ -41,14 +45,24 @@ struct Event {
 
 	// CV events. Values are normalised 0..1 and mapped through the lane range.
 	// Ramp: from -> to. NaN `from` means "previous" (whatever the lane held just before).
-	// Set: jumps to `to`. Wave: `from` is low, `to` is high.
+	// Set: jumps to `to`. Wave and Random: `from` is low, `to` is high.
 	float from = 0.f;
 	float to = 1.f;
-	float curve = 0.f;   // -1 log .. 0 linear .. +1 exponential
+	// Ramp shape: 0 is linear; above 0 exponential (slow start, fast finish), more
+	// so towards +1; below 0 logarithmic (fast start, slow finish), more so towards -1.
+	float curve = 0.f;
 	bool sCurve = false; // smoothstep instead of the curve family
 	WaveShape shape = WaveShape::Triangle;
 	float cycles = 1.f;
 	float phase = 0.f;   // in cycles
+
+	// Random: a new value between `from` and `to` every `randomEvery` clock
+	// pulses, counted from the start of the event.
+	int randomEvery = 1;
+	bool randomSmooth = false; // glide from each value to the next, rather than step
+	Quantise quantise = Quantise::Off;
+	// The same run of values every time, rather than new ones each time it plays.
+	bool randomRepeat = false;
 
 	// Burst: number of evenly spaced triggers over `length`.
 	int burstCount = 4;

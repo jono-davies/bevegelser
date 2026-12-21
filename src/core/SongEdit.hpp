@@ -107,11 +107,12 @@ inline void setEventType(Event& e, EventType type, int barTicks) {
 
 // ---------------------------------------------------------------- cells
 // The module's editing model: every part holds exactly one event per lane,
-// covering the whole part. It is one of three things:
+// covering the whole part. It is one of four things:
 //   Hold    (EventType::Set)     the lane sits at `to` for the whole section
 //   Ramp    (EventType::Ramp)    slides from `from` to `to` over the section
 //   Trigger (EventType::Trigger) a pulse as the section starts; `from` between pulses
-enum class CellType { Hold, Ramp, Trigger };
+//   Random  (EventType::Random)  a new value between `from` and `to` on the clock
+enum class CellType { Hold, Ramp, Trigger, Random };
 
 inline float clampNorm(float v) {
 	if (!(v > 0.f))
@@ -130,7 +131,84 @@ inline CellType cellType(const Event& e) {
 		return CellType::Ramp;
 	if (e.type == EventType::Trigger)
 		return CellType::Trigger;
+	if (e.type == EventType::Random)
+		return CellType::Random;
 	return CellType::Hold;
+}
+
+// ---- ramp shapes, by the names synthesists use
+enum class CurveKind { Linear, Exponential, Logarithmic, SCurve };
+static const int NUM_CURVE_KINDS = 4;
+
+inline CurveKind curveKind(const Event& e) {
+	if (e.sCurve)
+		return CurveKind::SCurve;
+	if (e.curve > 0.f)
+		return CurveKind::Exponential;
+	if (e.curve < 0.f)
+		return CurveKind::Logarithmic;
+	return CurveKind::Linear;
+}
+inline const char* curveKindName(CurveKind k) {
+	static const char* const names[] = {"Linear", "Exponential", "Logarithmic", "S-curve"};
+	return names[(int) k];
+}
+// What each one does, for menus.
+inline const char* curveKindNote(CurveKind k) {
+	static const char* const notes[] = {"steady", "slow start, fast finish", "fast start, slow finish", "slow at both ends"};
+	return notes[(int) k];
+}
+// Choose a shape by name. Exponential and Logarithmic keep how steep the ramp
+// already was, or start at the middle setting.
+inline void setCurveKind(Event& e, CurveKind k) {
+	float amount = std::fabs(e.curve);
+	if (!(amount >= 0.05f))
+		amount = 0.5f;
+	e.sCurve = k == CurveKind::SCurve;
+	e.curve = k == CurveKind::Exponential ? amount : (k == CurveKind::Logarithmic ? -amount : 0.f);
+}
+// "Linear", "Exponential 50%", "Logarithmic 80%", "S-curve"
+inline std::string curveText(const Event& e) {
+	CurveKind k = curveKind(e);
+	std::string out = curveKindName(k);
+	if (k == CurveKind::Exponential || k == CurveKind::Logarithmic)
+		out += " " + std::to_string((int) std::lround(std::fabs(e.curve) * 100.f)) + "%";
+	return out;
+}
+
+// ---- random cells
+static const int RANDOM_EVERY_CHOICES[] = {1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64};
+static const int NUM_RANDOM_EVERY_CHOICES = 12;
+
+inline const char* quantiseName(Quantise q) {
+	static const char* const names[] = {"Off", "Semitones", "Major scale", "Minor scale", "Major pentatonic", "Minor pentatonic",
+	                                    "Octaves and fifths", "Octaves"};
+	int i = (int) q;
+	return names[i < 0 || i >= NUM_QUANTISE ? 0 : i];
+}
+// "every clock pulse", "every 4 clock pulses"
+inline std::string randomEveryText(int every) {
+	return every <= 1 ? "every clock pulse" : "every " + std::to_string(every) + " clock pulses";
+}
+// The same as a note length where it is one, given the song's clock rate:
+// "1/16 note", "1/4 note", "1 bar". Empty if it is not a simple one.
+inline std::string randomEveryNote(const Song& s, int every) {
+	if (s.ppqn <= 0 || every < 1)
+		return "";
+	int ticks = every * TICKS_PER_QUARTER / s.ppqn;
+	if (ticks * s.ppqn != every * TICKS_PER_QUARTER)
+		return "";
+	int bar = TICKS_PER_QUARTER * 4 * s.beatsPerBar / (s.beatUnit > 0 ? s.beatUnit : 4);
+	if (bar > 0 && ticks % bar == 0)
+		return ticks == bar ? "1 bar" : std::to_string(ticks / bar) + " bars";
+	int whole = TICKS_PER_QUARTER * 4;
+	for (int d = 1; d <= 32; d *= 2)
+		if (ticks * d == whole)
+			return "1/" + std::to_string(d) + " note";
+	for (int d = 2; d <= 16; d *= 2)
+		if (ticks * d * 2 == whole * 3)
+			return "dotted 1/" + std::to_string(d) + " note";
+	return "";
 }
 
 inline void setCellHold(Event& e, float value) {
@@ -153,7 +231,7 @@ inline void setCellType(Event& e, CellType type, const Lane& l) {
 	CellType cur = cellType(e);
 	if (cur == type)
 		return;
-	float value = cur == CellType::Trigger ? zeroNorm(l) : clampNorm(e.to);
+	float value = (cur == CellType::Trigger || cur == CellType::Random) ? zeroNorm(l) : clampNorm(e.to);
 	switch (type) {
 		case CellType::Hold:
 			setCellHold(e, value);
@@ -169,6 +247,16 @@ inline void setCellType(Event& e, CellType type, const Lane& l) {
 			e.type = EventType::Trigger;
 			e.from = zeroNorm(l);
 			e.to = 1.f;
+			break;
+		case CellType::Random:
+			// The whole of the lane's range, a new value on every clock pulse.
+			e.type = EventType::Random;
+			e.from = 0.f;
+			e.to = 1.f;
+			e.randomEvery = 1;
+			e.randomSmooth = false;
+			e.quantise = Quantise::Off;
+			e.randomRepeat = false;
 			break;
 	}
 }
@@ -281,6 +369,16 @@ inline void normaliseSong(Song& s) {
 					case EventType::Set:
 						setCellHold(c, pick->to);
 						break;
+					case EventType::Random: {
+						c.type = EventType::Random;
+						float a = std::isnan(pick->from) ? 0.f : clampNorm(pick->from), b = clampNorm(pick->to);
+						c.from = std::min(a, b);
+						c.to = std::max(a, b);
+						c.randomEvery = std::max(1, std::min(MAX_RANDOM_EVERY, pick->randomEvery));
+						c.randomSmooth = pick->randomSmooth;
+						c.quantise = (int) pick->quantise < 0 || (int) pick->quantise >= NUM_QUANTISE ? Quantise::Off : pick->quantise;
+						c.randomRepeat = pick->randomRepeat;
+					} break;
 					case EventType::Ramp:
 					case EventType::Wave:
 						c.type = EventType::Ramp;

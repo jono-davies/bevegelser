@@ -294,6 +294,10 @@ void TimelineDisplay::pasteCell(int section, int lane) {
 		e.to = clampNorm(src.to);
 		e.curve = src.curve;
 		e.sCurve = src.sCurve;
+		e.randomEvery = src.randomEvery;
+		e.randomSmooth = src.randomSmooth;
+		e.quantise = src.quantise;
+		e.randomRepeat = src.randomRepeat;
 	});
 }
 
@@ -463,6 +467,10 @@ void TimelineDisplay::onDragMove(const DragMoveEvent& e) {
 			int mods = APP->window->getMods();
 			drag.mode = (mods & GLFW_MOD_ALT) ? DRAG_CURVE : (drag.leftHalf ? DRAG_FROM : DRAG_TO);
 		}
+		else if (type == CellType::Random) {
+			// The left half sets the lowest value, the right half the highest.
+			drag.mode = drag.leftHalf ? DRAG_FROM : DRAG_TO;
+		}
 		else {
 			drag.mode = DRAG_VALUE;
 		}
@@ -499,7 +507,9 @@ void TimelineDisplay::applyDrag() {
 		case DRAG_CURVE: {
 			e.sCurve = false;
 			e.curve = clamp(drag.orig.curve + dy / 60.f, -1.f, 1.f);
-			tip = string::f("curve %+.2f", e.curve);
+			if (std::fabs(e.curve) < 0.03f)
+				e.curve = 0.f; // a little room to find the straight line again
+			tip = curveText(e);
 		} break;
 		default:
 			return;
@@ -903,14 +913,16 @@ void TimelineDisplay::drawLanes(NVGcontext* vg) {
 			nvgFillColor(vg, COL_GRID2);
 			nvgFill(vg);
 		}
-		// Sample the lane once per pixel.
+		// Sample the lane once per pixel. Random cells are drawn as the values
+		// the engine will actually play this time round.
 		int hint = -1;
+		uint32_t salt = module ? module->uiRandomSalt.load() : 0;
 		std::vector<Vec> pts;
 		pts.reserve((size_t) (xEnd - xStart) + 2);
 		for (float x = xStart; x <= xEnd + 0.01f; x += 1.f) {
 			// Stop just short of the right edge so the last pixel doesn't pick up the next section.
 			double t = std::min(tickAt(x), tickHi - 1e-3);
-			pts.push_back(Vec(x, valueY(i, c->cvAt(i, t, &hint))));
+			pts.push_back(Vec(x, valueY(i, c->cvAt(i, t, &hint, salt))));
 		}
 		if (pts.size() < 2)
 			continue;

@@ -290,8 +290,21 @@ struct MovementsSelfTest {
 			check(openAllSubmenus(topMenu()) >= 4, "a ramp's menu has start, end and curve");
 			check(chooseSub("Curve", "S-curve"), "Curve > S-curve exists");
 			check(cell(2, 0).sCurve, "S-curve is applied");
-			check(chooseSub("Curve", "Slow start"), "Curve > Slow start exists");
-			check(!cell(2, 0).sCurve && cell(2, 0).curve > 0.f, "slow start is applied");
+			check(curveText(cell(2, 0)) == "S-curve", "and is named S-curve");
+			check(chooseSub("Curve", "Logarithmic"), "Curve > Logarithmic exists");
+			check(!cell(2, 0).sCurve && near(cell(2, 0).curve, -0.5f), "logarithmic is applied, at the medium setting");
+			check(m->compiled->cvAt(0, 20.0 * BAR) > 0.6f, "half way through, a logarithmic ramp is well past half way up (fast start)");
+			check(chooseSub("Curve", "Exponential"), "Curve > Exponential exists");
+			check(!cell(2, 0).sCurve && near(cell(2, 0).curve, 0.5f), "exponential is applied, keeping how steep it was");
+			check(m->compiled->cvAt(0, 20.0 * BAR) < 0.15f, "half way through, an exponential ramp has barely risen (slow start)");
+			check(curveText(cell(2, 0)) == "Exponential 50%", "and is named Exponential 50%");
+			closeMenus();
+			rightClickCell(2, 0);
+			check(chooseSub("Curve", "Steep"), "an exponential ramp's Curve menu offers how steep");
+			check(near(cell(2, 0).curve, 0.75f), "Steep is 75%");
+			check(chooseSub("Curve", "Linear"), "Curve > Linear exists");
+			check(cell(2, 0).curve == 0.f && near(m->compiled->cvAt(0, 20.0 * BAR), 0.5f), "linear is a straight line again");
+			check(chooseSub("Curve", "Exponential"), "back to exponential");
 			check(choose("Swap start and end"), "Swap exists");
 			check(cell(2, 0).from == 1.f && cell(2, 0).to == 0.f, "start and end swap");
 			closeMenus();
@@ -320,6 +333,66 @@ struct MovementsSelfTest {
 			check(cellType(cell(3, 4)) == CellType::Hold && cell(3, 4).to == 0.f, "back to a gate at 0 V");
 			check(m->compiled->lanes[4].triggers.empty(), "no pulse any more");
 			check(choose("Trigger"), "and to a trigger again");
+			closeMenus();
+		});
+		add(2, [=]() {
+			note("random cells");
+			rightClickCell(4, 6);
+			check(choose("Random"), "Random exists");
+			Event e = cell(4, 6);
+			check(cellType(e) == CellType::Random && e.from == 0.f && e.to == 1.f && e.randomEvery == 1 && !e.randomSmooth &&
+				e.quantise == Quantise::Off && !e.randomRepeat,
+				"a new random cell covers the lane's range, stepped, a new value every clock pulse");
+			closeMenus();
+		});
+		add(2, [=]() {
+			rightClickCell(4, 6);
+			check(openAllSubmenus(topMenu()) >= 5, "a random cell's menu has lowest, highest, rate, movement and quantise");
+			const mv::CompiledSong* c = m->compiled.get();
+			double start = (double) c->spans[4].start;
+			uint32_t salt = m->uiRandomSalt;
+			int changes = 0;
+			for (int p = 1; p < 32; p++)
+				if (c->cvAt(6, start + p * 24.0, nullptr, salt) != c->cvAt(6, start + (p - 1) * 24.0, nullptr, salt))
+					changes++;
+			check(changes >= 29, "it gives a new value on every clock pulse");
+			check(chooseSub("New value", "Every 4 clock pulses"), "New value > Every 4 clock pulses exists");
+			check(cell(4, 6).randomEvery == 4, "the rate is applied");
+			c = m->compiled.get();
+			check(c->cvAt(6, start + 1.0, nullptr, salt) == c->cvAt(6, start + 95.0, nullptr, salt) &&
+				c->cvAt(6, start + 1.0, nullptr, salt) != c->cvAt(6, start + 97.0, nullptr, salt),
+				"now one value lasts four pulses (a quarter note)");
+			check(chooseSub("Quantise", "Octaves"), "Quantise > Octaves exists");
+			c = m->compiled.get();
+			bool whole = true;
+			for (int p = 0; p < 64; p++) {
+				float volts = 10.f * c->cvAt(6, start + p * 24.0, nullptr, salt);
+				whole = whole && std::fabs(volts - std::round(volts)) < 1e-3f;
+			}
+			check(whole, "every value is now a whole number of volts");
+			check(choose("Same values every time"), "Same values every time exists");
+			check(cell(4, 6).randomRepeat, "and is switched on");
+			c = m->compiled.get();
+			check(c->cvAt(6, start + 1.0, nullptr, 1) == c->cvAt(6, start + 1.0, nullptr, 2), "then the values no longer depend on which play it is");
+			closeMenus();
+		});
+		add(2, [=]() {
+			drag(cellPos(4, 6, 0.2f), Vec(0.f, -10.5f));
+			check(near(cell(4, 6).from, 0.5f) && cell(4, 6).to == 1.f, "dragging the left half of a random cell sets its lowest value");
+			drag(cellPos(4, 6, 0.8f), Vec(0.f, 4.2f));
+			check(near(cell(4, 6).to, 0.8f) && cellType(cell(4, 6)) == CellType::Random, "and the right half its highest");
+			rightClickCell(4, 7);
+			check(choose("Random"), "a second random cell");
+			closeMenus();
+			rightClickCell(4, 7);
+			check(chooseSub("Movement", "Smooth"), "Movement > Smooth exists");
+			check(chooseSub("New value", "Every 8 clock pulses"), "(every 8 pulses)");
+			const mv::CompiledSong* c = m->compiled.get();
+			double start = (double) c->spans[4].start;
+			float biggest = 0.f;
+			for (double t = 0.0; t < 8.0 * BAR - 1.0; t += 1.0)
+				biggest = std::max(biggest, std::fabs(c->cvAt(7, start + t + 1.0, nullptr, 5) - c->cvAt(7, start + t, nullptr, 5)));
+			check(cell(4, 7).randomSmooth && biggest < 0.02f && biggest > 0.f, "a smooth one glides: no jumps");
 			closeMenus();
 		});
 		add(2, [=]() {

@@ -103,6 +103,26 @@ struct Builder {
 							lane.triggers.push_back(t);
 					}
 				} break;
+				case EventType::Random: {
+					if (!room())
+						break;
+					Inst in;
+					in.start = at;
+					in.length = len;
+					in.type = EventType::Random;
+					float a = std::isnan(e.from) ? 0.f : clamp01(e.from), b = clamp01(e.to);
+					in.from = std::min(a, b);
+					in.to = std::max(a, b);
+					int every = e.randomEvery < 1 ? 1 : (e.randomEvery > MAX_RANDOM_EVERY ? MAX_RANDOM_EVERY : e.randomEvery);
+					in.stepTicks = (int64_t) every * out.ticksPerPulse;
+					in.smooth = e.randomSmooth;
+					in.repeat = e.randomRepeat;
+					in.quantise = e.quantise;
+					in.laneMin = lane.min;
+					in.laneMax = lane.max;
+					in.seed = hash32((uint32_t) at * 2654435761U + (uint32_t) e.lane);
+					lane.cv.push_back(in);
+				} break;
 				case EventType::Set:
 				case EventType::Ramp:
 				case EventType::Wave: {
@@ -138,17 +158,98 @@ bool intervalBefore(const Interval& a, const Interval& b) {
 
 } // namespace
 
+// How steep the exponential and logarithmic shapes are at curve = 1: the ramp
+// covers e^STEEPNESS to one. At the menu's setting (0.5) the half-way point of
+// an exponential ramp is 8% of the way up, and of a logarithmic one, 68%.
+static const float STEEPNESS = 10.f;
+
 float shapeCurve(float t, float curve, bool sCurve) {
 	if (sCurve)
 		return t * t * (3.f - 2.f * t);
-	if (curve == 0.f)
+	float k = STEEPNESS * std::fabs(curve);
+	if (k < 1e-3f)
 		return t;
-	return std::pow(t, std::pow(2.f, 4.f * curve));
+	if (t <= 0.f)
+		return 0.f;
+	if (t >= 1.f)
+		return 1.f;
+	// A true exponential, and the logarithm that undoes it.
+	float span = std::expm1(k);
+	if (curve > 0.f)
+		return std::expm1(k * t) / span;
+	return std::log1p(t * span) / k;
 }
 
-float evalInst(const Inst& in, double pos) {
+namespace {
+
+// The notes of each scale, in semitones above C.
+const int SCALE_SEMITONES[][12] = {
+	{0}, {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}, {0, 2, 4, 5, 7, 9, 11}, {0, 2, 3, 5, 7, 8, 10},
+	{0, 2, 4, 7, 9}, {0, 3, 5, 7, 10}, {0, 7}, {0}};
+const int SCALE_SIZE[] = {0, 12, 7, 7, 5, 5, 2, 1};
+
+// A number from 0 to 1 for step k of a run of random values.
+float randomUnit(uint32_t seed, int64_t k) {
+	return (float) (hash32(seed + (uint32_t) k * 0x9e3779b9U) / 4294967295.0);
+}
+
+} // namespace
+
+float quantiseVolts(float volts, Quantise q, float lo, float hi) {
+	int which = (int) q;
+	if (which <= 0 || which >= NUM_QUANTISE || !std::isfinite(volts))
+		return volts;
+	bool ranged = lo <= hi;
+	int octave = (int) std::floor(volts);
+	float best = volts, bestIn = volts;
+	float bestDist = 1e9f, bestInDist = 1e9f;
+	// One octave either side is enough to find the nearest note; a range
+	// narrower than the scale's gaps may need looking further for one inside it.
+	int reach = ranged ? 2 : 1;
+	for (int o = octave - reach; o <= octave + reach; o++) {
+		for (int i = 0; i < SCALE_SIZE[which]; i++) {
+			float note = (float) o + (float) SCALE_SEMITONES[which][i] / 12.f;
+			float d = std::fabs(note - volts);
+			if (d < bestDist) {
+				bestDist = d;
+				best = note;
+			}
+			if (ranged && note >= lo - 1e-4f && note <= hi + 1e-4f && d < bestInDist) {
+				bestInDist = d;
+				bestIn = note;
+			}
+		}
+	}
+	return bestInDist < 1e8f ? bestIn : best;
+}
+
+float evalInst(const Inst& in, double pos, uint32_t salt) {
 	if (in.type == EventType::Set)
 		return in.to;
+	if (in.type == EventType::Random) {
+		double into = pos - (double) in.start;
+		if (in.length > 0 && into > (double) in.length - 1e-6)
+			into = (double) in.length - 1e-6; // past the end: hold the last value
+		if (into < 0.0)
+			into = 0.0;
+		double steps = into / (double) (in.stepTicks > 0 ? in.stepTicks : 1);
+		int64_t k = (int64_t) std::floor(steps);
+		uint32_t seed = in.repeat ? in.seed : hash32(in.seed ^ (salt * 0x85ebca6bU + 0x165667b1U));
+		float u = randomUnit(seed, k);
+		if (in.smooth) {
+			float f = (float) (steps - (double) k);
+			u += (randomUnit(seed, k + 1) - u) * (f * f * (3.f - 2.f * f));
+		}
+		float v = in.from + (in.to - in.from) * u;
+		if (in.quantise != Quantise::Off) {
+			float range = in.laneMax - in.laneMin;
+			if (range != 0.f) {
+				float q = quantiseVolts(in.laneMin + v * range, in.quantise, in.laneMin + in.from * range, in.laneMin + in.to * range);
+				v = clamp01((q - in.laneMin) / range);
+			}
+		}
+		return v;
+	}
 	double t = 1.0;
 	if (in.length > 0) {
 		t = (pos - (double) in.start) / (double) in.length;
@@ -177,7 +278,7 @@ float evalInst(const Inst& in, double pos) {
 	return in.from + (in.to - in.from) * (float) w;
 }
 
-float CompiledSong::cvAt(int lane, double pos, int* hint) const {
+float CompiledSong::cvAt(int lane, double pos, int* hint, uint32_t salt) const {
 	const CompiledLane& l = lanes[lane];
 	const std::vector<Inst>& cv = l.cv;
 	int n = (int) cv.size();
@@ -206,7 +307,7 @@ float CompiledSong::cvAt(int lane, double pos, int* hint) const {
 		*hint = i;
 	if (i < 0)
 		return l.rest;
-	return evalInst(cv[i], pos);
+	return evalInst(cv[i], pos, salt);
 }
 
 bool CompiledSong::gateAt(int lane, double pos) const {

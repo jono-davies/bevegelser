@@ -33,17 +33,21 @@ The grid is sections across, lanes down. Each square is a cell: what that lane d
 | A cell can be | What it does |
 |---|---|
 | **Gate** | Holds one voltage for the whole section. Min and Max are the quick settings. |
-| **Ramp** | Slides from a start voltage to an end voltage over the section, with a curve. |
+| **Ramp** | Slides from a start voltage to an end voltage over the section. The shape can be linear, exponential (slow start, fast finish), logarithmic (fast start, slow finish) or an S-curve (slow at both ends). |
 | **Trigger** | Sits at 0 V and fires a short pulse to the top of the lane's range as the section starts (on every repeat). |
 
+| **Random** | A new random voltage on the clock: on every clock pulse, or every 2, 3, 4 ... 64 pulses. Set the lowest and highest voltage, whether it steps or glides to each new value, and optionally quantise to semitones, a scale, or octaves (1 V per octave, C at 0 V). |
+
 Cells don't carry over: each section starts at its own value.
+
+A random cell plays new values each time the song starts, loops or jumps, and the display shows the values it is about to play. Turn on "Same values every time" in its menu to fix them. Quantising a smooth one gives a run of notes rather than a glide.
 
 | Do this | To |
 |---|---|
 | Double-click a cell | Switch it between min and max (quick mute / unmute) |
-| Drag a cell up or down | Set its voltage. On a ramp, the left half sets the start and the right half the end. Hold Shift for fine steps. |
-| Alt-drag a ramp up or down | Bend its curve |
-| Right-click a cell | Min, Max, a typed voltage; Gate / Ramp / Trigger; ramp start, end and curve; copy, paste; use the same setting in every section |
+| Drag a cell up or down | Set its voltage. On a ramp, the left half sets the start and the right half the end; on a random cell, the lowest and the highest. Hold Shift for fine steps. |
+| Alt-drag a ramp up or down | Bend it: down towards exponential, up towards logarithmic |
+| Right-click a cell | Min, Max, a typed voltage; Gate / Ramp / Trigger / Random; ramp start, end and curve; random range, rate, stepped or smooth, quantise; copy, paste; use the same setting in every section |
 | Delete | Reset the selected cell to 0 V |
 | Cmd/Ctrl-C, Cmd/Ctrl-V | Copy the selected cell; paste into the cell under the mouse |
 | Right-click a lane label | Label, voltage range, slew, mute; set every section to min or max |

@@ -117,6 +117,42 @@ TEST(cell_song_round_trip) {
 	json_decref(j4);
 }
 
+TEST(random_cells_round_trip) {
+	Song song = makeDefaultSong();
+	Event& e = song.parts[1].events[3];
+	e.type = EventType::Random;
+	e.from = 0.2f;
+	e.to = 0.7f;
+	e.randomEvery = 12;
+	e.randomSmooth = true;
+	e.quantise = Quantise::MinorPentatonic;
+	e.randomRepeat = true;
+	json_t* j = songToJson(song);
+	Song back;
+	CHECK(songFromJson(j, back));
+	const Event& b = back.parts[1].events[3];
+	CHECK(b.type == EventType::Random);
+	CHECK_NEAR(b.from, 0.2, 1e-6);
+	CHECK_NEAR(b.to, 0.7, 1e-6);
+	CHECK_EQ(b.randomEvery, 12);
+	CHECK(b.randomSmooth && b.randomRepeat);
+	CHECK(b.quantise == Quantise::MinorPentatonic);
+	json_t* j2 = songToJson(back);
+	CHECK(dump(j) == dump(j2));
+	// A song saved before random cells existed has none of these fields.
+	CHECK(back.parts[0].events[0].randomEvery == 1 && back.parts[0].events[0].quantise == Quantise::Off);
+	// Nonsense in a file is brought into range, not trusted.
+	json_t* ev = json_array_get(json_object_get(json_array_get(json_object_get(j, "parts"), 1), "events"), 3);
+	json_object_set_new(ev, "every", json_integer(100000));
+	json_object_set_new(ev, "quantise", json_string("tritones"));
+	Song odd;
+	CHECK(songFromJson(j, odd));
+	CHECK_EQ(odd.parts[1].events[3].randomEvery, MAX_RANDOM_EVERY);
+	CHECK(odd.parts[1].events[3].quantise == Quantise::Off);
+	json_decref(j);
+	json_decref(j2);
+}
+
 TEST(eight_lane_songs_still_load) {
 	// A song saved before expanders existed: 8 lanes, 8 cells per part.
 	Song song = makeExampleSong();
@@ -213,6 +249,7 @@ TEST(play_state_json) {
 int main() {
 	RUN(round_trip);
 	RUN(cell_song_round_trip);
+	RUN(random_cells_round_trip);
 	RUN(eight_lane_songs_still_load);
 	RUN(bad_input);
 	RUN(play_state_json);

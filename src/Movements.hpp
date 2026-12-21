@@ -81,6 +81,8 @@ struct Movements : Module {
 
 	// Playback state published by the audio thread for the display.
 	std::atomic<double> uiPos{0.0};
+	// Which run of random values the engine is playing, so the display can draw them.
+	std::atomic<uint32_t> uiRandomSalt{0};
 	std::atomic<int> uiSection{0};
 	std::atomic<int> uiPass{0};
 	std::atomic<int> uiCue{-1};

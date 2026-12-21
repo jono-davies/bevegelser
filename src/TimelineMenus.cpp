@@ -19,11 +19,15 @@ std::string voltsText(const Lane& l, float norm) {
 	return string::f("%.2f", toVolts(l, norm));
 }
 
-// "Gate at 8.00 V", "Ramp 0.00 V to 8.00 V", "Trigger"
+// "Gate at 8.00 V", "Ramp 0.00 V to 8.00 V, exponential 50%", "Trigger",
+// "Random 0.00 V to 5.00 V, stepped, every clock pulse"
 std::string describeCell(const Event& e, const Lane& l) {
 	switch (cellType(e)) {
 		case CellType::Ramp:
-			return "Ramp " + voltsText(l, e.from) + " V to " + voltsText(l, e.to) + " V";
+			return "Ramp " + voltsText(l, e.from) + " V to " + voltsText(l, e.to) + " V, " + string::lowercase(curveText(e));
+		case CellType::Random:
+			return "Random " + voltsText(l, std::min(e.from, e.to)) + " V to " + voltsText(l, std::max(e.from, e.to)) + " V, "
+				+ (e.randomSmooth ? "smooth, " : "stepped, ") + randomEveryText(e.randomEvery);
 		case CellType::Trigger:
 			return "Trigger at the start";
 		default:
@@ -73,8 +77,9 @@ void TimelineDisplay::openCellMenu(int section, int lane) {
 	static const TypeItem types[] = {
 		{"Gate", "hold one value", CellType::Hold},
 		{"Ramp", "slide between two values", CellType::Ramp},
-		{"Trigger", "pulse at the start", CellType::Trigger}};
-	for (int i = 0; i < 3; i++) {
+		{"Trigger", "pulse at the start", CellType::Trigger},
+		{"Random", "new values on the clock", CellType::Random}};
+	for (int i = 0; i < 4; i++) {
 		CellType t = types[i].type;
 		menu->addChild(createCheckMenuItem(types[i].label, types[i].note,
 			[=]() { return cellType(cellValue(song(), part, lane)) == t; },
@@ -97,34 +102,92 @@ void TimelineDisplay::openCellMenu(int section, int lane) {
 				if (parseFloat(text, volts))
 					editCell("set ramp end", part, lane, [=](Event& e, const Lane& ln) { e.to = toNorm(ln, volts); });
 			}));
-		std::string curveText = cell.sCurve ? "S-curve" : (cell.curve == 0.f ? "Linear" : (cell.curve > 0.f ? "Slow start" : "Fast start"));
-		menu->addChild(createSubmenuItem("Curve", curveText, [=](ui::Menu* m) {
-			struct CurveItem { const char* label; float curve; bool s; };
-			static const CurveItem curves[] = {
-				{"Linear", 0.f, false}, {"Slow start", 0.5f, false}, {"Fast start", -0.5f, false}, {"S-curve", 0.f, true}};
-			for (int i = 0; i < 4; i++) {
-				float cv = curves[i].curve;
-				bool sc = curves[i].s;
-				m->addChild(createCheckMenuItem(curves[i].label, "",
-					[=]() {
-						Event e = cellValue(song(), part, lane);
-						if (sc || e.sCurve)
-							return sc == e.sCurve;
-						return (cv == 0.f) ? e.curve == 0.f : (cv > 0.f) == (e.curve > 0.f) && e.curve != 0.f;
-					},
-					[=]() {
-						editCell("change curve", part, lane, [=](Event& e, const Lane&) {
-							e.curve = cv;
-							e.sCurve = sc;
-						});
-					}));
+		menu->addChild(createSubmenuItem("Curve", curveText(cell), [=](ui::Menu* m) {
+			for (int i = 0; i < NUM_CURVE_KINDS; i++) {
+				CurveKind kind = (CurveKind) i;
+				m->addChild(createCheckMenuItem(curveKindName(kind), curveKindNote(kind),
+					[=]() { return curveKind(cellValue(song(), part, lane)) == kind; },
+					[=]() { editCell("change curve", part, lane, [=](Event& e, const Lane&) { setCurveKind(e, kind); }); }));
+			}
+			Event now = cellValue(song(), part, lane);
+			CurveKind kindNow = curveKind(now);
+			if (kindNow == CurveKind::Exponential || kindNow == CurveKind::Logarithmic) {
+				m->addChild(new ui::MenuSeparator);
+				m->addChild(createMenuLabel("How steep"));
+				static const int steeps[] = {25, 50, 75, 100};
+				static const char* const steepNames[] = {"Gentle", "Medium", "Steep", "Very steep"};
+				for (int i = 0; i < 4; i++) {
+					float amount = steeps[i] / 100.f;
+					m->addChild(createCheckMenuItem(steepNames[i], string::f("%d%%", steeps[i]),
+						[=]() { return std::fabs(std::fabs(cellValue(song(), part, lane).curve) - amount) < 0.005f; },
+						[=]() {
+							editCell("change curve", part, lane, [=](Event& e, const Lane&) { e.curve = e.curve < 0.f ? -amount : amount; });
+						}));
+				}
 			}
 			m->addChild(new ui::MenuSeparator);
-			m->addChild(createMenuLabel("Or Alt-drag the ramp up and down"));
+			m->addChild(createMenuLabel("Or Alt-drag the ramp: down for exponential, up for logarithmic"));
 		}));
 		menu->addChild(createMenuItem("Swap start and end", "", [=]() {
 			editCell("swap ramp", part, lane, [](Event& e, const Lane&) { std::swap(e.from, e.to); });
 		}));
+	}
+
+	if (type == CellType::Random) {
+		float lowNow = std::min(cell.from, cell.to), highNow = std::max(cell.from, cell.to);
+		menu->addChild(new ui::MenuSeparator);
+		menu->addChild(createTextSubmenu("Lowest value", voltsText(l, lowNow) + " V", "Volts, then Enter",
+			[=]() { return voltsText(l, lowNow); },
+			[=](std::string text) {
+				float volts;
+				if (parseFloat(text, volts))
+					editCell("set random lowest", part, lane, [=](Event& e, const Lane& ln) {
+						float high = std::max(e.from, e.to);
+						e.from = std::min(toNorm(ln, volts), high);
+						e.to = high;
+					});
+			}));
+		menu->addChild(createTextSubmenu("Highest value", voltsText(l, highNow) + " V", "Volts, then Enter",
+			[=]() { return voltsText(l, highNow); },
+			[=](std::string text) {
+				float volts;
+				if (parseFloat(text, volts))
+					editCell("set random highest", part, lane, [=](Event& e, const Lane& ln) {
+						float low = std::min(e.from, e.to);
+						e.from = low;
+						e.to = std::max(toNorm(ln, volts), low);
+					});
+			}));
+		menu->addChild(createSubmenuItem("New value", randomEveryText(cell.randomEvery), [=](ui::Menu* m) {
+			for (int i = 0; i < NUM_RANDOM_EVERY_CHOICES; i++) {
+				int every = RANDOM_EVERY_CHOICES[i];
+				std::string label = every == 1 ? "Every clock pulse" : string::f("Every %d clock pulses", every);
+				m->addChild(createCheckMenuItem(label, randomEveryNote(song(), every),
+					[=]() { return cellValue(song(), part, lane).randomEvery == every; },
+					[=]() { editCell("change random rate", part, lane, [=](Event& e, const Lane&) { e.randomEvery = every; }); }));
+			}
+		}));
+		menu->addChild(createSubmenuItem("Movement", cell.randomSmooth ? "Smooth" : "Stepped", [=](ui::Menu* m) {
+			m->addChild(createCheckMenuItem("Stepped", "jumps to each new value",
+				[=]() { return !cellValue(song(), part, lane).randomSmooth; },
+				[=]() { editCell("random stepped", part, lane, [](Event& e, const Lane&) { e.randomSmooth = false; }); }));
+			m->addChild(createCheckMenuItem("Smooth", "glides to each new value",
+				[=]() { return cellValue(song(), part, lane).randomSmooth; },
+				[=]() { editCell("random smooth", part, lane, [](Event& e, const Lane&) { e.randomSmooth = true; }); }));
+		}));
+		menu->addChild(createSubmenuItem("Quantise", quantiseName(cell.quantise), [=](ui::Menu* m) {
+			for (int i = 0; i < NUM_QUANTISE; i++) {
+				Quantise q = (Quantise) i;
+				m->addChild(createCheckMenuItem(quantiseName(q), "",
+					[=]() { return cellValue(song(), part, lane).quantise == q; },
+					[=]() { editCell("change quantise", part, lane, [=](Event& e, const Lane&) { e.quantise = q; }); }));
+			}
+			m->addChild(new ui::MenuSeparator);
+			m->addChild(createMenuLabel("1 V per octave, with C at 0 V"));
+		}));
+		menu->addChild(createCheckMenuItem("Same values every time", "",
+			[=]() { return cellValue(song(), part, lane).randomRepeat; },
+			[=]() { editCell("random repeat", part, lane, [](Event& e, const Lane&) { e.randomRepeat = !e.randomRepeat; }); }));
 	}
 
 	menu->addChild(new ui::MenuSeparator);

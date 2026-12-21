@@ -172,11 +172,19 @@ void Engine::locate(int64_t tick) {
 	jumpNow(tick);
 }
 
+// A start or a jump: Random events move on to a new run of values.
+void Engine::newEpoch() {
+	epoch++;
+	salt ^= salt << 13;
+	salt ^= salt >> 17;
+	salt ^= salt << 5;
+}
+
 // A jump made by the transport at a boundary: the playhead is exactly on the grid.
 void Engine::jump(int64_t target) {
 	pos = (double) target;
 	nextTick = target;
-	epoch++;
+	newEpoch();
 }
 
 // A jump requested from outside (cue, locate).
@@ -187,7 +195,7 @@ void Engine::jumpNow(int64_t target) {
 		// Keep our place between clock pulses so we stay on the grid.
 		pos = (double) target + sincePulse;
 		nextTick = target;
-		epoch++;
+		newEpoch();
 	}
 	else {
 		// Stopped or waiting: play from here on the next clock.
@@ -202,7 +210,7 @@ void Engine::start() {
 	started = true;
 	sincePulse = 0.0;
 	nextTick = (int64_t) std::floor(pos);
-	epoch++;
+	newEpoch();
 	advance(0.0);
 }
 
@@ -390,7 +398,7 @@ void Engine::process(float dt, bool clockConnected, bool clockEdge, EngineOutput
 	for (int i = 0; i < activeLanes; i++) {
 		const CompiledLane& l = s.lanes[i];
 		if (l.kind == LaneKind::CV) {
-			float norm = (l.mute || silent) ? l.rest : s.cvAt(i, pos, &cvHint[i]);
+			float norm = (l.mute || silent) ? l.rest : s.cvAt(i, pos, &cvHint[i], salt);
 			float v = l.min + norm * (l.max - l.min);
 			if (l.slew > 0.f && slewInit[i]) {
 				float step = std::fabs(l.max - l.min) / l.slew * dt;

@@ -199,8 +199,34 @@ TEST(cv_previous) {
 
 TEST(cv_curves) {
 	CHECK_NEAR(shapeCurve(0.5f, 0.f, false), 0.5, 1e-6);
-	CHECK(shapeCurve(0.5f, 1.f, false) < 0.001f);  // exponential: slow then fast
-	CHECK(shapeCurve(0.5f, -1.f, false) > 0.95f);  // logarithmic: fast then slow
+	CHECK(shapeCurve(0.5f, 1.f, false) < 0.01f);   // exponential: slow then fast
+	CHECK(shapeCurve(0.5f, -1.f, false) > 0.9f);   // logarithmic: fast then slow
+	// Exponential is a true exponential: equal steps in time multiply the
+	// height above its starting offset by the same amount each time.
+	{
+		float k = 10.f * 0.5f, span = std::exp(k) - 1.f;
+		for (float t = 0.1f; t < 0.95f; t += 0.1f) {
+			CHECK_NEAR(shapeCurve(t, 0.5f, false), (std::exp(k * t) - 1.f) / span, 1e-5);
+			// Logarithmic is the logarithm that undoes it, at any steepness.
+			for (float c = 0.1f; c <= 1.f; c += 0.3f) {
+				CHECK_NEAR(shapeCurve(shapeCurve(t, c, false), -c, false), t, 2e-4);
+				CHECK_NEAR(shapeCurve(shapeCurve(t, -c, false), c, false), t, 2e-4);
+			}
+		}
+	}
+	// Every shape rises all the way without turning back, and a very gentle
+	// one is all but a straight line.
+	for (float c = -1.f; c <= 1.001f; c += 0.125f) {
+		float last = 0.f;
+		for (int i = 0; i <= 200; i++) {
+			float v = shapeCurve((float) i / 200.f, c, false);
+			CHECK(v >= last - 1e-6f && v >= 0.f && v <= 1.f);
+			last = v;
+		}
+		CHECK_NEAR(last, 1.0, 1e-6);
+	}
+	CHECK_NEAR(shapeCurve(0.3f, 0.0001f, false), 0.3, 1e-3);
+	CHECK_NEAR(shapeCurve(0.3f, -0.0001f, false), 0.3, 1e-3);
 	CHECK_NEAR(shapeCurve(0.25f, 0.f, true), 0.15625, 1e-6);
 	CHECK_NEAR(shapeCurve(0.f, 0.7f, false), 0.0, 1e-6);
 	CHECK_NEAR(shapeCurve(1.f, 0.7f, false), 1.0, 1e-6);
@@ -241,6 +267,230 @@ TEST(cv_wave) {
 			varies = true;
 	}
 	CHECK(varies);
+}
+
+static Event evRandom(int lane, float lo, float hi, int every) {
+	Event e;
+	e.lane = lane;
+	e.type = EventType::Random;
+	e.length = WHOLE_LENGTH;
+	e.from = lo;
+	e.to = hi;
+	e.randomEvery = every;
+	return e;
+}
+
+TEST(cv_random) {
+	// ppqn 4: a clock pulse is 24 ticks.
+	const int PULSE = 24;
+	Song s = single(8);
+	s.parts[0].events.push_back(evRandom(0, 0.f, 1.f, 1));
+	s.parts[0].events.push_back(evRandom(1, 0.2f, 0.6f, 4));
+	s.parts[0].events.push_back(evRandom(2, 0.9f, 0.1f, 1)); // the wrong way round
+	Event smooth = evRandom(3, 0.f, 1.f, 4);
+	smooth.randomSmooth = true;
+	s.parts[0].events.push_back(smooth);
+	Event same = evRandom(4, 0.f, 1.f, 1);
+	same.randomRepeat = true;
+	s.parts[0].events.push_back(same);
+	std::shared_ptr<const CompiledSong> c = compile(s);
+	const int pulses = 8 * 16;
+
+	// Stepped: one value for the whole of each step, a new one at the next.
+	int changes = 0, changes4 = 0;
+	double sum = 0.0;
+	float lowest = 1.f, highest = 0.f;
+	for (int p = 0; p < pulses; p++) {
+		float v = c->cvAt(0, p * PULSE, nullptr, 7);
+		CHECK_EQ(v, c->cvAt(0, p * PULSE + 23.9, nullptr, 7));
+		CHECK(v >= 0.f && v <= 1.f);
+		if (p && v != c->cvAt(0, (p - 1) * PULSE, nullptr, 7))
+			changes++;
+		sum += v;
+		lowest = std::min(lowest, v);
+		highest = std::max(highest, v);
+		// every 4 pulses, within its own range
+		float w = c->cvAt(1, p * PULSE + 5, nullptr, 7);
+		CHECK(w >= 0.2f - 1e-6f && w <= 0.6f + 1e-6f);
+		CHECK_EQ(w, c->cvAt(1, (p / 4) * 4 * PULSE, nullptr, 7));
+		if (p && w != c->cvAt(1, (p - 1) * PULSE + 5, nullptr, 7)) {
+			changes4++;
+			CHECK_EQ(p % 4, 0);
+		}
+		float x = c->cvAt(2, p * PULSE, nullptr, 7);
+		CHECK(x >= 0.1f - 1e-6f && x <= 0.9f + 1e-6f);
+	}
+	CHECK(changes >= pulses - 3);   // a new value on (all but) every pulse
+	CHECK(changes4 >= pulses / 4 - 2);
+	CHECK(lowest < 0.1f && highest > 0.9f); // uses the whole range
+	CHECK_NEAR(sum / pulses, 0.5, 0.1);     // and is not lopsided
+
+	// A different salt gives different values; the same salt, the same ones.
+	int differ = 0;
+	for (int p = 0; p < pulses; p++) {
+		CHECK_EQ(c->cvAt(0, p * PULSE, nullptr, 7), c->cvAt(0, p * PULSE, nullptr, 7));
+		if (c->cvAt(0, p * PULSE, nullptr, 7) != c->cvAt(0, p * PULSE, nullptr, 8))
+			differ++;
+		// ...unless the event asks for the same values every time.
+		CHECK_EQ(c->cvAt(4, p * PULSE, nullptr, 7), c->cvAt(4, p * PULSE, nullptr, 8));
+	}
+	CHECK(differ >= pulses - 3);
+
+	// Smooth: never jumps, passes through each step's value at its start, and
+	// is level there (it eases in and out).
+	float biggestMove = 0.f;
+	for (double t = 0.0; t < 8 * BAR - 1; t += 1.0)
+		biggestMove = std::max(biggestMove, (float) std::fabs(c->cvAt(3, t + 1.0, nullptr, 7) - c->cvAt(3, t, nullptr, 7)));
+	CHECK(biggestMove < 0.02f); // a step is 96 ticks: the steepest it can be is 1.5/96 a tick
+	CHECK(biggestMove > 0.001f);
+	CHECK_NEAR(c->cvAt(3, 96 + 0.5, nullptr, 7), c->cvAt(3, 96.0, nullptr, 7), 1e-3);
+
+	// Each pass of a repeated section, and each section, gets its own values.
+	Song two = single(1);
+	two.sections[0].repeats = 2;
+	two.parts[0].events.push_back(evRandom(0, 0.f, 1.f, 1));
+	std::shared_ptr<const CompiledSong> t = compile(two);
+	int samePass = 0;
+	for (int p = 0; p < 16; p++)
+		if (t->cvAt(0, p * PULSE, nullptr, 7) == t->cvAt(0, BAR + p * PULSE, nullptr, 7))
+			samePass++;
+	CHECK(samePass < 3);
+
+	// The clock rate is the song's: at 2 pulses per quarter note a pulse is 48 ticks.
+	Song slow = single(4);
+	slow.ppqn = 2;
+	slow.parts[0].events.push_back(evRandom(0, 0.f, 1.f, 1));
+	std::shared_ptr<const CompiledSong> sl = compile(slow);
+	CHECK_EQ(sl->cvAt(0, 0.0, nullptr, 7), sl->cvAt(0, 47.0, nullptr, 7));
+	CHECK(sl->cvAt(0, 0.0, nullptr, 7) != sl->cvAt(0, 48.0, nullptr, 7));
+
+	// Held at its last value once the event is over.
+	CHECK_EQ(c->cvAt(0, 8 * BAR + 500, nullptr, 7), c->cvAt(0, 8 * BAR - 1, nullptr, 7));
+}
+
+TEST(cv_quantise) {
+	// 1 V per octave, C at 0 V.
+	CHECK_NEAR(quantiseVolts(1.26f, Quantise::Off), 1.26, 1e-6);
+	CHECK_NEAR(quantiseVolts(1.26f, Quantise::Octaves), 1.0, 1e-6);
+	CHECK_NEAR(quantiseVolts(1.51f, Quantise::Octaves), 2.0, 1e-6);
+	CHECK_NEAR(quantiseVolts(-0.4f, Quantise::Octaves), 0.0, 1e-6);
+	CHECK_NEAR(quantiseVolts(-0.6f, Quantise::Octaves), -1.0, 1e-6);
+	CHECK_NEAR(quantiseVolts(1.26f, Quantise::Semitones), 1.25, 1e-5);
+	CHECK_NEAR(quantiseVolts(0.1f, Quantise::Major), 2.0 / 12.0, 1e-5);  // C# is not in C major: D is nearer than C
+	CHECK_NEAR(quantiseVolts(0.26f, Quantise::Major), 4.0 / 12.0, 1e-5); // D#: up to E, or down to D? 0.26 is nearer E
+	CHECK_NEAR(quantiseVolts(0.26f, Quantise::Minor), 3.0 / 12.0, 1e-5); // E flat is in C minor
+	CHECK_NEAR(quantiseVolts(0.5f, Quantise::Fifths), 7.0 / 12.0, 1e-5);
+	CHECK_NEAR(quantiseVolts(0.9f, Quantise::Fifths), 1.0, 1e-5);        // up to the next C
+	CHECK_NEAR(quantiseVolts(-0.05f, Quantise::MajorPentatonic), 0.0, 1e-5);
+	CHECK_NEAR(quantiseVolts(-0.2f, Quantise::MinorPentatonic), -2.0 / 12.0, 1e-5); // B flat below
+	// Every result is a note of its scale, and never more than the scale's
+	// widest gap away.
+	const int notes[NUM_QUANTISE][12] = {{0}, {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}, {0, 2, 4, 5, 7, 9, 11}, {0, 2, 3, 5, 7, 8, 10},
+	                                     {0, 2, 4, 7, 9}, {0, 3, 5, 7, 10}, {0, 7}, {0}};
+	const int count[NUM_QUANTISE] = {0, 12, 7, 7, 5, 5, 2, 1};
+	for (int q = 1; q < NUM_QUANTISE; q++) {
+		for (float v = -5.f; v <= 10.f; v += 0.0173f) {
+			float out = quantiseVolts(v, (Quantise) q);
+			float semis = out * 12.f;
+			int nearest = (int) std::lround(semis);
+			CHECK_NEAR(semis, nearest, 1e-3);
+			int inOctave = ((nearest % 12) + 12) % 12;
+			bool inScale = false;
+			for (int i = 0; i < count[q]; i++)
+				inScale = inScale || notes[q][i] == inOctave;
+			CHECK(inScale);
+			CHECK(std::fabs(out - v) <= 0.5f + 1e-4f);
+		}
+	}
+	// Kept inside a range when a note fits in it; nearest note when none does.
+	CHECK_NEAR(quantiseVolts(1.9f, Quantise::Octaves, 0.5f, 1.8f), 1.0, 1e-6);
+	CHECK_NEAR(quantiseVolts(0.3f, Quantise::Octaves, 0.2f, 0.4f), 0.0, 1e-6);
+
+	// In a song: a random cell from 0 to 2 V on a -5..+5 V lane, quantised to octaves.
+	Song s = single(8);
+	s.lanes[0].min = -5.f;
+	s.lanes[0].max = 5.f;
+	Event e = evRandom(0, 0.5f, 0.7f, 1);
+	e.quantise = Quantise::Octaves;
+	s.parts[0].events.push_back(e);
+	Event g = evRandom(1, 0.f, 0.3f, 2); // 0 to 3 V on the default 0..10 V lane, gliding
+	g.quantise = Quantise::Semitones;
+	g.randomSmooth = true;
+	s.parts[0].events.push_back(g);
+	std::shared_ptr<const CompiledSong> c = compile(s);
+	bool seen[3] = {false, false, false};
+	for (int p = 0; p < 128; p++) {
+		float volts = -5.f + 10.f * c->cvAt(0, p * 24, nullptr, 3);
+		int which = (int) std::lround(volts);
+		CHECK_NEAR(volts, which, 1e-4);
+		CHECK(which >= 0 && which <= 2);
+		if (which >= 0 && which <= 2)
+			seen[which] = true;
+	}
+	CHECK(seen[0] && seen[1] && seen[2]);
+	for (double t = 0.0; t < 8 * BAR; t += 3.0) {
+		float volts = 10.f * c->cvAt(1, t, nullptr, 3);
+		CHECK_NEAR(volts * 12.f, std::lround(volts * 12.f), 1e-3); // a glide comes out as a run of semitones
+		CHECK(volts >= -1e-4f && volts <= 3.f + 1e-4f);
+	}
+}
+
+TEST(random_new_each_play) {
+	Song s = single(4);
+	s.parts[0].events.push_back(evRandom(0, 0.f, 1.f, 1));
+	Event same = evRandom(1, 0.f, 1.f, 1);
+	same.randomRepeat = true;
+	s.parts[0].events.push_back(same);
+	const int PULSES = 64; // 4 bars
+
+	// Play it twice, noting what each lane gave at each clock pulse of the song.
+	Rig r(s);
+	float play[2][2][PULSES];
+	for (int n = 0; n < 2; n++) {
+		for (int p = 0; p < PULSES; p++)
+			play[n][0][p] = play[n][1][p] = -1.f;
+		r.e.setRunning(false);
+		r.e.reset();
+		r.e.setRunning(true);
+		for (int p = 0; p < PULSES - 2; p++) {
+			r.run(1);
+			int at = (int) (r.e.position() / 24.0);
+			if (at < 0 || at >= PULSES)
+				continue;
+			play[n][0][at] = r.out.lane[0];
+			play[n][1][at] = r.out.lane[1];
+			// What plays is what the display draws for the engine's salt.
+			CHECK_NEAR(r.out.lane[0], 10.f * r.e.getSong()->cvAt(0, r.e.position(), nullptr, r.e.randomSalt()), 1e-5);
+		}
+	}
+	int both = 0, differ = 0;
+	for (int p = 0; p < PULSES; p++) {
+		if (play[0][0][p] < 0.f || play[1][0][p] < 0.f)
+			continue;
+		both++;
+		if (play[0][0][p] != play[1][0][p])
+			differ++;
+		CHECK_EQ(play[0][1][p], play[1][1][p]); // "same values every time" is the same
+	}
+	CHECK(both > 55);
+	CHECK(differ > both - 4); // played again, it is a new run of values
+
+	// A looped section gets new values each time round.
+	Rig m(s);
+	m.e.setLoop(true);
+	m.e.setRunning(true);
+	float pass[2][PULSES];
+	for (int p = 0; p < 2 * PULSES; p++) {
+		m.run(1);
+		int at = (int) (m.e.position() / 24.0);
+		if (at >= 0 && at < PULSES)
+			pass[p < PULSES ? 0 : 1][at] = m.out.lane[0];
+	}
+	differ = 0;
+	for (int p = 0; p < PULSES; p++)
+		if (pass[0][p] != pass[1][p])
+			differ++;
+	CHECK(differ > PULSES - 6);
 }
 
 TEST(cv_anchor_and_whole_length) {
@@ -373,7 +623,7 @@ TEST(demo_song_plays_through) {
 
 	r.run(4 * 16); // bar 5
 	CHECK_EQ(r.e.position(), 4 * BAR);
-	CHECK_NEAR(r.out.lane[0], 0.5, 1e-3); // 0.8 * 0.5^4 of 10 V
+	CHECK_NEAR(r.out.lane[0], 8.0 / (std::exp(2.5) + 1.0), 1e-3); // half way up an exponential ramp to 8 V
 	CHECK_NEAR(r.out.lane[3], 10.0, 1e-6); // bass in
 	CHECK_NEAR(r.out.lane[2], 0.0, 1e-6);
 
@@ -1206,6 +1456,9 @@ int main() {
 	RUN(cv_previous);
 	RUN(cv_curves);
 	RUN(cv_wave);
+	RUN(cv_random);
+	RUN(cv_quantise);
+	RUN(random_new_each_play);
 	RUN(cv_anchor_and_whole_length);
 	RUN(cv_song_scope_merges_with_parts);
 	RUN(gates);

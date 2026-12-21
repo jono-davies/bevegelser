@@ -7,10 +7,11 @@ namespace mv {
 namespace {
 
 const char* const KIND_NAMES[] = {"cv", "gate"};
-const char* const TYPE_NAMES[] = {"gate", "trigger", "burst", "set", "ramp", "wave"};
+const char* const TYPE_NAMES[] = {"gate", "trigger", "burst", "set", "ramp", "wave", "random"};
 const char* const ANCHOR_NAMES[] = {"start", "end"};
 const char* const PASS_NAMES[] = {"always", "first", "last", "everyNth", "notFirst"};
 const char* const SHAPE_NAMES[] = {"sine", "triangle", "saw", "square", "random"};
+const char* const QUANTISE_NAMES[] = {"off", "semitones", "major", "minor", "majorPentatonic", "minorPentatonic", "fifths", "octaves"};
 const char* const END_NAMES[] = {"stop", "loopSong", "loopLast"};
 
 template <size_t N>
@@ -60,6 +61,12 @@ json_t* eventToJson(const Event& e) {
 	json_object_set_new(j, "shape", json_string(SHAPE_NAMES[(int) e.shape]));
 	json_object_set_new(j, "cycles", json_real(e.cycles));
 	json_object_set_new(j, "phase", json_real(e.phase));
+	if (e.type == EventType::Random) {
+		json_object_set_new(j, "every", json_integer(e.randomEvery));
+		json_object_set_new(j, "smooth", json_boolean(e.randomSmooth));
+		json_object_set_new(j, "quantise", json_string(QUANTISE_NAMES[(int) e.quantise]));
+		json_object_set_new(j, "repeat", json_boolean(e.randomRepeat));
+	}
 	json_object_set_new(j, "count", json_integer(e.burstCount));
 	json_object_set_new(j, "repeatBars", json_integer(e.repeatBars));
 	json_object_set_new(j, "pass", json_string(PASS_NAMES[(int) e.pass]));
@@ -86,6 +93,10 @@ Event eventFromJson(const json_t* j) {
 	e.shape = (WaveShape) findName(SHAPE_NAMES, json_object_get(j, "shape"), (int) e.shape);
 	e.cycles = getFloat(j, "cycles", e.cycles);
 	e.phase = getFloat(j, "phase", e.phase);
+	e.randomEvery = clampInt(getInt(j, "every", e.randomEvery), 1, MAX_RANDOM_EVERY);
+	e.randomSmooth = getBool(j, "smooth", e.randomSmooth);
+	e.quantise = (Quantise) findName(QUANTISE_NAMES, json_object_get(j, "quantise"), (int) e.quantise);
+	e.randomRepeat = getBool(j, "repeat", e.randomRepeat);
 	e.burstCount = clampInt(getInt(j, "count", e.burstCount), 1, 64);
 	e.repeatBars = clampInt(getInt(j, "repeatBars", e.repeatBars), 0, 4096);
 	e.pass = (PassCond) findName(PASS_NAMES, json_object_get(j, "pass"), (int) e.pass);
