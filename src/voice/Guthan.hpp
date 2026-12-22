@@ -56,7 +56,7 @@ struct NoiseSource {
 
 // ---------------------------------------------------------------- LFOs
 
-enum LfoSpeed { LFO_SLOW, LFO_MEDIUM, LFO_FAST };
+enum LfoSpeed { LFO_OFF = -1, LFO_SLOW, LFO_MEDIUM, LFO_FAST }; // off: the LFO adds nothing
 const int NUM_LFOS = 3;
 // Free-running rates in Hz, and synced rates in cycles per clock pulse.
 extern const float LFO_FREE_HZ[NUM_LFOS][3];

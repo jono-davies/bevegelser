@@ -337,6 +337,19 @@ static void testLfos() {
 		for (int i = 0; i < 48000; i++) { l.process(1.f / SR, speed, false, false, 0); lo = std::min(lo, l.value[1]); hi = std::max(hi, l.value[1]); }
 		check(lo < 0.01f && hi > 0.99f, "each swings the whole way");
 	}
+	{
+		Lfos l;
+		int speed[3] = {LFO_OFF, LFO_FAST, LFO_OFF};
+		float most0 = 0, most2 = 0, most1 = 0;
+		for (int i = 0; i < 48000; i++) {
+			l.process(1.f / SR, speed, true, true, (i / 6000) % 2 ? 10.f : 0.f);
+			most0 = std::max(most0, l.value[0]); most1 = std::max(most1, l.value[1]); most2 = std::max(most2, l.value[2]);
+		}
+		check(most0 == 0.f && most2 == 0.f && most1 > 0.9f, "Off: that LFO adds nothing, free or synced, and the others carry on");
+		int on[3] = {LFO_FAST, LFO_FAST, LFO_FAST};
+		l.process(1.f / SR, on, false, false, 0.f);
+		check(l.value[0] < 0.01f && l.value[2] < 0.01f, "switched back on, it starts from the bottom with no jump");
+	}
 	// synced: a 2 Hz clock
 	bool syncOk = true;
 	for (int sp = 0; sp < 3; sp++) {

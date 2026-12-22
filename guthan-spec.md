@@ -47,15 +47,18 @@ CV is added to the knob's position, with no attenuators on the panel.
 | WT PITCH | knob, no CV | Fixed: C1 to C6. Ratio: 1× to 8× the master *(start)* | C3 |
 | NOISE | knob, no CV | How much noise is mixed in, 0 to 100% | 68% |
 | COLOUR | stepped knob | White, Pink, Red, Violet, Blue, Gray, Black (Black is the patch's: evenly spread random values, a harsh hiss) | Black |
-| LFO 1, LFO 2, LFO 3 | three 3-way switches | Slow, Medium, Fast | Medium |
+| WAVE LFO, CUT LFO, DRIVE LFO | three stepped knobs | Off, Slow, Medium, Fast | Medium |
 | SYNC | 2-way switch | Free, Clock | Free |
 
 ### Jacks
 
-Inputs: V/OCT, TRIG, CLOCK, and the five CV inputs above. Output: OUT, at
+Inputs: V/OCT, TRIG, CLOCK, the five CV inputs above, and DRIVE (filter
+drive, 10 V = full drive; there is no drive knob). POS, CUT and DRIVE are the
+three LFO destinations, so with an LFO switched off an outside source can
+take its place, or add to it when it is on. Output: OUT, at
 full level (no volume control).
 
-Fifteen controls and nine jacks, 16 HP. Small lights show the three LFOs
+Fifteen controls and ten jacks, 16 HP. Small lights show the three LFOs
 and the gate. The stepped controls show their setting in words underneath.
 
 ## Fixed inside the module
@@ -64,7 +67,8 @@ and the gate. The stepped controls show their setting in words underneath.
 - Filter drive: near zero at rest; LFO 3 does the driving.
 - LFO destinations, shapes and depths: LFO 1 sine to wavetable position
   (0.48), LFO 2 triangle to cutoff (19%), LFO 3 sine to drive (52%). All
-  one-directional (they add to the knob, never subtract). No off position.
+  one-directional (they add to the knob, never subtract). Each can be
+  switched off.
 - Wavetable: the Basic table, built in; no loading.
 - Filter is low-pass only. TRIG only pings the gate; it never sets tempo.
 - Gate: the patch's 4ms LPG had Level at 1.0 and Color at 0.56. Guthan's gate

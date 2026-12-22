@@ -188,7 +188,13 @@ void Lfos::process(float dt, const int speed[NUM_LFOS], bool sync, bool clockCon
 	locked = nowLocked;
 
 	for (int i = 0; i < NUM_LFOS; i++) {
-		int sp = speed[i] < 0 ? 0 : (speed[i] > 2 ? 2 : speed[i]);
+		if (speed[i] < 0) {
+			// Off: it adds nothing, and starts from the bottom when switched on.
+			phase[i] = i == 1 ? 0.0 : 0.75;
+			value[i] = 0.f;
+			continue;
+		}
+		int sp = speed[i] > 2 ? 2 : speed[i];
 		if (locked && edge) {
 			// Keep it in step: a cycle begins exactly on a pulse.
 			float ratio = LFO_SYNC_RATIO[i][sp];
