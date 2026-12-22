@@ -181,6 +181,7 @@ const float TAB_Y = 262.f, TAB_H = 14.f, TAB_W = 46.f;
 const float LANE_Y = 280.f, LANE_H = 34.f;
 const float ROW_IO = 351.f;
 const float COL_W = WIDTH / MAX_STEPS, ROW_H = GRID_H / 12.f;
+const float LANDSCAPE_STRENGTH = 0.12f; // how visible the picture behind the grid is, 0 to 1
 
 int fontHandle() {
 	std::shared_ptr<window::Font> font = APP->window->loadFont(asset::system("res/fonts/DejaVuSans.ttf"));
@@ -320,6 +321,14 @@ struct GridDisplay : DragSurface {
 			nvgBeginPath(vg);
 			nvgRect(vg, 0.f, row * ROW_H, box.size.x, ROW_H);
 			nvgFillColor(vg, isRoot ? nvgRGB(0x1e, 0x1d, 0x1a) : (in ? nvgRGB(0x12, 0x12, 0x10) : nvgRGB(0x03, 0x03, 0x03)));
+			nvgFill(vg);
+		}
+		// the linoprint landscape, pale and very faint, behind the lines and notes
+		std::shared_ptr<window::Image> land = APP->window->loadImage(asset::plugin(pluginInstance, "res/endebyrdnes-landscape.png"));
+		if (land && land->handle >= 0) {
+			nvgBeginPath(vg);
+			nvgRect(vg, 0.f, 0.f, box.size.x, box.size.y);
+			nvgFillPaint(vg, nvgImagePattern(vg, 0.f, 0.f, box.size.x, box.size.y, 0.f, land->handle, LANDSCAPE_STRENGTH));
 			nvgFill(vg);
 		}
 		// the step being played
