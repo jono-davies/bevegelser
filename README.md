@@ -141,6 +141,7 @@ TRIG pings the gate; with nothing plugged into it the gate stands open and the v
 | `src/voice/` | Guthan's sound engine. No Rack dependencies; unit-tested in `test/test_guthan.cpp` |
 | `src/Guthan.cpp` | The Guthan module: panel, jacks, polyphony |
 | `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg` | Panel artwork (shapes only; lettering is drawn in code) |
+| `res/guthan-figure.png` | The linoprint behind Guthan's panel (by Jonathan Davies), pale on transparent, drawn faintly in code |
 | `res/raskeld-logo.png` | The Raskeld logo, white on transparent, drawn on the panel in code |
 
 The engine underneath still understands the older, freer event model (it is what the unit tests in `test/` exercise, via `DemoSong.hpp`); the module only ever gives it one whole-section event per lane per part.

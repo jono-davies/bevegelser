@@ -184,6 +184,7 @@ const float LFOX[4] = {45.f, 105.f, 165.f, 225.f};
 const float ROW_A = 70.f, ROW_B = 132.f, ROW_C = 196.f, ROW_D = 252.f, ROW_CV = 302.f, ROW_IO = 346.f;
 const float CVJACK[7] = {27.f, 63.f, 99.f, 135.f, 171.f, 207.f, 243.f};
 const float LOGO_X = 171.f, OUT_X = 243.f;
+const float FIGURE_STRENGTH = 0.10f; // how visible the background figure is, 0 to 1
 
 std::string upper(std::string s) {
 	for (char& c : s)
@@ -205,7 +206,22 @@ struct GuthanLabels : TransparentWidget {
 		const NVGcolor ash = nvgRGB(0x7a, 0x76, 0x6c);
 		const NVGcolor ink = nvgRGB(0x0b, 0x0b, 0x0b);
 
-		std::shared_ptr<window::Image> logo = APP->window->loadImage(asset::plugin(pluginInstance, "res/raskeld-logo.png"));
+// The linoprint behind everything, pale on the black and very faint.
+		std::shared_ptr<window::Image> figure = APP->window->loadImage(asset::plugin(pluginInstance, "res/guthan-figure.png"));
+		if (figure && figure->handle >= 0) {
+			int iw = 0, ih = 0;
+			nvgImageSize(vg, figure->handle, &iw, &ih);
+			if (iw > 0 && ih > 0) {
+				const float w = 262.f, h = w * ih / iw;
+				const float x = (box.size.x - w) / 2.f, y = 36.f + (336.f - h) / 2.f;
+				nvgBeginPath(vg);
+				nvgRect(vg, x, y, w, h);
+				nvgFillPaint(vg, nvgImagePattern(vg, x, y, w, h, 0.f, figure->handle, FIGURE_STRENGTH));
+				nvgFill(vg);
+			}
+		}
+
+				std::shared_ptr<window::Image> logo = APP->window->loadImage(asset::plugin(pluginInstance, "res/raskeld-logo.png"));
 		if (logo && logo->handle >= 0) {
 			int iw = 0, ih = 0;
 			nvgImageSize(vg, logo->handle, &iw, &ih);
