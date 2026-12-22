@@ -12,6 +12,8 @@ namespace endeb {
 const int MAX_STEPS = 16;
 const int NOTE_C4 = 48;          // note numbers: 12 per octave, C4 (0 V) is 48
 const int MIN_OCTAVE = 0, MAX_OCTAVE = 8;
+const int MAX_NOTE = 131;        // the highest the grid can reach: root B, top octave, top row of a chromatic grid
+const int GRID_ROWS = 12;
 const float TRIGGER_SECONDS = 0.001f;
 const int MAX_RATCHET = 8;
 const float START_WINDOW = 0.15f;
@@ -53,6 +55,12 @@ const char* noteName(int note); // "C", "C#", ...
 bool inScale(int note, int scale, int root);
 // The nearest note of the scale; half-way between two, the lower.
 int snapToScale(int note, int scale, int root);
+// The grid's rows are the notes of the scale, one after another, upwards from
+// the root in the octave on show. The note of row `row` (0 at the bottom):
+int scaleNoteAt(int row, int octave, int scale, int root);
+// and the row of a note (off the scale, of the nearest note in it). Below 0 or
+// from GRID_ROWS up, the note is out of view.
+int scaleRow(int note, int octave, int scale, int root);
 inline float noteVolts(int note) { return (note - NOTE_C4) / 12.f; }
 
 // The note a step plays on its `pass`th pass (from 0): its own note first, then

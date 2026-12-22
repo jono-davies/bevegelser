@@ -446,6 +446,27 @@ int main() {
 		check(st.note == 48 && st.accCount == 3, "chromatic moves nothing");
 	}
 
+	// ---- the grid's rows are the scale's notes
+	{
+		std::string s;
+		for (int r = 0; r < 12; r++) s += std::to_string(scaleNoteAt(r, 4, SCALE_MINOR_PENTATONIC, 0)) + " ";
+		check(s == "48 51 53 55 58 60 63 65 67 70 72 75 ", "C minor pentatonic from C4: twelve rows climb through nearly two and a half octaves");
+		check(scaleNoteAt(0, 4, SCALE_CHROMATIC, 0) == 48 && scaleNoteAt(11, 4, SCALE_CHROMATIC, 0) == 59, "chromatic from C: the twelve semitones, as before");
+		check(scaleNoteAt(0, 3, SCALE_MAJOR, 2) == 38 && scaleNoteAt(7, 3, SCALE_MAJOR, 2) == 50 && scaleNoteAt(2, 3, SCALE_MAJOR, 2) == 42, "D major starts on D, with its F# on the third row");
+		bool round = true, climbs = true;
+		for (int sc = 0; sc < NUM_SCALES; sc++)
+			for (int root = 0; root < 12; root += 5)
+				for (int r = -9; r < 30; r++) {
+					int n = scaleNoteAt(r, 4, sc, root);
+					round = round && inScale(n, sc, root) && scaleRow(n, 4, sc, root) == r;
+					climbs = climbs && scaleNoteAt(r + 1, 4, sc, root) > n;
+				}
+		check(round, "every row of every scale is a note of it, and the note's row is that row (below and above the view too)");
+		check(climbs, "rows always climb");
+		check(scaleRow(47, 4, SCALE_MAJOR, 0) == -1 && scaleRow(72, 4, SCALE_MAJOR, 0) == 14 && scaleRow(49, 4, SCALE_MAJOR, 0) == 0, "notes out of view have rows off the grid; a note off the scale has its nearest note's row");
+		check(scaleNoteAt(11, MAX_OCTAVE, SCALE_CHROMATIC, 11) <= MAX_NOTE, "the highest row there can be is within the note range");
+	}
+
 	std::printf("%d checks, %d failed\n", checks, failures);
 	return failures ? 1 : 0;
 }

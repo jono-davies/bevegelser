@@ -78,6 +78,36 @@ int snapToScale(int note, int scale, int root) {
 	return note;
 }
 
+// The scale's notes as steps above its root, and how many there are.
+static int degrees(int scale, int* out) {
+	int n = 0;
+	for (int i = 0; i < 12; i++)
+		if (inScale(i, scale, 0))
+			out[n++] = i;
+	return n;
+}
+
+int scaleNoteAt(int row, int octave, int scale, int root) {
+	int deg[12];
+	int n = degrees(scale, deg);
+	int base = octave * 12 + (((root % 12) + 12) % 12);
+	int oct = row >= 0 ? row / n : -((-row + n - 1) / n);
+	return base + 12 * oct + deg[row - oct * n];
+}
+
+int scaleRow(int note, int octave, int scale, int root) {
+	int deg[12];
+	int n = degrees(scale, deg);
+	int base = octave * 12 + (((root % 12) + 12) % 12);
+	int d = snapToScale(note, scale, root) - base;
+	int oct = d >= 0 ? d / 12 : -((-d + 11) / 12);
+	int rem = d - 12 * oct;
+	for (int i = 0; i < n; i++)
+		if (deg[i] == rem)
+			return oct * n + i;
+	return oct * n;
+}
+
 int stepNote(const Step& step, int pass) {
 	int n = step.accCount < 0 ? 0 : (step.accCount > MAX_ACC ? MAX_ACC : step.accCount);
 	int k = ((pass % (n + 1)) + (n + 1)) % (n + 1);

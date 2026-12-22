@@ -108,7 +108,7 @@ struct Endebyrdnes : Module {
 		// A pattern inside the octave on show, in the scale, most steps playing.
 		for (Step& s : steps) {
 			s.active = random::uniform() < 0.7f;
-			s.note = snapToScale(viewOctave * 12 + (int) (random::uniform() * 12.f) % 12, scale(), root());
+			s.note = scaleNoteAt((int) (random::uniform() * GRID_ROWS) % GRID_ROWS, viewOctave, scale(), root());
 			s.vel = 0.4f + 0.6f * random::uniform();
 			s.gate = 1.f;
 			s.prob = 1.f;
@@ -233,7 +233,7 @@ struct Endebyrdnes : Module {
 				s.active = json_is_true(json_object_get(j, "active"));
 				json_t* v = json_object_get(j, "note");
 				if (json_is_integer(v))
-					s.note = clamp((int) json_integer_value(v), 0, (MAX_OCTAVE + 1) * 12 - 1);
+					s.note = clamp((int) json_integer_value(v), 0, MAX_NOTE);
 				if ((v = json_object_get(j, "vel")) && json_is_number(v))
 					s.vel = clamp((float) json_number_value(v), 0.f, 1.f);
 				if ((v = json_object_get(j, "gate")) && json_is_number(v))
@@ -250,7 +250,7 @@ struct Endebyrdnes : Module {
 					for (size_t k = 0; k < json_array_size(v); k++) {
 						json_t* n = json_array_get(v, k);
 						if (json_is_integer(n))
-							toggleAcc(s, clamp((int) json_integer_value(n), 0, (MAX_OCTAVE + 1) * 12 - 1));
+							toggleAcc(s, clamp((int) json_integer_value(n), 0, MAX_NOTE));
 					}
 				steps[i] = s;
 			}
@@ -475,7 +475,7 @@ struct GridDisplay : DragSurface {
 	int column(Vec pos) { return clamp((int) (pos.x / COL_W), 0, MAX_STEPS - 1); }
 	int noteAt(Vec pos) {
 		int row = clamp((int) (pos.y / ROW_H), 0, 11);
-		return module->viewOctave * 12 + (11 - row);
+		return scaleNoteAt(11 - row, module->viewOctave, module->scale(), module->root()); // rows are the scale's notes
 	}
 	void press(Vec pos, int button) override {
 		Step& s = module->steps[column(pos)];
@@ -536,12 +536,13 @@ struct GridDisplay : DragSurface {
 		nvgScissor(vg, 0.f, 0.f, box.size.x, box.size.y);
 		// rows: those in the scale a shade lighter, the root's lighter again
 		for (int row = 0; row < 12; row++) {
-			int note = octave * 12 + (11 - row);
+			int note = scaleNoteAt(11 - row, octave, scale, root);
 			bool in = inScale(note, scale, root);
 			bool isRoot = ((note - root) % 12 + 12) % 12 == 0;
 			nvgBeginPath(vg);
 			nvgRect(vg, 0.f, row * ROW_H, box.size.x, ROW_H);
-			nvgFillColor(vg, isRoot ? nvgRGB(0x1e, 0x1d, 0x1a) : (in ? nvgRGB(0x12, 0x12, 0x10) : nvgRGB(0x03, 0x03, 0x03)));
+			(void) in; // every row is in the scale now
+			nvgFillColor(vg, isRoot ? nvgRGB(0x1e, 0x1d, 0x1a) : nvgRGB(0x07, 0x07, 0x06));
 			nvgFill(vg);
 		}
 		// the linoprint landscape, pale and very faint, behind the lines and notes
@@ -616,7 +617,7 @@ struct GridDisplay : DragSurface {
 				bool sounding = c == playing && running;
 				playedOwn = played == 0;
 				for (int k = 1; k < n; k++) {
-					int r = stepNote(st, k) - octave * 12;
+					int r = scaleRow(stepNote(st, k), octave, scale, root);
 					if (r < 0 || r >= 12)
 						continue;
 					NVGcolor ac = (sounding && k == played) ? BLOOD : ((k == next && !sounding) ? BONE : nvgRGB(0x7a, 0x76, 0x6c));
@@ -632,7 +633,7 @@ struct GridDisplay : DragSurface {
 			NVGcolor col = now ? BLOOD : BONE;
 			if (c >= length)
 				col = nvgRGB(0x4a, 0x48, 0x42); // past the end of the sequence
-			int rel = note - octave * 12;
+			int rel = scaleRow(note, octave, scale, root);
 			float x = c * COL_W + 2.5f, w = COL_W - 4.f;
 			if (rel >= 0 && rel < 12) {
 				float y = (11 - rel) * ROW_H + 2.5f;
@@ -866,7 +867,7 @@ struct OctaveButton : SettingButton {
 		nvgFontSize(vg, 6.4f);
 		nvgTextLetterSpacing(vg, 1.5f);
 		nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
-		std::string low = string::f("C%d", octave);
+		std::string low = string::f("%s%d", module ? noteName(module->root()) : "C", octave); // the bottom row
 		float bounds[4];
 		std::string all = "OCTAVE " + low;
 		nvgTextBounds(vg, 0.f, 0.f, all.c_str(), NULL, bounds);
