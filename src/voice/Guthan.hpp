@@ -111,22 +111,36 @@ float wavetable(float phase, float position);
 float decaySeconds(float decay); // the fast part of the gate's fall
 float attackSeconds(float attack); // the gate's rise after a ping: 1 ms to 1 s
 
-struct Voice {
-	// oscillators
-	float masterPhase = 0.f, wtPhase = 0.f;
+// What differs between the left and right of a voice when it plays in stereo.
+struct Side {
 	float fir[FIR_TAPS] = {};
+	float s[4] = {};          // filter (four one-pole stages)
+	float g1 = 0.f, g2 = 0.f; // the gate's low-pass
+};
+
+struct Voice {
+	float masterPhase = 0.f, wtPhase = 0.f;
 	int firAt = 0;
-	NoiseSource noise;
-	// filter (four one-pole stages)
-	float s[4] = {};
+	NoiseSource noise, noiseRight;
+	Side side[2];
 	// gate
 	float env = 0.f;
 	bool rising = false;
-	float g1 = 0.f, g2 = 0.f; // its low-pass
 
 	void reset();
 	void ping() { rising = true; }
-	float process(const VoiceInput& in, float sampleRate); // volts
+	// Mono, in volts.
+	float process(const VoiceInput& in, float sampleRate);
+	// Stereo. `spread` is 0 (both sides the same as mono) to 1; `pan` places
+	// the whole voice, -1 left to 1 right. With spread:
+	//   - the wavetable oscillator leans left and the master's saw right,
+	//   - each side reads the wavetable at a slightly different position,
+	//   - the noise becomes independent in each ear,
+	//   - the filter sits a little lower on the left and higher on the right.
+	void processStereo(const VoiceInput& in, float sampleRate, float spread, float pan, float& left, float& right);
+
+private:
+	void run(const VoiceInput& in, float sampleRate, bool stereo, float spread, float pan, float out[2]);
 };
 
 } // namespace guthan

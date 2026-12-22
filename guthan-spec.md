@@ -56,10 +56,10 @@ CV is added to the knob's position, with no attenuators on the panel.
 
 Inputs: V/OCT, TRIG, CLOCK and the seven CV inputs above. POS, CUT and DRIVE
 are the three LFO destinations, so with an LFO switched off an outside source can
-take its place, or add to it when it is on. Output: OUT, at
-full level (no volume control).
+take its place, or add to it when it is on. Outputs: OUT L
+and R, at full level (no volume control).
 
-Seventeen controls and twelve jacks, 18 HP. Small lights show the three LFOs
+Eighteen controls and thirteen jacks, 18 HP. Small lights show the three LFOs
 and the gate. The stepped controls show their setting in words underneath.
 
 ## Fixed inside the module
@@ -112,10 +112,28 @@ does. With nothing plugged into TRIG the gate stands open and the voice
 drones, which is useful for setting up a sound; with a cable in TRIG it is
 silent until triggered.
 
+### Stereo
+
+OUT L alone (or R alone) carries the mono voice. With both plugged in the
+voice plays in stereo, and SPREAD (0 to 100%, default 50%) sets how wide. At
+zero both sides are exactly the mono sound. As it rises:
+
+- the wavetable oscillator leans left and the master's saw leans right (up to
+  about 70% of the way at full spread);
+- each side reads the wavetable at a slightly different position (0.06 either
+  way at full), so the two sides differ a little in timbre;
+- the noise becomes independent in each ear;
+- the filter sits a little lower on the left and higher on the right (0.15
+  octave either way at full), each side with its own filter and gate tone;
+- with several voices, they fan out across the field, the first voice to the
+  left and the last to the right.
+
+These amounts are *(start)* values. The gate's envelope is shared by both sides.
+
 ### Polyphony
 
-Up to 16 voices, set by the number of channels at V/OCT; OUT carries one
-channel per voice. TRIG and the CV inputs are per voice when polyphonic, and a
+Up to 16 voices, set by the number of channels at V/OCT; OUT L and R each
+carry one channel per voice. TRIG and the CV inputs are per voice when polyphonic, and a
 single-channel cable is shared by all voices. The LFOs and CLOCK are shared:
 one set for the whole module.
 

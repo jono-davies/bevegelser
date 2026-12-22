@@ -126,6 +126,8 @@ The plugin's second module is a polyphonic synth voice. A master oscillator hard
 | WAVE, CUT and DRIVE LFO | Off, slow, medium or fast for each of the three LFOs. The POS, CUT and DRIVE inputs reach the same three places from outside |
 | LFO SYNC | Free-running rates, or rates locked to CLOCK |
 
+Plug into OUT L alone for the mono voice. With R plugged in as well it plays in stereo, and SPREAD sets how wide: the two oscillators lean apart, the noise is different in each ear, the filter differs slightly between the sides, and several voices fan out left to right.
+
 TRIG pings the gate; with nothing plugged into it the gate stands open and the voice drones. CLOCK only sets the LFOs' tempo. The number of channels at V/OCT sets the number of voices, up to 16.
 
 ## Layout

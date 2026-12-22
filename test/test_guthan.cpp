@@ -242,6 +242,45 @@ static void testVoice() {
 		check(level(1.f) > 1.5f * level(0.f) && level(0.5f) > level(0.f) && level(1.f) > level(0.5f), "NOISE: turned up, more hiss; at zero, none");
 	}
 
+	// stereo
+	{
+		auto both = [&](float spread, float pan, int colour, std::vector<float>& l, std::vector<float>& r, std::vector<float>* mono) {
+			Voice st, mo;
+			st.noise.rng.seed(5); st.noiseRight.rng.seed(6); mo.noise.rng.seed(5);
+			VoiceInput sin3 = open;
+			sin3.noise = colour;
+			sin3.cutoff = 2.f;
+			sin3.pitch = -1.f;
+			l.assign(48000, 0.f); r.assign(48000, 0.f);
+			if (mono) mono->assign(48000, 0.f);
+			for (int i = 0; i < 48000; i++) {
+				st.processStereo(sin3, SR, spread, pan, l[i], r[i]);
+				if (mono) (*mono)[i] = mo.process(sin3, SR);
+			}
+		};
+		auto alike = [](const std::vector<float>& a, const std::vector<float>& b) {
+			double ab = 0, aa = 0, bb = 0;
+			for (size_t i = 9600; i < a.size(); i++) { ab += (double) a[i] * b[i]; aa += (double) a[i] * a[i]; bb += (double) b[i] * b[i]; }
+			return (float) (ab / std::sqrt(aa * bb + 1e-20));
+		};
+		std::vector<float> l, r, m;
+		both(0.f, 0.f, NOISE_WHITE, l, r, &m);
+		check(l == m && r == m, "stereo: with SPREAD at zero both sides are exactly the mono sound");
+		both(1.f, 0.f, NOISE_WHITE, l, r, &m);
+		float same = alike(l, r);
+		check(same < 0.8f, "with SPREAD up, left and right differ");
+		check(rms(l, 9600) > 0.5f * rms(m, 9600) && rms(l, 9600) < 2.f * rms(m, 9600) && rms(r, 9600) > 0.5f * rms(m, 9600) &&
+		          rms(r, 9600) < 2.f * rms(m, 9600) && peak(l) < 12.f && peak(r) < 12.f,
+		      "and each side stays near the mono level");
+		std::vector<float> l2, r2;
+		both(0.5f, 0.f, NOISE_WHITE, l2, r2, NULL);
+		check(alike(l2, r2) > same, "half SPREAD is less wide than full");
+		both(0.f, -1.f, NOISE_WHITE, l, r, NULL);
+		check(rms(r, 9600) < 0.001f * rms(l, 9600), "a voice placed hard left is silent on the right");
+		both(0.f, 0.5f, NOISE_WHITE, l, r, NULL);
+		check(rms(r, 9600) > 1.5f * rms(l, 9600), "placed to the right, it is louder there");
+	}
+
 	// nothing breaks at the extremes
 	{
 		bool finite = true;
@@ -266,10 +305,15 @@ static void testVoice() {
 			ein.gateOpen = (trial % 3) == 0;
 			float sr = trial % 4 == 0 ? 192000.f : (trial % 4 == 1 ? 11025.f : (trial % 4 == 2 ? 44100.f : 96000.f));
 			e.ping();
+			float spread = r.uniform() * 3.f - 1.f, pan = r.uniform() * 4.f - 2.f;
 			for (int i = 0; i < 20000; i++) {
-				float o = e.process(ein, sr);
-				finite = finite && std::isfinite(o);
-				biggest = std::max(biggest, std::fabs(o));
+				float o = 0.f, o2 = 0.f;
+				if (trial % 5 < 2)
+					o = e.process(ein, sr);
+				else
+					e.processStereo(ein, sr, spread, pan, o, o2);
+				finite = finite && std::isfinite(o) && std::isfinite(o2);
+				biggest = std::max(biggest, std::max(std::fabs(o), std::fabs(o2)));
 			}
 		}
 		check(finite, "extremes: wild settings at four sample rates never give a broken number");

@@ -270,14 +270,50 @@ static const float* firTable() {
 }
 
 void Voice::reset() {
-	Rng keep = noise.rng;
+	Rng keep = noise.rng, keepRight = noiseRight.rng;
 	*this = Voice();
 	noise.rng = keep;
+	noiseRight.rng = keepRight;
 }
 
 float Voice::process(const VoiceInput& in, float sampleRate) {
+	float out[2];
+	run(in, sampleRate, false, 0.f, 0.f, out);
+	return out[0];
+}
+
+void Voice::processStereo(const VoiceInput& in, float sampleRate, float spread, float pan, float& left, float& right) {
+	float out[2];
+	run(in, sampleRate, true, clampf(spread, 0.f, 1.f), clampf(pan, -1.f, 1.f), out);
+	left = out[0];
+	right = out[1];
+}
+
+// How much of something placed at `pan` (-1 to 1) reaches each side. In the
+// middle both are 1, so nothing changes level when there is no spread.
+static void panGains(float pan, float& left, float& right) {
+	if (pan == 0.f) {
+		left = right = 1.f; // exactly, so no spread is exactly mono
+		return;
+	}
+	float angle = (clampf(pan, -1.f, 1.f) + 1.f) * PI * 0.25f;
+	left = std::cos(angle) * 1.41421356f;
+	right = std::sin(angle) * 1.41421356f;
+}
+
+void Voice::run(const VoiceInput& in, float sampleRate, bool stereo, float spread, float pan, float out[2]) {
 	const float* h = firTable();
 	float fast = sampleRate * OVERSAMPLE;
+	int sides = stereo ? 2 : 1;
+	// How far apart things are placed at full spread.
+	const float WT_PAN = -0.7f, SAW_PAN = 0.7f, POSITION_APART = 0.06f, CUTOFF_APART = 0.15f;
+	float wtGain[2] = {1.f, 1.f}, sawGain[2] = {1.f, 1.f}, position[2] = {in.position, in.position};
+	if (stereo) {
+		panGains(WT_PAN * spread, wtGain[0], wtGain[1]);
+		panGains(SAW_PAN * spread, sawGain[0], sawGain[1]);
+		position[0] = in.position - POSITION_APART * spread;
+		position[1] = in.position + POSITION_APART * spread;
+	}
 
 	// ---- oscillators, at the fast rate
 	float masterHz = clampf(FREQ_C4 * std::pow(2.f, clampf(in.pitch, -10.f, 10.f)), 0.01f, 20000.f);
@@ -286,6 +322,7 @@ float Voice::process(const VoiceInput& in, float sampleRate) {
 	wtHz = clampf(wtHz, 0.01f, 0.45f * fast);
 	float dm = masterHz / fast, dw = wtHz / fast;
 	const float LEVEL_WT = 1.f, LEVEL_SAW = 0.7576f;
+	bool samePosition = !stereo || spread <= 0.f;
 	for (int k = 0; k < OVERSAMPLE; k++) {
 		masterPhase += dm;
 		wtPhase += dw;
@@ -295,45 +332,31 @@ float Voice::process(const VoiceInput& in, float sampleRate) {
 			wtPhase = masterPhase / dm * dw;
 		}
 		wtPhase -= std::floor(wtPhase);
-		float v = LEVEL_WT * wavetable(wtPhase, in.position) + LEVEL_SAW * (2.f * masterPhase - 1.f);
-		fir[firAt] = v;
+		float saw = LEVEL_SAW * (2.f * masterPhase - 1.f);
+		float wt0 = LEVEL_WT * wavetable(wtPhase, position[0]);
+		side[0].fir[firAt] = wt0 * wtGain[0] + saw * sawGain[0];
+		if (stereo) {
+			float wt1 = samePosition ? wt0 : LEVEL_WT * wavetable(wtPhase, position[1]);
+			side[1].fir[firAt] = wt1 * wtGain[1] + saw * sawGain[1];
+		}
 		firAt = (firAt + 1) % FIR_TAPS;
 	}
-	float osc = 0.f;
-	for (int i = 0, j = firAt; i < FIR_TAPS; i++) {
-		osc += h[i] * fir[j];
-		j = j + 1 == FIR_TAPS ? 0 : j + 1;
-	}
+
+	// ---- noise
 	float noiseLevel = clampf(in.noiseLevel, 0.f, 1.f);
-	float mix = osc * 5.f; // volts
-	if (noiseLevel > 0.f)
-		mix += noiseLevel * noise.next(in.noise, sampleRate);
-
-	// ---- filter: four low-pass stages in a loop, overdriven at the input
-	float drive = clampf(in.drive, 0.f, 1.f);
-	float gain = std::pow(1.f + drive, 5.f);
-	float cutoffHz = clampf(FREQ_C4 * std::pow(2.f, clampf(in.cutoff, -8.f, 8.f)), 10.f, 0.45f * sampleRate);
-	float g = std::tan(PI * cutoffHz / sampleRate);
-	float G = g / (1.f + g);
-	float res = clampf(in.resonance, 0.f, 1.f);
-	float k = 10.f * res * res;
-	if (k > 6.f)
-		k = 6.f;
-	float G2 = G * G, G4 = G2 * G2;
-	float b = 1.f - G; // what each stage's memory contributes to its output
-	float S = b * (G2 * G * s[0] + G2 * s[1] + G * s[2] + s[3]);
-	float x = mix * 0.2f * gain;
-	float u = std::tanh((x - k * S) / (1.f + k * G4));
-	for (int i = 0; i < 4; i++) {
-		float v = (u - s[i]) * G;
-		float y = v + s[i];
-		s[i] = y + v;
-		u = y;
+	float hiss[2] = {0.f, 0.f};
+	if (noiseLevel > 0.f) {
+		hiss[0] = noise.next(in.noise, sampleRate);
+		if (stereo) {
+			// With spread the right ear hears more and more of its own noise.
+			float other = noiseRight.next(in.noise, sampleRate);
+			float angle = spread * PI * 0.5f;
+			hiss[1] = std::cos(angle) * hiss[0] + std::sin(angle) * other;
+		}
 	}
-	float filtered = u * 5.f;
 
-	// ---- gate: a ping lifts it quickly, then it falls, fast at first and
-	// slower in the tail, closing a low-pass as it goes.
+	// ---- gate: a ping lifts it, then it falls, fast at first and slower in
+	// the tail. One envelope for both sides.
 	float dt = 1.f / sampleRate;
 	if (in.gateOpen) {
 		rising = false;
@@ -354,16 +377,59 @@ float Voice::process(const VoiceInput& in, float sampleRate) {
 			env = 0.f;
 	}
 	float gateHz = clampf(140.f * std::pow(110.f, env), 20.f, 0.45f * sampleRate);
-	float a = 1.f - std::exp(-2.f * PI * gateHz / sampleRate);
-	g1 += a * (filtered - g1);
-	g2 += a * (g1 - g2);
-	const float BLEED = 0.18f; // a little of the unfiltered sound when wide open
-	float out = env * (g2 + BLEED * env * env * (filtered - g2));
-	if (!std::isfinite(out)) {
-		reset();
-		return 0.f;
+	float gateA = 1.f - std::exp(-2.f * PI * gateHz / sampleRate);
+
+	float drive = clampf(in.drive, 0.f, 1.f);
+	float gain = std::pow(1.f + drive, 5.f);
+	float res = clampf(in.resonance, 0.f, 1.f);
+	float k = 10.f * res * res;
+	if (k > 6.f)
+		k = 6.f;
+	float placeGain[2] = {1.f, 1.f};
+	if (stereo)
+		panGains(pan, placeGain[0], placeGain[1]);
+
+	bool broken = false;
+	for (int n = 0; n < sides; n++) {
+		Side& sd = side[n];
+		float osc = 0.f;
+		for (int i = 0, j = firAt; i < FIR_TAPS; i++) {
+			osc += h[i] * sd.fir[j];
+			j = j + 1 == FIR_TAPS ? 0 : j + 1;
+		}
+		float mix = osc * 5.f + noiseLevel * hiss[n]; // volts
+
+		// ---- filter: four low-pass stages in a loop, overdriven at the input
+		float cutoff = in.cutoff + (stereo ? (n == 0 ? -CUTOFF_APART : CUTOFF_APART) * spread : 0.f);
+		float cutoffHz = clampf(FREQ_C4 * std::pow(2.f, clampf(cutoff, -8.f, 8.f)), 10.f, 0.45f * sampleRate);
+		float g = std::tan(PI * cutoffHz / sampleRate);
+		float G = g / (1.f + g);
+		float G2 = G * G, G4 = G2 * G2;
+		float b = 1.f - G; // what each stage's memory contributes to its output
+		float S = b * (G2 * G * sd.s[0] + G2 * sd.s[1] + G * sd.s[2] + sd.s[3]);
+		float x = mix * 0.2f * gain;
+		float u = std::tanh((x - k * S) / (1.f + k * G4));
+		for (int i = 0; i < 4; i++) {
+			float v = (u - sd.s[i]) * G;
+			float y = v + sd.s[i];
+			sd.s[i] = y + v;
+			u = y;
+		}
+		float filtered = u * 5.f;
+
+		// ---- the gate's low-pass closes as it falls
+		sd.g1 += gateA * (filtered - sd.g1);
+		sd.g2 += gateA * (sd.g1 - sd.g2);
+		const float BLEED = 0.18f; // a little of the unfiltered sound when wide open
+		out[n] = env * (sd.g2 + BLEED * env * env * (filtered - sd.g2)) * placeGain[n];
+		broken = broken || !std::isfinite(out[n]);
 	}
-	return out;
+	if (!stereo)
+		out[1] = out[0];
+	if (broken) {
+		reset();
+		out[0] = out[1] = 0.f;
+	}
 }
 
 } // namespace guthan
