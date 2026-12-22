@@ -138,16 +138,16 @@ The plugin's third module is a sixteen-step note sequencer drawn as a grid: step
 |---|---|
 | The grid | Click a square to put that step's note there; click a note to remove it. Drag to draw several steps |
 | PLAY | Forward, reverse, ping-pong, random, or random walk (to a neighbouring step each time) |
-| ROOT, SCALE | Rows in the scale are lighter, the root's lightest. A note outside the scale is marked with an arrow and plays as the nearest note in it, so changing the scale re-tunes the pattern without losing it |
+| ROOT, SCALE | Rows in the scale are lighter, the root's lightest. A note outside the scale is marked with an arrow and plays as the nearest note in it, so changing the scale re-tunes the pattern without losing it. There are 36 scales: the usual modes and pentatonics, then Locrian, melodic minor, Phrygian dominant, double harmonic, Hungarian minor, Ukrainian Dorian, Neapolitan minor, Persian, enigmatic, Lydian dominant, altered, bebop dominant, both diminished scales, Messiaen's third mode, augmented, Prometheus, tritone, Hirajoshi, In-sen, Iwato, Yo, Pelog (as near as twelve notes get) and Egyptian |
 | OCTAVE | Which octave the grid shows. Notes in other octaves show as arrows at the top or bottom edge |
-| VEL, GATE, PROB, RATCHET | Choose what the bars under the grid show and set, one per step: velocity, the step's share of the gate length, the chance that it plays, and ratchets. Drag across them; right-click puts one back. A step that may not play is drawn hollow |
+| VEL, GATE, PROB, RATCHET, RATCHET PROB | Choose what the bars under the grid show and set, one per step: velocity, the step's share of the gate length, the chance that it plays, ratchets, and the chance that each ratchet after the first sounds. Drag across them; right-click puts one back. A step that may not play is drawn hollow |
 | Ratchets | A step can sound up to eight times, evenly spaced, within its own step; each gets its own gate and trigger. A ratcheted note is drawn cut into that many pieces |
-| Right-click a step | A menu for that step: ratchet, velocity, gate, probability, reset, and remove note. The same settings as the bars, reached from the grid |
+| Right-click a step | A menu for that step: ratchet, ratchet probability, velocity, gate, probability, reset, and remove note. The same settings as the bars, reached from the grid |
 | STEPS | Sequence length, 1 to 16 |
 | GATE | Gate length as a share of the time between clocks. At 100% a note runs into the next one (tied), though TRIG still fires |
 | RUN | Stops and starts it; stopped, clocks are ignored |
 
-Inputs: CLOCK (each pulse plays the next step) and RESET (the next clock plays the first step). Outputs: V/OCT, GATE, TRIG and VEL (0 to 10 V). Edits can be undone with Rack's undo. The module's menu has Clear sequence and Reset velocity, gate, probability and ratchets; Rack's Randomize makes a pattern in the scale and octave on show.
+Inputs: CLOCK (each pulse plays the next step) and RESET (the next clock plays the first step). Outputs: V/OCT, GATE, TRIG and VEL (0 to 10 V). Edits can be undone with Rack's undo. The module's menu has Clear sequence and Reset every step's settings; Rack's Randomize makes a pattern in the scale and octave on show.
 
 ## Layout
 

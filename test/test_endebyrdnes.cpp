@@ -227,6 +227,59 @@ int main() {
 		check(c.trigs == 0, "a step that does not play has no ratchets either");
 	}
 
+	// ---- more scales
+	{
+		bool rooted = true, sized = true, distinct = true, named = true;
+		for (int a = 0; a < NUM_SCALES; a++) {
+			int n = 0;
+			for (int i = 0; i < 12; i++)
+				n += inScale(i, a, 0);
+			rooted = rooted && inScale(0, a, 0);
+			sized = sized && n >= 5;
+			named = named && scaleName(a)[0] && scaleShort(a)[0] && std::string(scaleShort(a)).size() <= 9;
+			for (int b = a + 1; b < NUM_SCALES; b++) {
+				bool same = true;
+				for (int i = 0; i < 12; i++)
+					same = same && inScale(i, a, 0) == inScale(i, b, 0);
+				distinct = distinct && !same && std::string(scaleName(a)) != scaleName(b);
+			}
+		}
+		check(NUM_SCALES == 36 && rooted && sized && named, "36 scales, each with its root, at least five notes, and names that fit the panel");
+		check(distinct, "no two scales are the same");
+		check(SCALE_WHOLE_TONE == 11 && SCALE_MINOR_PENTATONIC == 9, "the first twelve scales keep their places, so saved patches keep their scale");
+		auto notes = [](int scale) { std::string s; for (int i = 0; i < 12; i++) if (inScale(i, scale, 0)) s += (char) (i < 10 ? '0' + i : 'a' + i - 10); return s; };
+		check(notes(SCALE_HIRAJOSHI) == "02378" && notes(SCALE_DOUBLE_HARMONIC) == "014578b" && notes(SCALE_ENIGMATIC) == "01468ab" && notes(SCALE_DIMINISHED_HW) == "0134679a",
+		      "Hirajoshi, double harmonic, enigmatic and half-whole diminished have the right notes");
+	}
+	// ---- ratchet probability
+	{
+		Step steps[MAX_STEPS];
+		steps[0].active = true;
+		steps[0].ratchet = 4;
+		auto count = [&](float chance, int rounds) {
+			steps[0].ratchetProb = chance;
+			Player p;
+			p.rng.seed(7);
+			int trigs = 0;
+			p.clock(steps, 1, MODE_FORWARD, 0, 0, 0.5f);
+			run(p, 0.1f);
+			for (int r = 0; r < rounds; r++) {
+				p.clock(steps, 1, MODE_FORWARD, 0, 0, 0.5f);
+				bool t = false;
+				for (int i = 0; i < 4800; i++) {
+					if (p.trigger() && !t) trigs++;
+					t = p.trigger();
+					p.process(1.f / SR);
+				}
+			}
+			return trigs;
+		};
+		check(count(1.f, 100) == 400, "ratchet probability at full: every ratchet sounds");
+		check(count(0.f, 100) == 100, "at zero only the step's first hit sounds");
+		int half = count(0.5f, 400);
+		check(half > 400 + 520 && half < 400 + 680, "at half, about half of the later ratchets sound");
+	}
+
 	std::printf("%d checks, %d failed\n", checks, failures);
 	return failures ? 1 : 0;
 }

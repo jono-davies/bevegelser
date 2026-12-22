@@ -14,31 +14,49 @@ const char* modeShort(int mode) {
 	return mode >= 0 && mode < NUM_MODES ? names[mode] : "";
 }
 
-static const bool SCALES[NUM_SCALES][12] = {
-	{1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1}, // chromatic
-	{1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1}, // major
-	{1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0}, // natural minor
-	{1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 0, 1}, // harmonic minor
-	{1, 0, 1, 1, 0, 1, 0, 1, 0, 1, 1, 0}, // dorian
-	{1, 1, 0, 1, 0, 1, 0, 1, 1, 0, 1, 0}, // phrygian
-	{1, 0, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1}, // lydian
-	{1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 1, 0}, // mixolydian
-	{1, 0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 0}, // major pentatonic
-	{1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 0}, // minor pentatonic
-	{1, 0, 0, 1, 0, 1, 1, 1, 0, 0, 1, 0}, // blues
-	{1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0}, // whole tone
+// Each scale: its name, its name on the panel, and which of the twelve notes above the root it has.
+// New scales go at the end: a patch saves the scale as its place in this list.
+static const struct { const char* name; const char* shortName; bool notes[12]; } SCALES[NUM_SCALES] = {
+	{"Chromatic", "CHROMATIC", {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1}},
+	{"Major", "MAJOR", {1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1}},
+	{"Natural minor", "MINOR", {1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0}},
+	{"Harmonic minor", "HARM MIN", {1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 0, 1}},
+	{"Dorian", "DORIAN", {1, 0, 1, 1, 0, 1, 0, 1, 0, 1, 1, 0}},
+	{"Phrygian", "PHRYGIAN", {1, 1, 0, 1, 0, 1, 0, 1, 1, 0, 1, 0}},
+	{"Lydian", "LYDIAN", {1, 0, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1}},
+	{"Mixolydian", "MIXOLYD", {1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 1, 0}},
+	{"Major pentatonic", "MAJ PENT", {1, 0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 0}},
+	{"Minor pentatonic", "MIN PENT", {1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 0}},
+	{"Blues", "BLUES", {1, 0, 0, 1, 0, 1, 1, 1, 0, 0, 1, 0}},
+	{"Whole tone", "WHOLE", {1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0}},
+	{"Locrian", "LOCRIAN", {1, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0}},
+	{"Melodic minor", "MEL MIN", {1, 0, 1, 1, 0, 1, 0, 1, 0, 1, 0, 1}},
+	{"Phrygian dominant", "PHRYG DOM", {1, 1, 0, 0, 1, 1, 0, 1, 1, 0, 1, 0}},
+	{"Double harmonic (Byzantine)", "BYZANTINE", {1, 1, 0, 0, 1, 1, 0, 1, 1, 0, 0, 1}},
+	{"Hungarian minor", "HUNG MIN", {1, 0, 1, 1, 0, 0, 1, 1, 1, 0, 0, 1}},
+	{"Ukrainian Dorian", "UKR DOR", {1, 0, 1, 1, 0, 0, 1, 1, 0, 1, 1, 0}},
+	{"Neapolitan minor", "NEAP MIN", {1, 1, 0, 1, 0, 1, 0, 1, 1, 0, 0, 1}},
+	{"Persian", "PERSIAN", {1, 1, 0, 0, 1, 1, 1, 0, 1, 0, 0, 1}},
+	{"Enigmatic", "ENIGMATIC", {1, 1, 0, 0, 1, 0, 1, 0, 1, 0, 1, 1}},
+	{"Lydian dominant (acoustic)", "LYD DOM", {1, 0, 1, 0, 1, 0, 1, 1, 0, 1, 1, 0}},
+	{"Altered (super Locrian)", "ALTERED", {1, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1, 0}},
+	{"Bebop dominant", "BEBOP", {1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 1, 1}},
+	{"Diminished (whole-half)", "DIM W-H", {1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1}},
+	{"Diminished (half-whole)", "DIM H-W", {1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 0}},
+	{"Messiaen's third mode", "MESSIAEN3", {1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1}},
+	{"Augmented", "AUGMENTED", {1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1}},
+	{"Prometheus", "PROMETH", {1, 0, 1, 0, 1, 0, 1, 0, 0, 1, 1, 0}},
+	{"Tritone", "TRITONE", {1, 1, 0, 0, 1, 0, 1, 1, 0, 0, 1, 0}},
+	{"Hirajoshi", "HIRAJOSHI", {1, 0, 1, 1, 0, 0, 0, 1, 1, 0, 0, 0}},
+	{"In-sen", "IN-SEN", {1, 1, 0, 0, 0, 1, 0, 1, 0, 0, 1, 0}},
+	{"Iwato", "IWATO", {1, 1, 0, 0, 0, 1, 1, 0, 0, 0, 1, 0}},
+	{"Yo", "YO", {1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0, 0}},
+	{"Pelog (approximate)", "PELOG", {1, 1, 0, 1, 0, 0, 0, 1, 1, 0, 0, 0}},
+	{"Egyptian (suspended pentatonic)", "EGYPTIAN", {1, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0}},
 };
 
-const char* scaleName(int scale) {
-	static const char* const names[NUM_SCALES] = {"Chromatic", "Major", "Natural minor", "Harmonic minor", "Dorian", "Phrygian",
-	                                              "Lydian", "Mixolydian", "Major pentatonic", "Minor pentatonic", "Blues", "Whole tone"};
-	return scale >= 0 && scale < NUM_SCALES ? names[scale] : "";
-}
-const char* scaleShort(int scale) {
-	static const char* const names[NUM_SCALES] = {"CHROMATIC", "MAJOR", "MINOR", "HARM MIN", "DORIAN", "PHRYGIAN",
-	                                              "LYDIAN", "MIXOLYD", "MAJ PENT", "MIN PENT", "BLUES", "WHOLE"};
-	return scale >= 0 && scale < NUM_SCALES ? names[scale] : "";
-}
+const char* scaleName(int scale) { return scale >= 0 && scale < NUM_SCALES ? SCALES[scale].name : ""; }
+const char* scaleShort(int scale) { return scale >= 0 && scale < NUM_SCALES ? SCALES[scale].shortName : ""; }
 const char* noteName(int note) {
 	static const char* const names[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
 	return names[((note % 12) + 12) % 12];
@@ -47,7 +65,7 @@ const char* noteName(int note) {
 bool inScale(int note, int scale, int root) {
 	if (scale < 0 || scale >= NUM_SCALES)
 		return true;
-	return SCALES[scale][(((note - root) % 12) + 12) % 12];
+	return SCALES[scale].notes[(((note - root) % 12) + 12) % 12];
 }
 
 int snapToScale(int note, int scale, int root) {
@@ -154,6 +172,7 @@ void Player::clock(const Step* steps, int length, int mode, int scale, int root,
 		ratchetGap = slot;
 		ratchetWait = slot;
 		ratchetsLeft = hits - 1;
+		ratchetChance = st.ratchetProb;
 		held = false;
 		gateLeft = g;
 		gate = true;
@@ -184,10 +203,13 @@ void Player::process(float dt) {
 		if (ratchetWait <= 0.f) {
 			ratchetWait += ratchetGap;
 			ratchetsLeft--;
-			trigLeft = TRIGGER_SECONDS;
-			gate = true;
-			held = ratchetsLeft == 0 && ratchetFull;
-			gateLeft = held ? 0.f : ratchetGate;
+			// each ratchet after the first has its own chance of sounding
+			if (ratchetChance >= 1.f || rng.uniform() < ratchetChance) {
+				trigLeft = TRIGGER_SECONDS;
+				gate = true;
+				held = ratchetsLeft == 0 && ratchetFull;
+				gateLeft = held ? 0.f : ratchetGate;
+			}
 		}
 	}
 	if (gate && !held) {

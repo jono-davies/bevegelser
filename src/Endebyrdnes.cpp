@@ -14,7 +14,7 @@ struct Endebyrdnes : Module {
 	enum InputId { CLOCK_INPUT, RESET_INPUT, INPUTS_LEN };
 	enum OutputId { PITCH_OUTPUT, GATE_OUTPUT, TRIG_OUTPUT, VEL_OUTPUT, OUTPUTS_LEN };
 	enum LightId { RUN_LIGHT, LIGHTS_LEN };
-	enum Lane { LANE_VEL, LANE_GATE, LANE_PROB, LANE_RATCHET, NUM_LANES };
+	enum Lane { LANE_VEL, LANE_GATE, LANE_PROB, LANE_RATCHET, LANE_RATCHET_PROB, NUM_LANES };
 
 	Step steps[MAX_STEPS];
 	Player player;
@@ -64,6 +64,7 @@ struct Endebyrdnes : Module {
 			s.gate = fresh.gate;
 			s.prob = fresh.prob;
 			s.ratchet = fresh.ratchet;
+			s.ratchetProb = fresh.ratchetProb;
 		}
 	}
 
@@ -85,6 +86,7 @@ struct Endebyrdnes : Module {
 			s.gate = 1.f;
 			s.prob = 1.f;
 			s.ratchet = 1;
+			s.ratchetProb = 1.f;
 		}
 	}
 
@@ -118,6 +120,7 @@ struct Endebyrdnes : Module {
 			json_object_set_new(j, "gate", json_real(s.gate));
 			json_object_set_new(j, "prob", json_real(s.prob));
 			json_object_set_new(j, "ratchet", json_integer(s.ratchet));
+			json_object_set_new(j, "ratchetProb", json_real(s.ratchetProb));
 			json_array_append_new(arr, j);
 		}
 		json_object_set_new(root, "steps", arr);
@@ -146,6 +149,8 @@ struct Endebyrdnes : Module {
 					s.prob = clamp((float) json_number_value(v), 0.f, 1.f);
 				if ((v = json_object_get(j, "ratchet")) && json_is_integer(v))
 					s.ratchet = clamp((int) json_integer_value(v), 1, MAX_RATCHET);
+				if ((v = json_object_get(j, "ratchetProb")) && json_is_number(v))
+					s.ratchetProb = clamp((float) json_number_value(v), 0.f, 1.f);
 				steps[i] = s;
 			}
 		}
@@ -270,10 +275,10 @@ struct DragSurface : OpaqueWidget {
 struct StepQuantity : Quantity {
 	Endebyrdnes* module = NULL;
 	int step = 0;
-	int field = 0; // 0 velocity, 1 gate, 2 probability
+	int field = 0; // 0 velocity, 1 gate, 2 probability, 3 ratchet probability
 	float& ref() {
 		Step& s = module->steps[step];
-		return field == 1 ? s.gate : (field == 2 ? s.prob : s.vel);
+		return field == 1 ? s.gate : (field == 2 ? s.prob : (field == 3 ? s.ratchetProb : s.vel));
 	}
 	void setValue(float v) override { ref() = clamp(v, 0.f, 1.f); }
 	float getValue() override { return ref(); }
@@ -283,7 +288,7 @@ struct StepQuantity : Quantity {
 	float getDisplayValue() override { return getValue() * 100.f; }
 	void setDisplayValue(float v) override { setValue(v / 100.f); }
 	int getDisplayPrecision() override { return 3; }
-	std::string getLabel() override { return field == 1 ? "Gate" : (field == 2 ? "Probability" : "Velocity"); }
+	std::string getLabel() override { return field == 1 ? "Gate" : (field == 2 ? "Probability" : (field == 3 ? "Ratchet probability" : "Velocity")); }
 	std::string getUnit() override { return "%"; }
 };
 
@@ -326,6 +331,7 @@ void openStepMenu(Endebyrdnes* module, int step) {
 	menu->addChild(createIndexSubmenuItem("Ratchet", hits,
 		[=]() { return (size_t) (module->steps[step].ratchet - 1); },
 		[=](size_t i) { module->steps[step].ratchet = clamp((int) i + 1, 1, MAX_RATCHET); }));
+	menu->addChild(new StepSlider(module, step, 3));
 	for (int field = 0; field < 3; field++)
 		menu->addChild(new StepSlider(module, step, field));
 	menu->addChild(new MenuSeparator);
@@ -335,6 +341,7 @@ void openStepMenu(Endebyrdnes* module, int step) {
 		s.gate = fresh.gate;
 		s.prob = fresh.prob;
 		s.ratchet = fresh.ratchet;
+		s.ratchetProb = fresh.ratchetProb;
 	}));
 	menu->addChild(createMenuItem("Remove note", "", [=]() { module->steps[step].active = false; }, !module->steps[step].active));
 }
@@ -517,6 +524,8 @@ struct LaneDisplay : DragSurface {
 
 	bool ratchets() { return module && module->lane == Endebyrdnes::LANE_RATCHET; }
 	float& value(Step& s) {
+		if (module->lane == Endebyrdnes::LANE_RATCHET_PROB)
+			return s.ratchetProb;
 		return module->lane == Endebyrdnes::LANE_GATE ? s.gate : (module->lane == Endebyrdnes::LANE_PROB ? s.prob : s.vel);
 	}
 	void set(Vec pos) {
@@ -834,14 +843,15 @@ struct EndebyrdnesWidget : ModuleWidget {
 		grid->box.size = Vec(WIDTH, GRID_H);
 		addChild(grid);
 
-		static const char* const tabNames[4] = {"VEL", "GATE", "PROB", "RATCHET"};
-		for (int i = 0; i < 4; i++) {
+		static const char* const tabNames[5] = {"VEL", "GATE", "PROB", "RATCHET", "RATCHET PROB"};
+		static const float tabX[5] = {0.f, 50.f, 100.f, 150.f, 218.f}, tabW[5] = {TAB_W, TAB_W, TAB_W, 64.f, 98.f};
+		for (int i = 0; i < 5; i++) {
 			LaneTab* tab = new LaneTab;
 			tab->module = module;
 			tab->lane = i;
 			tab->text = tabNames[i];
-			tab->box.pos = Vec(LEFT + i * (TAB_W + 4.f), TAB_Y);
-			tab->box.size = Vec(i == 3 ? 64.f : TAB_W, TAB_H);
+			tab->box.pos = Vec(LEFT + tabX[i], TAB_Y);
+			tab->box.size = Vec(tabW[i], TAB_H);
 			addChild(tab);
 		}
 		LaneDisplay* lane = new LaneDisplay;
@@ -984,7 +994,7 @@ struct EndebyrdnesWidget : ModuleWidget {
 			m->clearSequence();
 			edit.finish();
 		}));
-		menu->addChild(createMenuItem("Reset velocity, gate, probability and ratchets", "", [=]() {
+		menu->addChild(createMenuItem("Reset every step's settings", "", [=]() {
 			EditScope edit(m, "reset step properties");
 			m->resetStepProperties();
 			edit.finish();

@@ -22,6 +22,7 @@ struct Step {
 	float gate = 1.f;   // 0 to 1: this step's share of the GATE knob's length
 	float prob = 1.f;   // 0 to 1: chance that it plays
 	int ratchet = 1;    // 1 to MAX_RATCHET: how many times it sounds, evenly spaced, within its step
+	float ratchetProb = 1.f; // 0 to 1: chance that each ratchet after the first sounds
 };
 
 enum Mode { MODE_FORWARD, MODE_REVERSE, MODE_PINGPONG, MODE_RANDOM, MODE_WALK, NUM_MODES };
@@ -30,7 +31,12 @@ const char* modeShort(int mode);
 
 enum Scale {
 	SCALE_CHROMATIC, SCALE_MAJOR, SCALE_MINOR, SCALE_HARMONIC_MINOR, SCALE_DORIAN, SCALE_PHRYGIAN, SCALE_LYDIAN,
-	SCALE_MIXOLYDIAN, SCALE_MAJOR_PENTATONIC, SCALE_MINOR_PENTATONIC, SCALE_BLUES, SCALE_WHOLE_TONE, NUM_SCALES
+	SCALE_MIXOLYDIAN, SCALE_MAJOR_PENTATONIC, SCALE_MINOR_PENTATONIC, SCALE_BLUES, SCALE_WHOLE_TONE,
+	SCALE_LOCRIAN, SCALE_MELODIC_MINOR, SCALE_PHRYGIAN_DOMINANT, SCALE_DOUBLE_HARMONIC, SCALE_HUNGARIAN_MINOR,
+	SCALE_UKRAINIAN_DORIAN, SCALE_NEAPOLITAN_MINOR, SCALE_PERSIAN, SCALE_ENIGMATIC, SCALE_LYDIAN_DOMINANT,
+	SCALE_ALTERED, SCALE_BEBOP_DOMINANT, SCALE_DIMINISHED_WH, SCALE_DIMINISHED_HW, SCALE_MESSIAEN_3,
+	SCALE_AUGMENTED, SCALE_PROMETHEUS, SCALE_TRITONE, SCALE_HIRAJOSHI, SCALE_IN_SEN, SCALE_IWATO, SCALE_YO,
+	SCALE_PELOG, SCALE_EGYPTIAN, NUM_SCALES
 };
 const char* scaleName(int scale);
 const char* scaleShort(int scale);
@@ -68,6 +74,7 @@ struct Player {
 	int ratchetsLeft = 0;
 	float ratchetWait = 0.f, ratchetGap = 0.f, ratchetGate = 0.f;
 	bool ratchetFull = false; // the last one holds until the next clock
+	float ratchetChance = 1.f;
 
 	void reset();                           // start again from the first step at the next clock
 	void stop();                            // drop the gate now
