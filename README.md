@@ -110,6 +110,24 @@ With a clock patched in, the tempo is measured from the clock, so times read `--
 
 Earlier builds allowed several events anywhere inside a part, song-wide events, gate lanes and waves. Those songs are converted when loaded: each lane keeps the first thing it did in each part, stretched to the whole section; everything else is dropped. Gate lanes become ordinary lanes (a gate becomes "max").
 
+## Guthan: a voice
+
+The plugin's second module is a polyphonic synth voice. A master oscillator hard-syncs a wavetable oscillator (sine, triangle, saw, square); both, with noise, go through a driven low-pass filter and a low-pass gate. Three LFOs move the wavetable position, the filter cutoff and the filter drive. The full description is in [guthan-spec.md](guthan-spec.md).
+
+| Control | Does |
+|---|---|
+| TUNE | Pitch of the master oscillator. Its CV input is 1 V/oct and is not quantised |
+| SCALE, ROOT | V/OCT is snapped to this scale before anything else; Off passes it straight through |
+| NOISE | Colour of the noise mixed in: white, pink, red, violet, blue, gray or black |
+| WT MODE, WT PITCH | Fixed: the wavetable oscillator stays at one pitch (C1 to C6), so playing notes changes the timbre. Ratio: it runs at 1 to 8 times the master's pitch, so the timbre follows the keyboard |
+| POSITION | Where in the wavetable |
+| CUTOFF, RESONANCE | The filter |
+| DECAY | How long the gate rings after a trigger |
+| WAVE, CUT and DRIVE LFO | Slow, medium or fast for each of the three LFOs |
+| LFO SYNC | Free-running rates, or rates locked to CLOCK |
+
+TRIG pings the gate; with nothing plugged into it the gate stands open and the voice drones. CLOCK only sets the LFOs' tempo. The number of channels at V/OCT sets the number of voices, up to 16.
+
 ## Layout
 
 | Path | Contents |
@@ -120,7 +138,9 @@ Earlier builds allowed several events anywhere inside a part, song-wide events, 
 | `src/TimelineDisplay.*`, `src/TimelineMenus.cpp` | The display: drawing, mouse editing, right-click menus |
 | `src/MovementsWidget.cpp` | Panel, jacks, buttons, lettering, module menu |
 | `src/Expander.*` | The expander module and its panel |
-| `res/Movements.svg`, `res/Expander.svg` | Panel artwork (shapes only; lettering is drawn in code) |
+| `src/voice/` | Guthan's sound engine. No Rack dependencies; unit-tested in `test/test_guthan.cpp` |
+| `src/Guthan.cpp` | The Guthan module: panel, jacks, polyphony |
+| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg` | Panel artwork (shapes only; lettering is drawn in code) |
 | `res/raskeld-logo.png` | The Raskeld logo, white on transparent, drawn on the panel in code |
 
 The engine underneath still understands the older, freer event model (it is what the unit tests in `test/` exercise, via `DemoSong.hpp`); the module only ever gives it one whole-section event per lane per part.

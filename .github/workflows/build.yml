@@ -48,7 +48,7 @@ jobs:
         run: make dist RACK_DIR="$PWD/Rack-SDK"
 
       - name: Run the engine tests
-        run: make -C test engine
+        run: make -C test engine guthan
 
       # The save-format test links against Rack itself, which only loads
       # cleanly on the Mac runner.

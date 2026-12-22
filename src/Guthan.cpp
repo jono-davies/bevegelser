@@ -1,0 +1,325 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Jonathan Davies (Raskeld Modular)
+//
+// Guthan: a polyphonic voice. The sound is made in src/voice (no Rack code
+// there); this file is the panel, the jacks and the polyphony.
+#include "plugin.hpp"
+#include "voice/Guthan.hpp"
+
+using namespace guthan;
+
+struct Guthan : Module {
+	enum ParamId {
+		TUNE_PARAM, SCALE_PARAM, ROOT_PARAM, NOISE_PARAM,
+		WT_MODE_PARAM, WT_PITCH_PARAM, POSITION_PARAM, DECAY_PARAM,
+		CUTOFF_PARAM, RES_PARAM,
+		LFO1_PARAM, LFO2_PARAM, LFO3_PARAM, SYNC_PARAM,
+		PARAMS_LEN
+	};
+	enum InputId {
+		VOCT_INPUT, TRIG_INPUT, CLOCK_INPUT,
+		TUNE_INPUT, POSITION_INPUT, CUTOFF_INPUT, RES_INPUT, DECAY_INPUT,
+		INPUTS_LEN
+	};
+	enum OutputId { OUT_OUTPUT, OUTPUTS_LEN };
+	enum LightId { LFO1_LIGHT, LFO2_LIGHT, LFO3_LIGHT, GATE_LIGHT, LIGHTS_LEN };
+
+	// WT PITCH means a pitch in Fixed mode and a multiple in Ratio mode.
+	static float wtFixedVolts(float knob) { return -3.f + 5.f * knob; } // C1 to C6
+	static float wtRatio(float knob) { return 1.f + 7.f * knob; }       // 1x to 8x
+
+	struct WtPitchQuantity : ParamQuantity {
+		std::string getDisplayValueString() override {
+			if (!module)
+				return "";
+			if (module->params[WT_MODE_PARAM].getValue() > 0.5f)
+				return string::f("%.2f", wtRatio(getValue()));
+			return string::f("%.1f", FREQ_C4 * std::pow(2.f, wtFixedVolts(getValue())));
+		}
+		std::string getUnit() override {
+			return module && module->params[WT_MODE_PARAM].getValue() > 0.5f ? " x the master" : " Hz";
+		}
+		void setDisplayValueString(std::string s) override {
+			if (!module)
+				return;
+			float v = std::atof(s.c_str());
+			if (!(v > 0.f))
+				return;
+			if (module->params[WT_MODE_PARAM].getValue() > 0.5f)
+				setValue((v - 1.f) / 7.f);
+			else
+				setValue((std::log2(v / FREQ_C4) + 3.f) / 5.f);
+		}
+	};
+
+	Voice voices[16];
+	Lfos lfos;
+	dsp::SchmittTrigger triggers[16];
+	int channels = 1;
+	int lightDivider = 0;
+
+	Guthan() {
+		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
+		configParam(TUNE_PARAM, -3.f, 3.f, -28.963f / 12.f, "Tune", " Hz", 2.f, FREQ_C4);
+		std::vector<std::string> scales, notes, colours;
+		for (int i = 0; i < NUM_SCALES; i++)
+			scales.push_back(scaleName(i));
+		for (int i = 0; i < 12; i++)
+			notes.push_back(noteName(i));
+		for (int i = 0; i < NUM_NOISE; i++)
+			colours.push_back(noiseName(i));
+		configSwitch(SCALE_PARAM, 0.f, NUM_SCALES - 1, SCALE_MINOR, "Scale", scales);
+		configSwitch(ROOT_PARAM, 0.f, 11.f, 0.f, "Root", notes);
+		configSwitch(NOISE_PARAM, 0.f, NUM_NOISE - 1, NOISE_BLACK, "Noise colour", colours);
+		configSwitch(WT_MODE_PARAM, 0.f, 1.f, 0.f, "Wavetable pitch", {"Fixed", "Ratio of the master"});
+		configParam<WtPitchQuantity>(WT_PITCH_PARAM, 0.f, 1.f, 0.4f, "Wavetable pitch");
+		configParam(POSITION_PARAM, 0.f, 1.f, 0.5941f, "Wavetable position", "%", 0.f, 100.f);
+		configParam(DECAY_PARAM, 0.f, 1.f, 0.3593f, "Gate decay", "%", 0.f, 100.f);
+		configParam(CUTOFF_PARAM, std::log2(20.f / FREQ_C4), std::log2(20000.f / FREQ_C4), 0.775f, "Filter cutoff", " Hz", 2.f, FREQ_C4);
+		configParam(RES_PARAM, 0.f, 1.f, 0.2766f, "Filter resonance", "%", 0.f, 100.f);
+		configSwitch(LFO1_PARAM, 0.f, 2.f, 1.f, "Wavetable position LFO", {"Slow", "Medium", "Fast"});
+		configSwitch(LFO2_PARAM, 0.f, 2.f, 1.f, "Filter cutoff LFO", {"Slow", "Medium", "Fast"});
+		configSwitch(LFO3_PARAM, 0.f, 2.f, 1.f, "Filter drive LFO", {"Slow", "Medium", "Fast"});
+		configSwitch(SYNC_PARAM, 0.f, 1.f, 0.f, "LFO rates", {"Free", "Synced to CLOCK"});
+		for (int id : {SCALE_PARAM, ROOT_PARAM, NOISE_PARAM})
+			paramQuantities[id]->snapEnabled = true;
+
+		configInput(VOCT_INPUT, "1 V/oct pitch (polyphonic)");
+		configInput(TRIG_INPUT, "Trigger: pings the gate. With nothing plugged in the gate stands open");
+		configInput(CLOCK_INPUT, "Clock for the LFOs, when SYNC is on");
+		configInput(TUNE_INPUT, "Tune CV (1 V/oct, not quantised)");
+		configInput(POSITION_INPUT, "Wavetable position CV (10 V = the whole table)");
+		configInput(CUTOFF_INPUT, "Filter cutoff CV (1 V per octave)");
+		configInput(RES_INPUT, "Filter resonance CV (10 V = full)");
+		configInput(DECAY_INPUT, "Gate decay CV (10 V = full)");
+		configOutput(OUT_OUTPUT, "Voice (polyphonic)");
+
+		for (int c = 0; c < 16; c++)
+			voices[c].noise.rng.seed(random::u32());
+	}
+
+	void onReset() override {
+		for (int c = 0; c < 16; c++)
+			voices[c].reset();
+		lfos.reset();
+	}
+
+	void process(const ProcessArgs& args) override {
+		channels = std::max(1, inputs[VOCT_INPUT].getChannels());
+
+		int speed[NUM_LFOS];
+		for (int i = 0; i < NUM_LFOS; i++)
+			speed[i] = (int) std::round(params[LFO1_PARAM + i].getValue());
+		lfos.process(args.sampleTime, speed, params[SYNC_PARAM].getValue() > 0.5f, inputs[CLOCK_INPUT].isConnected(),
+		             inputs[CLOCK_INPUT].getVoltage());
+
+		int scale = (int) std::round(params[SCALE_PARAM].getValue());
+		int root = (int) std::round(params[ROOT_PARAM].getValue());
+		float tune = params[TUNE_PARAM].getValue();
+		bool ratio = params[WT_MODE_PARAM].getValue() > 0.5f;
+		float wtKnob = params[WT_PITCH_PARAM].getValue();
+		float position = params[POSITION_PARAM].getValue() + LFO1_POSITION_DEPTH * lfos.value[0];
+		float cutoff = params[CUTOFF_PARAM].getValue() + LFO2_CUTOFF_DEPTH * lfos.value[1];
+		float drive = DRIVE_REST + LFO3_DRIVE_DEPTH * lfos.value[2];
+		float res = params[RES_PARAM].getValue();
+		float decay = params[DECAY_PARAM].getValue();
+		bool trigConnected = inputs[TRIG_INPUT].isConnected();
+
+		VoiceInput in;
+		in.wtRatio = ratio;
+		in.wtPitch = wtFixedVolts(wtKnob);
+		in.wtRatioValue = wtRatio(wtKnob);
+		in.noise = (int) std::round(params[NOISE_PARAM].getValue());
+		in.gateOpen = !trigConnected;
+		in.drive = drive;
+		float loudest = 0.f;
+		for (int c = 0; c < channels; c++) {
+			in.pitch = quantise(inputs[VOCT_INPUT].getVoltage(c), scale, root) + tune + inputs[TUNE_INPUT].getPolyVoltage(c);
+			in.position = clamp(position + inputs[POSITION_INPUT].getPolyVoltage(c) * 0.1f, 0.f, 1.f);
+			in.cutoff = cutoff + inputs[CUTOFF_INPUT].getPolyVoltage(c);
+			in.resonance = clamp(res + inputs[RES_INPUT].getPolyVoltage(c) * 0.1f, 0.f, 1.f);
+			in.decay = clamp(decay + inputs[DECAY_INPUT].getPolyVoltage(c) * 0.1f, 0.f, 1.f);
+			if (trigConnected && triggers[c].process(inputs[TRIG_INPUT].getPolyVoltage(c), 0.1f, 1.f))
+				voices[c].ping();
+			outputs[OUT_OUTPUT].setVoltage(voices[c].process(in, args.sampleRate), c);
+			loudest = std::max(loudest, voices[c].env);
+		}
+		outputs[OUT_OUTPUT].setChannels(channels);
+
+		if (++lightDivider >= 64) {
+			lightDivider = 0;
+			for (int i = 0; i < NUM_LFOS; i++)
+				lights[LFO1_LIGHT + i].setBrightness(lfos.value[i]);
+			lights[GATE_LIGHT].setBrightness(trigConnected ? loudest : 0.f);
+		}
+	}
+};
+
+// ---------------------------------------------------------------- widget
+
+namespace {
+
+template <typename TBase = GrayModuleLightWidget>
+struct TGBoneLight : TBase {
+	TGBoneLight() { this->addBaseColor(nvgRGB(0xf2, 0xee, 0xe2)); }
+};
+template <typename TBase = GrayModuleLightWidget>
+struct TGBloodLight : TBase {
+	TGBloodLight() { this->addBaseColor(nvgRGB(0xe0, 0x1c, 0x26)); }
+};
+
+// Where things sit, in pixels (the panel is 240 by 380).
+const float COL[4] = {36.f, 92.f, 148.f, 204.f};
+const float ROW_A = 70.f, ROW_B = 132.f, ROW_C = 196.f, ROW_D = 248.f, ROW_CV = 302.f, ROW_IO = 346.f;
+const float JACK[5] = {28.f, 74.f, 120.f, 166.f, 212.f};
+
+std::string upper(std::string s) {
+	for (char& c : s)
+		c = (char) std::toupper((unsigned char) c);
+	return s;
+}
+
+struct GuthanLabels : TransparentWidget {
+	Guthan* module = NULL;
+
+	void draw(const DrawArgs& args) override {
+		NVGcontext* vg = args.vg;
+		std::shared_ptr<window::Font> font = APP->window->loadFont(asset::system("res/fonts/DejaVuSans.ttf"));
+		if (!font || font->handle < 0)
+			return;
+		nvgSave(vg);
+		nvgFontFaceId(vg, font->handle);
+		const NVGcolor bone = nvgRGB(0xd8, 0xd3, 0xc6);
+		const NVGcolor ash = nvgRGB(0x7a, 0x76, 0x6c);
+		const NVGcolor ink = nvgRGB(0x0b, 0x0b, 0x0b);
+
+		std::shared_ptr<window::Image> logo = APP->window->loadImage(asset::plugin(pluginInstance, "res/raskeld-logo.png"));
+		if (logo && logo->handle >= 0) {
+			int iw = 0, ih = 0;
+			nvgImageSize(vg, logo->handle, &iw, &ih);
+			if (iw > 0 && ih > 0) {
+				const float w = 40.f, h = w * ih / iw;
+				const float x = JACK[3] - w / 2.f, y = ROW_IO - 2.f - h / 2.f;
+				nvgBeginPath(vg);
+				nvgRect(vg, x, y, w, h);
+				nvgFillPaint(vg, nvgImagePattern(vg, x, y, w, h, 0.f, logo->handle, 0.92f));
+				nvgFill(vg);
+			}
+		}
+
+		nvgFillColor(vg, bone);
+		nvgFontSize(vg, 13.f);
+		nvgTextLetterSpacing(vg, 6.f);
+		nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE);
+		nvgText(vg, 16.f, 21.f, "GUTHAN", NULL);
+		nvgFontSize(vg, 6.2f);
+		nvgTextLetterSpacing(vg, 2.2f);
+		nvgFillColor(vg, ash);
+		nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_BASELINE);
+		nvgText(vg, 226.f, 21.f, "RASKELD MODULAR", NULL);
+
+		// names, above each control
+		nvgFillColor(vg, bone);
+		nvgFontSize(vg, 6.4f);
+		nvgTextLetterSpacing(vg, 1.5f);
+		nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_BASELINE);
+		static const struct { float x, y; const char* text; } names[] = {
+			{COL[0], ROW_A - 23.f, "TUNE"}, {COL[1], ROW_A - 23.f, "SCALE"}, {COL[2], ROW_A - 23.f, "ROOT"}, {COL[3], ROW_A - 23.f, "NOISE"},
+			{COL[0], ROW_B - 23.f, "WT MODE"}, {COL[1], ROW_B - 23.f, "WT PITCH"}, {COL[2], ROW_B - 23.f, "POSITION"}, {COL[3], ROW_B - 23.f, "DECAY"},
+			{64.f, ROW_C - 26.f, "CUTOFF"}, {176.f, ROW_C - 26.f, "RESONANCE"},
+			{COL[0], ROW_D - 21.f, "WAVE LFO"}, {COL[1], ROW_D - 21.f, "CUT LFO"}, {COL[2], ROW_D - 21.f, "DRIVE LFO"}, {COL[3], ROW_D - 21.f, "LFO SYNC"},
+			{JACK[0], ROW_CV - 18.f, "TUNE"}, {JACK[1], ROW_CV - 18.f, "POS"}, {JACK[2], ROW_CV - 18.f, "CUT"}, {JACK[3], ROW_CV - 18.f, "RES"}, {JACK[4], ROW_CV - 18.f, "DECAY"},
+			{JACK[0], ROW_IO - 18.f, "V/OCT"}, {JACK[1], ROW_IO - 18.f, "TRIG"}, {JACK[2], ROW_IO - 18.f, "CLOCK"},
+		};
+		for (const auto& n : names)
+			nvgText(vg, n.x, n.y, n.text, NULL);
+		nvgFillColor(vg, ink);
+		nvgText(vg, JACK[4], ROW_IO - 18.f, "OUT", NULL);
+
+		// what the stepped controls are set to, underneath them
+		int scale = SCALE_MINOR, root = 0, noise = NOISE_BLACK, lfo[3] = {1, 1, 1};
+		bool ratio = false, sync = false;
+		float wt = 0.4f;
+		if (module) {
+			scale = (int) std::round(module->params[Guthan::SCALE_PARAM].getValue());
+			root = (int) std::round(module->params[Guthan::ROOT_PARAM].getValue());
+			noise = (int) std::round(module->params[Guthan::NOISE_PARAM].getValue());
+			ratio = module->params[Guthan::WT_MODE_PARAM].getValue() > 0.5f;
+			sync = module->params[Guthan::SYNC_PARAM].getValue() > 0.5f;
+			wt = module->params[Guthan::WT_PITCH_PARAM].getValue();
+			for (int i = 0; i < 3; i++)
+				lfo[i] = (int) std::round(module->params[Guthan::LFO1_PARAM + i].getValue());
+		}
+		static const char* const shortScale[NUM_SCALES] = {"OFF", "CHROMATIC", "MAJOR", "MINOR", "HARM MIN", "DORIAN", "PHRYGIAN", "MAJ PENT", "MIN PENT"};
+		std::string wtText;
+		if (ratio)
+			wtText = string::f("x %.2f", Guthan::wtRatio(wt));
+		else {
+			float semis = Guthan::wtFixedVolts(wt) * 12.f;
+			int note = (int) std::floor(semis + 0.5f);
+			wtText = string::f("%s%d", noteName(note), 4 + (int) std::floor(note / 12.f));
+		}
+		static const char* const speeds[3] = {"SLOW", "MED", "FAST"};
+		nvgFillColor(vg, ash);
+		nvgFontSize(vg, 5.8f);
+		nvgTextLetterSpacing(vg, 1.2f);
+		nvgText(vg, COL[1], ROW_A + 27.f, shortScale[clamp(scale, 0, NUM_SCALES - 1)], NULL);
+		nvgText(vg, COL[2], ROW_A + 27.f, noteName(root), NULL);
+		nvgText(vg, COL[3], ROW_A + 27.f, upper(noiseName(noise)).c_str(), NULL);
+		nvgText(vg, COL[0], ROW_B + 27.f, ratio ? "RATIO" : "FIXED", NULL);
+		nvgText(vg, COL[1], ROW_B + 27.f, wtText.c_str(), NULL);
+		for (int i = 0; i < 3; i++)
+			nvgText(vg, COL[i] + 4.f, ROW_D + 25.f, speeds[clamp(lfo[i], 0, 2)], NULL);
+		nvgText(vg, COL[3], ROW_D + 25.f, sync ? "CLOCK" : "FREE", NULL);
+		nvgRestore(vg);
+	}
+};
+
+} // namespace
+
+struct GuthanWidget : ModuleWidget {
+	GuthanWidget(Guthan* module) {
+		setModule(module);
+		setPanel(createPanel(asset::plugin(pluginInstance, "res/Guthan.svg")));
+
+		addChild(createWidget<ScrewBlack>(Vec(RACK_GRID_WIDTH, 0)));
+		addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
+		addChild(createWidget<ScrewBlack>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
+		addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
+
+		GuthanLabels* labels = new GuthanLabels;
+		labels->module = module;
+		labels->box.size = box.size;
+		addChild(labels);
+
+		addParam(createParamCentered<RoundBlackKnob>(Vec(COL[0], ROW_A), module, Guthan::TUNE_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(Vec(COL[1], ROW_A), module, Guthan::SCALE_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(Vec(COL[2], ROW_A), module, Guthan::ROOT_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(Vec(COL[3], ROW_A), module, Guthan::NOISE_PARAM));
+
+		addParam(createParamCentered<CKSS>(Vec(COL[0], ROW_B), module, Guthan::WT_MODE_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(Vec(COL[1], ROW_B), module, Guthan::WT_PITCH_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(Vec(COL[2], ROW_B), module, Guthan::POSITION_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(Vec(COL[3], ROW_B), module, Guthan::DECAY_PARAM));
+
+		addParam(createParamCentered<RoundLargeBlackKnob>(Vec(64.f, ROW_C), module, Guthan::CUTOFF_PARAM));
+		addParam(createParamCentered<RoundLargeBlackKnob>(Vec(176.f, ROW_C), module, Guthan::RES_PARAM));
+
+		for (int i = 0; i < 3; i++) {
+			addParam(createParamCentered<CKSSThree>(Vec(COL[i], ROW_D), module, Guthan::LFO1_PARAM + i));
+			addChild(createLightCentered<SmallLight<TGBoneLight<>>>(Vec(COL[i] - 14.f, ROW_D + 23.f), module, Guthan::LFO1_LIGHT + i));
+		}
+		addParam(createParamCentered<CKSS>(Vec(COL[3], ROW_D), module, Guthan::SYNC_PARAM));
+
+		static const int cv[5] = {Guthan::TUNE_INPUT, Guthan::POSITION_INPUT, Guthan::CUTOFF_INPUT, Guthan::RES_INPUT, Guthan::DECAY_INPUT};
+		for (int i = 0; i < 5; i++)
+			addInput(createInputCentered<PJ301MPort>(Vec(JACK[i], ROW_CV), module, cv[i]));
+		addInput(createInputCentered<PJ301MPort>(Vec(JACK[0], ROW_IO), module, Guthan::VOCT_INPUT));
+		addInput(createInputCentered<PJ301MPort>(Vec(JACK[1], ROW_IO), module, Guthan::TRIG_INPUT));
+		addInput(createInputCentered<PJ301MPort>(Vec(JACK[2], ROW_IO), module, Guthan::CLOCK_INPUT));
+		addChild(createLightCentered<SmallLight<TGBloodLight<>>>(Vec(JACK[1] + 17.f, ROW_IO - 20.f), module, Guthan::GATE_LIGHT));
+		addOutput(createOutputCentered<PJ301MPort>(Vec(JACK[4], ROW_IO), module, Guthan::OUT_OUTPUT));
+	}
+};
+
+Model* modelGuthan = createModel<Guthan, GuthanWidget>("Guthan");

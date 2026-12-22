@@ -35,6 +35,18 @@
         "Controller",
         "Utility"
       ]
+    },
+    {
+      "slug": "Guthan",
+      "name": "Guthan",
+      "description": "Polyphonic voice: a hard-synced wavetable oscillator, noise, a driven low-pass filter and a pinged low-pass gate, moved by three clock-syncable LFOs, with a built-in scale quantiser",
+      "tags": [
+        "Synth voice",
+        "Oscillator",
+        "Low-pass gate",
+        "Quantizer",
+        "Polyphonic"
+      ]
     }
   ]
 }

@@ -16,6 +16,7 @@ endif
 
 SOURCES += $(wildcard src/*.cpp)
 SOURCES += $(wildcard src/core/*.cpp)
+SOURCES += $(wildcard src/voice/*.cpp)
 
 DISTRIBUTABLES += res
 DISTRIBUTABLES += $(wildcard LICENSE*)

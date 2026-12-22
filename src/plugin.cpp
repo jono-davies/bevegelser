@@ -6,4 +6,5 @@ void init(Plugin* p) {
 	pluginInstance = p;
 	p->addModel(modelMovements);
 	p->addModel(modelMovementsExpander);
+	p->addModel(modelGuthan);
 }

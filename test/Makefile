@@ -1,4 +1,4 @@
-# Engine tests. `make` builds and runs both.
+# Engine tests. `make` builds and runs them all.
 # test_engine has no dependencies. test_json uses jansson from the Rack SDK.
 RACK_DIR ?= $(HOME)/Rack-SDK
 CXX ?= c++
@@ -8,7 +8,7 @@ BUILD := build
 ENGINE_SRC := ../src/core/Compiled.cpp ../src/core/Engine.cpp
 ENGINE_HDR := $(wildcard ../src/core/*.hpp) check.hpp
 
-all: engine json
+all: engine json guthan
 
 engine: $(BUILD)/test_engine
 	./$(BUILD)/test_engine
@@ -25,7 +25,14 @@ $(BUILD)/test_json: test_json.cpp ../src/core/SongJson.cpp $(ENGINE_SRC) $(ENGIN
 	$(CXX) $(CXXFLAGS) -I$(RACK_DIR)/dep/include -o $@ test_json.cpp ../src/core/SongJson.cpp $(ENGINE_SRC) \
 		-L$(RACK_DIR) -lRack -Wl,-rpath,$(RACK_DIR)
 
+guthan: $(BUILD)/test_guthan
+	./$(BUILD)/test_guthan
+
+$(BUILD)/test_guthan: test_guthan.cpp ../src/voice/Guthan.cpp ../src/voice/Guthan.hpp
+	@mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) -o $@ test_guthan.cpp ../src/voice/Guthan.cpp
+
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all engine json clean
+.PHONY: all engine json guthan clean
