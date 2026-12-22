@@ -290,6 +290,42 @@ int main() {
 		check(p.held && p.gate, "a ratchet that does not happen leaves an ordinary note, tied at full length");
 	}
 
+	// ---- clock division and multiplication
+	{
+		// Steps per clock pulse over some pulses 0.1 s apart, as a string of counts.
+		auto steps = [](int rate, int pulses, std::vector<float>* times = NULL) {
+			ClockScaler s;
+			std::string out;
+			float now = 0.f;
+			for (int p = 0; p < pulses; p++) {
+				int n = 0;
+				if (s.clock(rate)) { n++; if (times) times->push_back(now); }
+				for (int i = 0; i < 4800; i++) {
+					now += 1.f / SR;
+					if (s.process(1.f / SR)) { n++; if (times) times->push_back(now); }
+				}
+				out += (char) ('0' + n);
+			}
+			return out;
+		};
+		check(steps(RATE_STRAIGHT, 6) == "111111", "at x1 every clock is a step");
+		check(steps(RATE_STRAIGHT - 1, 6) == "101010" && steps(RATE_STRAIGHT - 3, 9) == "100010001", "divided by 2 and by 4, starting on the first clock");
+		check(steps(0, 33) == std::string("1000000000000000") + "1000000000000000" + "1", "divided by 16");
+		check(steps(RATE_STRAIGHT + 1, 5) == "12222" && steps(RATE_STRAIGHT + 3, 4) == "1444", "multiplied by 2 and by 4, once the time between clocks is known");
+		check(steps(NUM_RATES - 1, 3) == std::string("1") + (char) ('0' + 16) + (char) ('0' + 16), "multiplied by 16");
+		std::vector<float> at;
+		steps(RATE_STRAIGHT + 2, 3, &at); // x3
+		check(at.size() == 7 && near(at[2] - at[1], 0.1f / 3.f, 0.0005f) && near(at[3] - at[2], 0.1f / 3.f, 0.0005f) && near(at[4] - at[3], 0.1f / 3.f, 0.0005f),
+		      "multiplied steps are evenly spaced, and run evenly into the next clock");
+		ClockScaler s;
+		s.clock(1); // divided by 8
+		s.clock(1);
+		s.reset();
+		check(s.clock(1), "after a reset the next clock steps, whatever the division");
+		check(!s.clock(1) && !s.clock(RATE_STRAIGHT - 1) && s.clock(RATE_STRAIGHT - 1), "changing the division part-way does not leave it waiting longer than the new one");
+		check(std::string(rateName(RATE_STRAIGHT)) == "\xc3\x97" "1" && rateRatio(0) == -16 && rateRatio(NUM_RATES - 1) == 16 && rateRatio(99) == 16, "the rates run from a sixteenth to sixteen times");
+	}
+
 	std::printf("%d checks, %d failed\n", checks, failures);
 	return failures ? 1 : 0;
 }

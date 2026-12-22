@@ -51,9 +51,10 @@
     {
       "slug": "Endebyrdnes",
       "name": "Endebyrdnes",
-      "description": "A sixteen-step note sequencer drawn as a grid: one note per step, with per-step velocity, gate length, probability and ratchets, five playback modes and a scale and root that the notes are held to",
+      "description": "A sixteen-step note sequencer drawn as a grid: one note per step, with per-step velocity, gate length, probability and ratchets, five playback modes, clock division and multiplication, and a scale and root that the notes are held to",
       "tags": [
-        "Sequencer"
+        "Sequencer",
+        "Clock modulator"
       ]
     }
   ]

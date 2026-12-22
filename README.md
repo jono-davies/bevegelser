@@ -143,11 +143,14 @@ The plugin's third module is a sixteen-step note sequencer drawn as a grid: step
 | VEL, GATE, PROB, RATCHET, RATCHET PROB | Choose what the bars under the grid show and set, one per step: velocity, the step's share of the gate length, the chance that it plays, ratchets, and the chance that the step ratchets at all (otherwise it sounds as one note). Drag across them; right-click puts one back. A step that may not play is drawn hollow |
 | Ratchets | A step can sound up to eight times, evenly spaced, within its own step; each gets its own gate and trigger. A ratcheted note is drawn cut into that many pieces. With a ratchet probability below 100%, the pieces after the first are red, darker the less likely the ratchet |
 | Right-click a step | A menu for that step: ratchet, ratchet probability, velocity, gate, probability, reset, and remove note. The same settings as the bars, reached from the grid |
+| RATE | Divides or multiplies the clock: one step every 16, 8, 6, 4, 3 or 2 clocks, one per clock, or 2, 3, 4, 6, 8 or 16 steps per clock. Multiplied steps are spread across the time the last clock took, so they need two clocks to get going |
 | STEPS | Sequence length, 1 to 16 |
-| GATE | Gate length as a share of the time between clocks. At 100% a note runs into the next one (tied), though TRIG still fires |
+| GATE | Gate length as a share of the time between steps. At 100% a note runs into the next one (tied), though TRIG still fires |
 | RUN | Stops and starts it; stopped, clocks are ignored |
 
-Inputs: CLOCK (each pulse plays the next step) and RESET (the next clock plays the first step). Outputs: V/OCT, GATE, TRIG and VEL (0 to 10 V). Edits can be undone with Rack's undo. The module's menu has Clear sequence and Reset every step's settings; Rack's Randomize makes a pattern in the scale and octave on show.
+RUN, RATE, STEPS and GATE each have a CV input straight below them, and the small figure between shows what the setting comes to with the CV added. RATE moves one position per volt, STEPS 15 steps over 10 V, GATE 100% over 10 V. A pulse into the RUN input starts or stops it; the module menu can make it a gate instead (runs while high).
+
+Other inputs: CLOCK (each pulse plays the next step, at the RATE) and RESET (the next step played is the first, and the clock division starts again). Outputs: V/OCT, GATE, TRIG and VEL (0 to 10 V). Edits can be undone with Rack's undo. The module's menu has Clear sequence and Reset every step's settings; Rack's Randomize makes a pattern in the scale and octave on show.
 
 ## Layout
 

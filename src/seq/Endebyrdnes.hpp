@@ -54,6 +54,24 @@ struct Rng {
 	float uniform() { return (next() >> 8) * (1.f / 16777216.f); }
 };
 
+// The clock rates: the sequencer can step on every 16th clock up to 16 times per clock.
+const int NUM_RATES = 13, RATE_STRAIGHT = 6;
+int rateRatio(int rate);          // below 0: one step per that many clocks; above: that many steps per clock
+const char* rateName(int rate);   // "÷4", "×1", "×3"...
+
+// Divides or multiplies a clock. Call clock() on each pulse in and process()
+// every sample; either returning true means the sequencer should step now.
+struct ClockScaler {
+	float since = 0.f, period = 0.f;
+	bool seen = false;
+	int skip = 0;                 // dividing: clocks still to pass over before the next step
+	int pending = 0;              // multiplying: steps still to come before the next clock
+	float wait = 0.f, gap = 0.f;
+	void reset() { skip = 0; pending = 0; } // the next clock steps
+	bool clock(int rate);
+	bool process(float dt);
+};
+
 // Plays the steps. Call clock() on each clock pulse and process() every sample.
 struct Player {
 	int current = -1;         // the step last played; -1 before the first

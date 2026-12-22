@@ -10,8 +10,8 @@
 using namespace endeb;
 
 struct Endebyrdnes : Module {
-	enum ParamId { RUN_PARAM, STEPS_PARAM, GATE_PARAM, MODE_PARAM, ROOT_PARAM, SCALE_PARAM, PARAMS_LEN };
-	enum InputId { CLOCK_INPUT, RESET_INPUT, INPUTS_LEN };
+	enum ParamId { RUN_PARAM, STEPS_PARAM, GATE_PARAM, MODE_PARAM, ROOT_PARAM, SCALE_PARAM, RATE_PARAM, PARAMS_LEN };
+	enum InputId { CLOCK_INPUT, RESET_INPUT, RUN_INPUT, RATE_INPUT, STEPS_INPUT, GATE_INPUT, INPUTS_LEN };
 	enum OutputId { PITCH_OUTPUT, GATE_OUTPUT, TRIG_OUTPUT, VEL_OUTPUT, OUTPUTS_LEN };
 	enum LightId { RUN_LIGHT, LIGHTS_LEN };
 	enum Lane { LANE_VEL, LANE_GATE, LANE_PROB, LANE_RATCHET, LANE_RATCHET_PROB, NUM_LANES };
@@ -20,7 +20,9 @@ struct Endebyrdnes : Module {
 	Player player;
 	int viewOctave = 4; // the octave the grid shows: its bottom row is this C
 	int lane = LANE_VEL;
-	dsp::SchmittTrigger clockTrigger, resetTrigger;
+	ClockScaler scaler;
+	bool runGate = false; // the RUN input: false, a pulse starts or stops it; true, it runs while the input is high
+	dsp::SchmittTrigger clockTrigger, resetTrigger, runTrigger;
 	bool wasRunning = true;
 
 	Endebyrdnes() {
@@ -39,6 +41,14 @@ struct Endebyrdnes : Module {
 		configSwitch(MODE_PARAM, 0.f, NUM_MODES - 1, MODE_FORWARD, "Playback mode", modes);
 		configSwitch(ROOT_PARAM, 0.f, 11.f, 0.f, "Root note", notes);
 		configSwitch(SCALE_PARAM, 0.f, NUM_SCALES - 1, SCALE_CHROMATIC, "Scale", scales);
+		std::vector<std::string> rates;
+		for (int i = 0; i < NUM_RATES; i++)
+			rates.push_back(rateName(i));
+		configSwitch(RATE_PARAM, 0.f, NUM_RATES - 1, RATE_STRAIGHT, "Clock rate", rates);
+		configInput(RUN_INPUT, "Run: a pulse starts or stops it (or a gate, see the menu)");
+		configInput(RATE_INPUT, "Clock rate CV (each volt is one position of the knob)");
+		configInput(STEPS_INPUT, "Sequence length CV (10 V is 15 steps)");
+		configInput(GATE_INPUT, "Gate length CV (10 V is 100%)");
 		configInput(CLOCK_INPUT, "Clock: each pulse plays the next step");
 		configInput(RESET_INPUT, "Reset: the next clock plays the first step");
 		configOutput(PITCH_OUTPUT, "Pitch (1 V/oct)");
@@ -48,7 +58,10 @@ struct Endebyrdnes : Module {
 		player.rng.seed(random::u32());
 	}
 
-	int length() { return clamp((int) std::round(params[STEPS_PARAM].getValue()), 1, MAX_STEPS); }
+	int length() { return clamp((int) std::round(params[STEPS_PARAM].getValue() + inputs[STEPS_INPUT].getVoltage() * 1.5f), 1, MAX_STEPS); }
+	float gateLength() { return clamp(params[GATE_PARAM].getValue() + inputs[GATE_INPUT].getVoltage() / 10.f, 0.f, 1.f); }
+	int rate() { return clamp((int) std::round(params[RATE_PARAM].getValue() + inputs[RATE_INPUT].getVoltage()), 0, NUM_RATES - 1); }
+	bool isRunning() { return runGate && inputs[RUN_INPUT].isConnected() ? runTrigger.isHigh() : params[RUN_PARAM].getValue() > 0.5f; }
 	int mode() { return clamp((int) std::round(params[MODE_PARAM].getValue()), 0, NUM_MODES - 1); }
 	int root() { return clamp((int) std::round(params[ROOT_PARAM].getValue()), 0, 11); }
 	int scale() { return clamp((int) std::round(params[SCALE_PARAM].getValue()), 0, NUM_SCALES - 1); }
@@ -74,6 +87,8 @@ struct Endebyrdnes : Module {
 		viewOctave = 4;
 		lane = LANE_VEL;
 		player = Player();
+		scaler = ClockScaler();
+		runGate = false;
 		player.rng.seed(random::u32());
 	}
 
@@ -91,12 +106,23 @@ struct Endebyrdnes : Module {
 	}
 
 	void process(const ProcessArgs& args) override {
-		bool running = params[RUN_PARAM].getValue() > 0.5f;
-		if (resetTrigger.process(inputs[RESET_INPUT].getVoltage(), 0.1f, 1.f))
+		if (inputs[RUN_INPUT].isConnected()) {
+			bool rose = runTrigger.process(inputs[RUN_INPUT].getVoltage(), 0.1f, 1.f);
+			if (rose && !runGate)
+				params[RUN_PARAM].setValue(params[RUN_PARAM].getValue() > 0.5f ? 0.f : 1.f);
+		}
+		bool running = isRunning();
+		if (resetTrigger.process(inputs[RESET_INPUT].getVoltage(), 0.1f, 1.f)) {
 			player.reset();
-		bool clocked = clockTrigger.process(inputs[CLOCK_INPUT].getVoltage(), 0.1f, 1.f);
-		if (running && clocked)
-			player.clock(steps, length(), mode(), scale(), root(), params[GATE_PARAM].getValue());
+			scaler.reset();
+		}
+		// The clock, divided or multiplied, is what steps the sequence. It is
+		// followed while stopped too, so a restart falls in with it.
+		bool step = scaler.process(args.sampleTime);
+		if (clockTrigger.process(inputs[CLOCK_INPUT].getVoltage(), 0.1f, 1.f))
+			step = scaler.clock(rate()) || step;
+		if (running && step)
+			player.clock(steps, length(), mode(), scale(), root(), gateLength());
 		if (!running && wasRunning)
 			player.stop();
 		wasRunning = running;
@@ -126,6 +152,7 @@ struct Endebyrdnes : Module {
 		json_object_set_new(root, "steps", arr);
 		json_object_set_new(root, "viewOctave", json_integer(viewOctave));
 		json_object_set_new(root, "lane", json_integer(lane));
+		json_object_set_new(root, "runGate", json_boolean(runGate));
 		json_object_set_new(root, "currentStep", json_integer(player.current));
 		json_object_set_new(root, "pingDir", json_integer(player.pingDir));
 		return root;
@@ -157,6 +184,8 @@ struct Endebyrdnes : Module {
 		json_t* v = json_object_get(root, "viewOctave");
 		if (json_is_integer(v))
 			viewOctave = clamp((int) json_integer_value(v), MIN_OCTAVE, MAX_OCTAVE);
+		if ((v = json_object_get(root, "runGate")))
+			runGate = json_is_true(v);
 		if ((v = json_object_get(root, "lane")) && json_is_integer(v))
 			lane = clamp((int) json_integer_value(v), 0, NUM_LANES - 1);
 		if ((v = json_object_get(root, "currentStep")) && json_is_integer(v)) {
@@ -186,10 +215,11 @@ struct TEBloodLight : TBase {
 // Where things sit, in pixels (the panel is 420 by 380).
 const float LEFT = 14.f, WIDTH = 392.f;
 const float HEAD_Y = 36.f, HEAD_H = 16.f;
-const float GRID_Y = 58.f, GRID_H = 198.f;
-const float TAB_Y = 262.f, TAB_H = 14.f, TAB_W = 46.f;
-const float LANE_Y = 280.f, LANE_H = 34.f;
-const float ROW_IO = 351.f;
+const float GRID_Y = 58.f, GRID_H = 162.f;
+const float TAB_Y = 226.f, TAB_H = 14.f, TAB_W = 46.f;
+const float LANE_Y = 244.f, LANE_H = 30.f;
+const float ROW_KNOB = 310.f, ROW_IO = 349.f; // controls, and under them the jacks
+const float X_CLOCK = 30.f, X_RESET = 66.f, X_RUN = 106.f, X_RATE = 146.f, X_STEPS = 186.f, X_GATE = 226.f;
 const float COL_W = WIDTH / MAX_STEPS, ROW_H = GRID_H / 12.f;
 const float LANDSCAPE_STRENGTH = 0.12f; // how visible the picture behind the grid is, 0 to 1
 
@@ -401,7 +431,7 @@ struct GridDisplay : DragSurface {
 			root = module->root();
 			octave = module->viewOctave;
 			playing = module->player.current;
-			running = module->params[Endebyrdnes::RUN_PARAM].getValue() > 0.5f;
+			running = module->isRunning();
 		}
 		nvgSave(vg);
 		nvgScissor(vg, 0.f, 0.f, box.size.x, box.size.y);
@@ -420,7 +450,9 @@ struct GridDisplay : DragSurface {
 		if (land && land->handle >= 0) {
 			nvgBeginPath(vg);
 			nvgRect(vg, 0.f, 0.f, box.size.x, box.size.y);
-			nvgFillPaint(vg, nvgImagePattern(vg, 0.f, 0.f, box.size.x, box.size.y, 0.f, land->handle, LANDSCAPE_STRENGTH));
+			// the picture keeps its own shape (900 by 455) and sits on the bottom edge; the sky above is cut off
+			float ph = box.size.x * 455.f / 900.f;
+			nvgFillPaint(vg, nvgImagePattern(vg, 0.f, box.size.y - ph, box.size.x, ph, 0.f, land->handle, LANDSCAPE_STRENGTH));
 			nvgFill(vg);
 		}
 		// the step being played
@@ -578,7 +610,7 @@ struct LaneDisplay : DragSurface {
 		NVGcontext* vg = args.vg;
 		int length = module ? module->length() : MAX_STEPS;
 		int playing = module ? module->player.current : -1;
-		bool running = !module || module->params[Endebyrdnes::RUN_PARAM].getValue() > 0.5f;
+		bool running = !module || module->isRunning();
 		for (int c = 0; c < MAX_STEPS; c++) {
 			float v = 0.8f;
 			bool active = true;
@@ -769,6 +801,7 @@ struct LaneTab : OpaqueWidget {
 };
 
 struct EndebyrdnesLabels : TransparentWidget {
+	Endebyrdnes* module = NULL;
 	void draw(const DrawArgs& args) override {
 		NVGcontext* vg = args.vg;
 		int font = fontHandle();
@@ -783,7 +816,7 @@ struct EndebyrdnesLabels : TransparentWidget {
 			nvgImageSize(vg, logo->handle, &iw, &ih);
 			if (iw > 0 && ih > 0) {
 				const float w = 44.f, h = w * ih / iw;
-				const float x = 240.f - w / 2.f, y = ROW_IO - 3.f - h / 2.f;
+				const float x = 342.f - w / 2.f, y = 302.f - h / 2.f;
 				nvgBeginPath(vg);
 				nvgRect(vg, x, y, w, h);
 				nvgFillPaint(vg, nvgImagePattern(vg, x, y, w, h, 0.f, logo->handle, 0.92f));
@@ -807,11 +840,26 @@ struct EndebyrdnesLabels : TransparentWidget {
 		nvgFontSize(vg, 6.4f);
 		nvgTextLetterSpacing(vg, 1.5f);
 		nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_BASELINE);
-		static const struct { float x; const char* text; } names[] = {
-			{30.f, "CLOCK"}, {68.f, "RESET"}, {106.f, "RUN"}, {150.f, "STEPS"}, {194.f, "GATE"},
-		};
+		// the controls are named above them; each one's CV jack is straight below it
+		static const struct { float x; const char* text; } names[] = {{X_RUN, "RUN"}, {X_RATE, "RATE"}, {X_STEPS, "STEPS"}, {X_GATE, "GATE"}};
 		for (const auto& n : names)
-			nvgText(vg, n.x + 0.75f, ROW_IO - 17.5f, n.text, NULL);
+			nvgText(vg, n.x + 0.75f, 293.f, n.text, NULL);
+		nvgText(vg, X_CLOCK + 0.75f, ROW_IO - 17.5f, "CLOCK", NULL);
+		nvgText(vg, X_RESET + 0.75f, ROW_IO - 17.5f, "RESET", NULL);
+		// between each knob and its jack, what it comes to with the CV added
+		nvgFontSize(vg, 5.8f);
+		nvgTextLetterSpacing(vg, 1.2f);
+		nvgFillColor(vg, ASH);
+		std::string rateText = rateName(RATE_STRAIGHT), stepsText = "16", gateText = "50%";
+		if (module) {
+			rateText = rateName(module->rate());
+			stepsText = string::f("%d", module->length());
+			gateText = string::f("%d%%", (int) std::round(module->gateLength() * 100.f));
+		}
+		nvgText(vg, X_RATE + 0.6f, ROW_IO - 17.5f, rateText.c_str(), NULL);
+		nvgText(vg, X_STEPS + 0.6f, ROW_IO - 17.5f, stepsText.c_str(), NULL);
+		nvgText(vg, X_GATE + 0.6f, ROW_IO - 17.5f, gateText.c_str(), NULL);
+		nvgFontSize(vg, 6.4f);
 		nvgFillColor(vg, INK);
 		static const struct { float x; const char* text; } outs[] = {{293.f, "V/OCT"}, {326.f, "GATE"}, {359.f, "TRIG"}, {392.f, "VEL"}};
 		nvgTextLetterSpacing(vg, 1.f);
@@ -839,6 +887,7 @@ struct EndebyrdnesWidget : ModuleWidget {
 
 		EndebyrdnesLabels* labels = new EndebyrdnesLabels;
 		labels->box.size = box.size;
+		labels->module = module;
 		addChild(labels);
 
 		// header: how it plays, and which octave the grid shows
@@ -888,11 +937,16 @@ struct EndebyrdnesWidget : ModuleWidget {
 		lane->box.size = Vec(WIDTH, LANE_H);
 		addChild(lane);
 
-		addInput(createInputCentered<PJ301MPort>(Vec(30.f, ROW_IO), module, Endebyrdnes::CLOCK_INPUT));
-		addInput(createInputCentered<PJ301MPort>(Vec(68.f, ROW_IO), module, Endebyrdnes::RESET_INPUT));
-		addParam(createLightParamCentered<VCVLightLatch<MediumSimpleLight<TEBloodLight<>>>>(Vec(106.f, ROW_IO), module, Endebyrdnes::RUN_PARAM, Endebyrdnes::RUN_LIGHT));
-		addParam(createParamCentered<RoundBlackKnob>(Vec(150.f, ROW_IO), module, Endebyrdnes::STEPS_PARAM));
-		addParam(createParamCentered<RoundBlackKnob>(Vec(194.f, ROW_IO), module, Endebyrdnes::GATE_PARAM));
+		addInput(createInputCentered<PJ301MPort>(Vec(X_CLOCK, ROW_IO), module, Endebyrdnes::CLOCK_INPUT));
+		addInput(createInputCentered<PJ301MPort>(Vec(X_RESET, ROW_IO), module, Endebyrdnes::RESET_INPUT));
+		addParam(createLightParamCentered<VCVLightLatch<MediumSimpleLight<TEBloodLight<>>>>(Vec(X_RUN, ROW_KNOB), module, Endebyrdnes::RUN_PARAM, Endebyrdnes::RUN_LIGHT));
+		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(X_RATE, ROW_KNOB), module, Endebyrdnes::RATE_PARAM));
+		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(X_STEPS, ROW_KNOB), module, Endebyrdnes::STEPS_PARAM));
+		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(X_GATE, ROW_KNOB), module, Endebyrdnes::GATE_PARAM));
+		addInput(createInputCentered<PJ301MPort>(Vec(X_RUN, ROW_IO), module, Endebyrdnes::RUN_INPUT));
+		addInput(createInputCentered<PJ301MPort>(Vec(X_RATE, ROW_IO), module, Endebyrdnes::RATE_INPUT));
+		addInput(createInputCentered<PJ301MPort>(Vec(X_STEPS, ROW_IO), module, Endebyrdnes::STEPS_INPUT));
+		addInput(createInputCentered<PJ301MPort>(Vec(X_GATE, ROW_IO), module, Endebyrdnes::GATE_INPUT));
 		static const float outX[4] = {293.f, 326.f, 359.f, 392.f};
 		for (int i = 0; i < 4; i++)
 			addOutput(createOutputCentered<PJ301MPort>(Vec(outX[i], ROW_IO), module, Endebyrdnes::PITCH_OUTPUT + i));
@@ -1002,6 +1056,55 @@ struct EndebyrdnesWidget : ModuleWidget {
 		m->fromJson(saved);
 		json_decref(saved);
 		check(m->steps[0].ratchet == 3, "ratchets are saved and loaded");
+		// clock rate, and the CV inputs
+		m->steps[0].ratchet = 1;
+		m->player.reset();
+		m->scaler.reset();
+		auto pulses = [&](int n) {
+			for (int clock = 0; clock < n; clock++)
+				for (int i = 0; i < 4800; i++) {
+					m->inputs[Endebyrdnes::CLOCK_INPUT].setVoltage(i >= 100 && i < 580 ? 10.f : 0.f);
+					m->process(args);
+				}
+		};
+		m->params[Endebyrdnes::RATE_PARAM].setValue(RATE_STRAIGHT - 1);
+		pulses(6);
+		check(m->player.current == 2, string::f("RATE at divide by 2: six clocks play three steps (at step %d)", m->player.current + 1).c_str());
+		m->params[Endebyrdnes::RATE_PARAM].setValue(RATE_STRAIGHT);
+		m->inputs[Endebyrdnes::RATE_INPUT].setVoltage(1.f);
+		m->player.reset();
+		m->scaler.reset();
+		pulses(3);
+		check(m->rate() == RATE_STRAIGHT + 1 && m->player.current == 1, string::f("RATE CV of 1 V makes it times 2: three clocks play six steps of four (at step %d)", m->player.current + 1).c_str());
+		m->inputs[Endebyrdnes::RATE_INPUT].setVoltage(0.f);
+		m->inputs[Endebyrdnes::STEPS_INPUT].setVoltage(2.f);
+		check(m->length() == 7, "STEPS CV: 2 V adds three steps to four");
+		m->inputs[Endebyrdnes::STEPS_INPUT].setVoltage(-10.f);
+		check(m->length() == 1, "and it cannot go below one step");
+		m->inputs[Endebyrdnes::STEPS_INPUT].setVoltage(0.f);
+		m->inputs[Endebyrdnes::GATE_INPUT].setVoltage(2.5f);
+		check(std::fabs(m->gateLength() - 0.75f) < 1e-4f, "GATE CV: 2.5 V adds 25% to 50%");
+		m->inputs[Endebyrdnes::GATE_INPUT].setVoltage(0.f);
+		m->inputs[Endebyrdnes::RUN_INPUT].channels = 1; // as if a cable were plugged in
+		auto runPulse = [&]() {
+			for (int i = 0; i < 200; i++) {
+				m->inputs[Endebyrdnes::RUN_INPUT].setVoltage(i >= 50 && i < 150 ? 10.f : 0.f); // low first, as a real pulse is
+				m->process(args);
+			}
+		};
+		runPulse();
+		bool stopped = !m->isRunning();
+		runPulse();
+		check(stopped && m->isRunning(), "RUN input: one pulse stops it, the next starts it");
+		m->runGate = true;
+		m->params[Endebyrdnes::RUN_PARAM].setValue(1.f);
+		m->process(args);
+		bool low = !m->isRunning();
+		m->inputs[Endebyrdnes::RUN_INPUT].setVoltage(10.f);
+		m->process(args);
+		check(low && m->isRunning(), "RUN input set to gate: it runs only while the input is high");
+		m->inputs[Endebyrdnes::RUN_INPUT].setVoltage(0.f);
+		m->inputs[Endebyrdnes::RUN_INPUT].channels = 0;
 		m->onReset();
 		m->params[Endebyrdnes::RUN_PARAM].setValue(1.f);
 		m->params[Endebyrdnes::STEPS_PARAM].setValue(16.f);
@@ -1017,6 +1120,9 @@ struct EndebyrdnesWidget : ModuleWidget {
 		if (!m)
 			return;
 		menu->addChild(new MenuSeparator);
+		menu->addChild(createIndexSubmenuItem("RUN input", {"A pulse starts or stops it", "Gate: it runs while the input is high"},
+			[=]() { return (size_t) (m->runGate ? 1 : 0); },
+			[=](size_t i) { m->runGate = i == 1; }));
 		menu->addChild(createMenuItem("Clear sequence", "", [=]() {
 			EditScope edit(m, "clear sequence");
 			m->clearSequence();

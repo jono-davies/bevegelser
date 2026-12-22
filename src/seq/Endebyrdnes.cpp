@@ -78,6 +78,55 @@ int snapToScale(int note, int scale, int root) {
 	return note;
 }
 
+static const int RATIOS[NUM_RATES] = {-16, -8, -6, -4, -3, -2, 1, 2, 3, 4, 6, 8, 16};
+int rateRatio(int rate) { return RATIOS[rate < 0 ? 0 : (rate >= NUM_RATES ? NUM_RATES - 1 : rate)]; }
+const char* rateName(int rate) {
+	static const char* const names[NUM_RATES] = {"\xc3\xb7" "16", "\xc3\xb7" "8", "\xc3\xb7" "6", "\xc3\xb7" "4", "\xc3\xb7" "3", "\xc3\xb7" "2",
+	                                             "\xc3\x97" "1", "\xc3\x97" "2", "\xc3\x97" "3", "\xc3\x97" "4", "\xc3\x97" "6", "\xc3\x97" "8", "\xc3\x97" "16"};
+	return names[rate < 0 ? 0 : (rate >= NUM_RATES ? NUM_RATES - 1 : rate)];
+}
+
+bool ClockScaler::clock(int rate) {
+	if (seen && since > 0.0005f && since < 10.f)
+		period = since;
+	seen = true;
+	since = 0.f;
+	pending = 0; // steps of the last clock that have not come yet are dropped
+	int ratio = rateRatio(rate);
+	if (ratio < 0) {
+		int n = -ratio;
+		if (skip > n - 1)
+			skip = n - 1;
+		if (skip > 0) {
+			skip--;
+			return false;
+		}
+		skip = n - 1;
+		return true;
+	}
+	skip = 0;
+	if (ratio > 1 && period > 0.f) {
+		// The further steps are spread across the time the last clock took.
+		gap = period / ratio;
+		wait = gap;
+		pending = ratio - 1;
+	}
+	return true;
+}
+
+bool ClockScaler::process(float dt) {
+	since += dt;
+	if (pending > 0) {
+		wait -= dt;
+		if (wait <= 0.f) {
+			wait += gap;
+			pending--;
+			return true;
+		}
+	}
+	return false;
+}
+
 void Player::reset() {
 	restart = true;
 	pingDir = 1;
