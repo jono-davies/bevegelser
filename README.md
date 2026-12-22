@@ -121,7 +121,7 @@ The plugin's second module is a polyphonic synth voice. A master oscillator hard
 | NOISE, COLOUR | How much noise is mixed in, and its colour: white, pink, red, violet, blue, gray or black |
 | WT MODE, WT PITCH | Fixed: the wavetable oscillator stays at one pitch (C1 to C6), so playing notes changes the timbre. Ratio: it runs at 1 to 8 times the master's pitch, so the timbre follows the keyboard |
 | POSITION | Where in the wavetable |
-| CUTOFF, RESONANCE | The filter |
+| CUTOFF, RESONANCE, DRIVE | The filter, and how hard it is driven |
 | ATTACK, DECAY | How quickly the gate opens after a trigger (1 ms to 1 s), and how long it rings |
 | WAVE, CUT and DRIVE LFO | Off, slow, medium or fast for each of the three LFOs. The POS, CUT and DRIVE inputs reach the same three places from outside |
 | LFO SYNC | Free-running rates, or rates locked to CLOCK |

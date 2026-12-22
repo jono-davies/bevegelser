@@ -33,6 +33,8 @@ LFO 1 ─► wavetable position     LFO 2 ─► filter cutoff     LFO 3 ─► 
 | POSITION | Where in the wavetable (sine, triangle, saw, square) | 0.59 | 10 V sweeps the whole table |
 | CUTOFF | Filter cutoff, 20 Hz to 20 kHz | about 450 Hz | 1 V per octave |
 | RESONANCE | Filter resonance | 28% | 10 V = full range |
+| DRIVE | How hard the filter is driven | near zero | 10 V = full drive |
+| ATTACK | How quickly the gate opens after a trigger, 1 ms to 1 s | 3 ms | 10 V = full range |
 | DECAY | How long the gate rings after a ping: its fast part runs from 5 ms to 1.3 s | 0.36 (about 37 ms, then a slower tail) | 10 V = full range |
 
 CV is added to the knob's position, with no attenuators on the panel.
@@ -45,7 +47,6 @@ CV is added to the knob's position, with no attenuators on the panel.
 | ROOT | stepped knob | C to B | C |
 | WT MODE | 2-way switch | Fixed, Ratio | Fixed |
 | WT PITCH | knob, no CV | Fixed: C1 to C6. Ratio: 1× to 8× the master *(start)* | C3 |
-| ATTACK | knob, no CV | How quickly the gate opens after a trigger, 1 ms to 1 s | 3 ms |
 | NOISE | knob, no CV | How much noise is mixed in, 0 to 100% | 68% |
 | COLOUR | stepped knob | White, Pink, Red, Violet, Blue, Gray, Black (Black is the patch's: evenly spread random values, a harsh hiss) | Black |
 | WAVE LFO, CUT LFO, DRIVE LFO | three stepped knobs | Off, Slow, Medium, Fast | Medium |
@@ -53,19 +54,17 @@ CV is added to the knob's position, with no attenuators on the panel.
 
 ### Jacks
 
-Inputs: V/OCT, TRIG, CLOCK, the five CV inputs above, and DRIVE (filter
-drive, 10 V = full drive; there is no drive knob). POS, CUT and DRIVE are the
-three LFO destinations, so with an LFO switched off an outside source can
+Inputs: V/OCT, TRIG, CLOCK and the seven CV inputs above. POS, CUT and DRIVE
+are the three LFO destinations, so with an LFO switched off an outside source can
 take its place, or add to it when it is on. Output: OUT, at
 full level (no volume control).
 
-Sixteen controls and ten jacks, 16 HP. Small lights show the three LFOs
+Seventeen controls and twelve jacks, 18 HP. Small lights show the three LFOs
 and the gate. The stepped controls show their setting in words underneath.
 
 ## Fixed inside the module
 
 - Levels into the filter: wavetable 100%, master saw 76%. (Noise has its own knob.)
-- Filter drive: near zero at rest; LFO 3 does the driving.
 - LFO destinations, shapes and depths: LFO 1 sine to wavetable position
   (0.48), LFO 2 triangle to cutoff (19%), LFO 3 sine to drive (52%). All
   one-directional (they add to the knob, never subtract). Each can be
