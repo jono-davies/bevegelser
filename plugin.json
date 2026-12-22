@@ -39,7 +39,7 @@
     {
       "slug": "Guthan",
       "name": "Guthan",
-      "description": "A self-contained synth voice for driven, dirty and percussive sounds. Built in: a hard-synced wavetable oscillator, seven colours of noise, a low-pass filter with drive, a low-pass gate with attack and decay, three LFOs that can sync to a clock, a scale quantiser, polyphony and optional stereo spread",
+      "description": "A self-contained synth voice for driven, dirty and percussive sounds with built in hard-synced wavetable oscillator, seven colours of noise, a driven low-pass filter, AD envelope, three LFOs that can sync to a clock, a scale quantiser, polyphony and optional stereo spread.",
       "tags": [
         "Synth voice",
         "Oscillator",
