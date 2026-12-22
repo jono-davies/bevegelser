@@ -205,6 +205,21 @@ static void testVoice() {
 		check(peak(ring) < 12.f && rms(ring) > 0.3f, "full RESONANCE howls but stays in bounds");
 	}
 
+	// noise level
+	{
+		auto level = [&](float amount) {
+			Voice q;
+			VoiceInput qin = open;
+			qin.noise = NOISE_WHITE;
+			qin.noiseLevel = amount;
+			qin.cutoff = 6.f;
+			qin.pitch = -2.f;
+			std::vector<float> s = render(q, qin, 1.f);
+			return brightness(std::vector<float>(s.begin() + 9600, s.end()), 6000);
+		};
+		check(level(1.f) > 1.5f * level(0.f) && level(0.5f) > level(0.f) && level(1.f) > level(0.5f), "NOISE: turned up, more hiss; at zero, none");
+	}
+
 	// nothing breaks at the extremes
 	{
 		bool finite = true;
@@ -224,6 +239,7 @@ static void testVoice() {
 			ein.drive = r.uniform() * 3.f - 1.f;
 			ein.decay = r.uniform() * 3.f - 1.f;
 			ein.noise = trial % NUM_NOISE;
+			ein.noiseLevel = r.uniform() * 3.f - 1.f;
 			ein.gateOpen = (trial % 3) == 0;
 			float sr = trial % 4 == 0 ? 192000.f : (trial % 4 == 1 ? 11025.f : (trial % 4 == 2 ? 44100.f : 96000.f));
 			e.ping();

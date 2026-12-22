@@ -15,7 +15,7 @@ V/OCT ─► quantiser ─► + TUNE ─► MASTER osc ──sine──► sync 
                                     │                      ▼
                                     │      fixed / ratio ► WAVETABLE osc ─► 100% ─┐
                                     └──saw ────────────────────────────────► 76% ─┤
-                                                   NOISE (colour choice) ──► 68% ─┤
+                                                   NOISE (colour, level) ───────┤
                                                                                   ▼
                                               FILTER (low-pass, driven) ─► LOW-PASS GATE ─► OUT
 TRIG ──► pings the gate
@@ -45,7 +45,8 @@ CV is added to the knob's position, with no attenuators on the panel.
 | ROOT | stepped knob | C to B | C |
 | WT MODE | 2-way switch | Fixed, Ratio | Fixed |
 | WT PITCH | knob, no CV | Fixed: C1 to C6. Ratio: 1× to 8× the master *(start)* | C3 |
-| NOISE | stepped knob | White, Pink, Red, Violet, Blue, Gray, Black (Black is the patch's: evenly spread random values, a harsh hiss) | Black |
+| NOISE | knob, no CV | How much noise is mixed in, 0 to 100% | 68% |
+| COLOUR | stepped knob | White, Pink, Red, Violet, Blue, Gray, Black (Black is the patch's: evenly spread random values, a harsh hiss) | Black |
 | LFO 1, LFO 2, LFO 3 | three 3-way switches | Slow, Medium, Fast | Medium |
 | SYNC | 2-way switch | Free, Clock | Free |
 
@@ -54,12 +55,12 @@ CV is added to the knob's position, with no attenuators on the panel.
 Inputs: V/OCT, TRIG, CLOCK, and the five CV inputs above. Output: OUT, at
 full level (no volume control).
 
-Fourteen controls and nine jacks, 16 HP. Small lights show the three LFOs
+Fifteen controls and nine jacks, 16 HP. Small lights show the three LFOs
 and the gate. The stepped controls show their setting in words underneath.
 
 ## Fixed inside the module
 
-- Levels into the filter: wavetable 100%, master saw 76%, noise 68%.
+- Levels into the filter: wavetable 100%, master saw 76%. (Noise has its own knob.)
 - Filter drive: near zero at rest; LFO 3 does the driving.
 - LFO destinations, shapes and depths: LFO 1 sine to wavetable position
   (0.48), LFO 2 triangle to cutoff (19%), LFO 3 sine to drive (52%). All

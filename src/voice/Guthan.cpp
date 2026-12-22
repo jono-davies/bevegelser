@@ -275,7 +275,7 @@ float Voice::process(const VoiceInput& in, float sampleRate) {
 	                        : FREQ_C4 * std::pow(2.f, clampf(in.wtPitch, -10.f, 10.f));
 	wtHz = clampf(wtHz, 0.01f, 0.45f * fast);
 	float dm = masterHz / fast, dw = wtHz / fast;
-	const float LEVEL_WT = 1.f, LEVEL_SAW = 0.7576f, LEVEL_NOISE = 0.6834f;
+	const float LEVEL_WT = 1.f, LEVEL_SAW = 0.7576f;
 	for (int k = 0; k < OVERSAMPLE; k++) {
 		masterPhase += dm;
 		wtPhase += dw;
@@ -294,7 +294,10 @@ float Voice::process(const VoiceInput& in, float sampleRate) {
 		osc += h[i] * fir[j];
 		j = j + 1 == FIR_TAPS ? 0 : j + 1;
 	}
-	float mix = osc * 5.f + LEVEL_NOISE * noise.next(in.noise, sampleRate); // volts
+	float noiseLevel = clampf(in.noiseLevel, 0.f, 1.f);
+	float mix = osc * 5.f; // volts
+	if (noiseLevel > 0.f)
+		mix += noiseLevel * noise.next(in.noise, sampleRate);
 
 	// ---- filter: four low-pass stages in a loop, overdriven at the input
 	float drive = clampf(in.drive, 0.f, 1.f);

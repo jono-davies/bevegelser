@@ -118,7 +118,7 @@ The plugin's second module is a polyphonic synth voice. A master oscillator hard
 |---|---|
 | TUNE | Pitch of the master oscillator. Its CV input is 1 V/oct and is not quantised |
 | SCALE, ROOT | V/OCT is snapped to this scale before anything else; Off passes it straight through |
-| NOISE | Colour of the noise mixed in: white, pink, red, violet, blue, gray or black |
+| NOISE, COLOUR | How much noise is mixed in, and its colour: white, pink, red, violet, blue, gray or black |
 | WT MODE, WT PITCH | Fixed: the wavetable oscillator stays at one pitch (C1 to C6), so playing notes changes the timbre. Ratio: it runs at 1 to 8 times the master's pitch, so the timbre follows the keyboard |
 | POSITION | Where in the wavetable |
 | CUTOFF, RESONANCE | The filter |

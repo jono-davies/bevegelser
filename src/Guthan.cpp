@@ -10,10 +10,11 @@ using namespace guthan;
 
 struct Guthan : Module {
 	enum ParamId {
-		TUNE_PARAM, SCALE_PARAM, ROOT_PARAM, NOISE_PARAM,
+		TUNE_PARAM, SCALE_PARAM, ROOT_PARAM, NOISE_COLOUR_PARAM,
 		WT_MODE_PARAM, WT_PITCH_PARAM, POSITION_PARAM, DECAY_PARAM,
 		CUTOFF_PARAM, RES_PARAM,
 		LFO1_PARAM, LFO2_PARAM, LFO3_PARAM, SYNC_PARAM,
+		NOISE_LEVEL_PARAM,
 		PARAMS_LEN
 	};
 	enum InputId {
@@ -70,7 +71,8 @@ struct Guthan : Module {
 			colours.push_back(noiseName(i));
 		configSwitch(SCALE_PARAM, 0.f, NUM_SCALES - 1, SCALE_MINOR, "Scale", scales);
 		configSwitch(ROOT_PARAM, 0.f, 11.f, 0.f, "Root", notes);
-		configSwitch(NOISE_PARAM, 0.f, NUM_NOISE - 1, NOISE_BLACK, "Noise colour", colours);
+		configSwitch(NOISE_COLOUR_PARAM, 0.f, NUM_NOISE - 1, NOISE_BLACK, "Noise colour", colours);
+		configParam(NOISE_LEVEL_PARAM, 0.f, 1.f, NOISE_LEVEL_DEFAULT, "Noise level", "%", 0.f, 100.f);
 		configSwitch(WT_MODE_PARAM, 0.f, 1.f, 0.f, "Wavetable pitch", {"Fixed", "Ratio of the master"});
 		configParam<WtPitchQuantity>(WT_PITCH_PARAM, 0.f, 1.f, 0.4f, "Wavetable pitch");
 		configParam(POSITION_PARAM, 0.f, 1.f, 0.5941f, "Wavetable position", "%", 0.f, 100.f);
@@ -81,7 +83,7 @@ struct Guthan : Module {
 		configSwitch(LFO2_PARAM, 0.f, 2.f, 1.f, "Filter cutoff LFO", {"Slow", "Medium", "Fast"});
 		configSwitch(LFO3_PARAM, 0.f, 2.f, 1.f, "Filter drive LFO", {"Slow", "Medium", "Fast"});
 		configSwitch(SYNC_PARAM, 0.f, 1.f, 0.f, "LFO rates", {"Free", "Synced to CLOCK"});
-		for (int id : {SCALE_PARAM, ROOT_PARAM, NOISE_PARAM})
+		for (int id : {SCALE_PARAM, ROOT_PARAM, NOISE_COLOUR_PARAM})
 			paramQuantities[id]->snapEnabled = true;
 
 		configInput(VOCT_INPUT, "1 V/oct pitch (polyphonic)");
@@ -129,7 +131,8 @@ struct Guthan : Module {
 		in.wtRatio = ratio;
 		in.wtPitch = wtFixedVolts(wtKnob);
 		in.wtRatioValue = wtRatio(wtKnob);
-		in.noise = (int) std::round(params[NOISE_PARAM].getValue());
+		in.noise = (int) std::round(params[NOISE_COLOUR_PARAM].getValue());
+		in.noiseLevel = params[NOISE_LEVEL_PARAM].getValue();
 		in.gateOpen = !trigConnected;
 		in.drive = drive;
 		float loudest = 0.f;
@@ -170,7 +173,7 @@ struct TGBloodLight : TBase {
 
 // Where things sit, in pixels (the panel is 240 by 380).
 const float COL[4] = {36.f, 92.f, 148.f, 204.f};
-const float ROW_A = 70.f, ROW_B = 132.f, ROW_C = 196.f, ROW_D = 248.f, ROW_CV = 302.f, ROW_IO = 346.f;
+const float ROW_A = 70.f, ROW_B = 132.f, ROW_C = 196.f, ROW_D = 252.f, ROW_CV = 302.f, ROW_IO = 346.f;
 const float JACK[5] = {28.f, 74.f, 120.f, 166.f, 212.f};
 
 std::string upper(std::string s) {
@@ -224,9 +227,9 @@ struct GuthanLabels : TransparentWidget {
 		nvgTextLetterSpacing(vg, 1.5f);
 		nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_BASELINE);
 		static const struct { float x, y; const char* text; } names[] = {
-			{COL[0], ROW_A - 23.f, "TUNE"}, {COL[1], ROW_A - 23.f, "SCALE"}, {COL[2], ROW_A - 23.f, "ROOT"}, {COL[3], ROW_A - 23.f, "NOISE"},
-			{COL[0], ROW_B - 23.f, "WT MODE"}, {COL[1], ROW_B - 23.f, "WT PITCH"}, {COL[2], ROW_B - 23.f, "POSITION"}, {COL[3], ROW_B - 23.f, "DECAY"},
-			{64.f, ROW_C - 26.f, "CUTOFF"}, {176.f, ROW_C - 26.f, "RESONANCE"},
+			{COL[0], ROW_A - 23.f, "TUNE"}, {COL[1], ROW_A - 23.f, "SCALE"}, {COL[2], ROW_A - 23.f, "ROOT"}, {COL[3], ROW_A - 23.f, "DECAY"},
+			{COL[0], ROW_B - 23.f, "WT MODE"}, {COL[1], ROW_B - 23.f, "WT PITCH"}, {COL[2], ROW_B - 23.f, "POSITION"}, {COL[3], ROW_B - 23.f, "NOISE"},
+			{50.f, ROW_C - 26.f, "CUTOFF"}, {122.f, ROW_C - 26.f, "RESONANCE"}, {COL[3], ROW_C - 26.f, "COLOUR"},
 			{COL[0], ROW_D - 21.f, "WAVE LFO"}, {COL[1], ROW_D - 21.f, "CUT LFO"}, {COL[2], ROW_D - 21.f, "DRIVE LFO"}, {COL[3], ROW_D - 21.f, "LFO SYNC"},
 			{JACK[0], ROW_CV - 18.f, "TUNE"}, {JACK[1], ROW_CV - 18.f, "POS"}, {JACK[2], ROW_CV - 18.f, "CUT"}, {JACK[3], ROW_CV - 18.f, "RES"}, {JACK[4], ROW_CV - 18.f, "DECAY"},
 			{JACK[0], ROW_IO - 18.f, "V/OCT"}, {JACK[1], ROW_IO - 18.f, "TRIG"}, {JACK[2], ROW_IO - 18.f, "CLOCK"},
@@ -243,7 +246,7 @@ struct GuthanLabels : TransparentWidget {
 		if (module) {
 			scale = (int) std::round(module->params[Guthan::SCALE_PARAM].getValue());
 			root = (int) std::round(module->params[Guthan::ROOT_PARAM].getValue());
-			noise = (int) std::round(module->params[Guthan::NOISE_PARAM].getValue());
+			noise = (int) std::round(module->params[Guthan::NOISE_COLOUR_PARAM].getValue());
 			ratio = module->params[Guthan::WT_MODE_PARAM].getValue() > 0.5f;
 			sync = module->params[Guthan::SYNC_PARAM].getValue() > 0.5f;
 			wt = module->params[Guthan::WT_PITCH_PARAM].getValue();
@@ -265,12 +268,12 @@ struct GuthanLabels : TransparentWidget {
 		nvgTextLetterSpacing(vg, 1.2f);
 		nvgText(vg, COL[1], ROW_A + 27.f, shortScale[clamp(scale, 0, NUM_SCALES - 1)], NULL);
 		nvgText(vg, COL[2], ROW_A + 27.f, noteName(root), NULL);
-		nvgText(vg, COL[3], ROW_A + 27.f, upper(noiseName(noise)).c_str(), NULL);
+		nvgText(vg, COL[3], ROW_C + 25.f, upper(noiseName(noise)).c_str(), NULL);
 		nvgText(vg, COL[0], ROW_B + 27.f, ratio ? "RATIO" : "FIXED", NULL);
 		nvgText(vg, COL[1], ROW_B + 27.f, wtText.c_str(), NULL);
 		for (int i = 0; i < 3; i++)
-			nvgText(vg, COL[i] + 4.f, ROW_D + 25.f, speeds[clamp(lfo[i], 0, 2)], NULL);
-		nvgText(vg, COL[3], ROW_D + 25.f, sync ? "CLOCK" : "FREE", NULL);
+			nvgText(vg, COL[i] + 4.f, ROW_D + 22.f, speeds[clamp(lfo[i], 0, 2)], NULL);
+		nvgText(vg, COL[3], ROW_D + 22.f, sync ? "CLOCK" : "FREE", NULL);
 		nvgRestore(vg);
 	}
 };
@@ -295,19 +298,20 @@ struct GuthanWidget : ModuleWidget {
 		addParam(createParamCentered<RoundBlackKnob>(Vec(COL[0], ROW_A), module, Guthan::TUNE_PARAM));
 		addParam(createParamCentered<RoundBlackKnob>(Vec(COL[1], ROW_A), module, Guthan::SCALE_PARAM));
 		addParam(createParamCentered<RoundBlackKnob>(Vec(COL[2], ROW_A), module, Guthan::ROOT_PARAM));
-		addParam(createParamCentered<RoundBlackKnob>(Vec(COL[3], ROW_A), module, Guthan::NOISE_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(Vec(COL[3], ROW_A), module, Guthan::DECAY_PARAM));
 
 		addParam(createParamCentered<CKSS>(Vec(COL[0], ROW_B), module, Guthan::WT_MODE_PARAM));
 		addParam(createParamCentered<RoundBlackKnob>(Vec(COL[1], ROW_B), module, Guthan::WT_PITCH_PARAM));
 		addParam(createParamCentered<RoundBlackKnob>(Vec(COL[2], ROW_B), module, Guthan::POSITION_PARAM));
-		addParam(createParamCentered<RoundBlackKnob>(Vec(COL[3], ROW_B), module, Guthan::DECAY_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(Vec(COL[3], ROW_B), module, Guthan::NOISE_LEVEL_PARAM));
 
-		addParam(createParamCentered<RoundLargeBlackKnob>(Vec(64.f, ROW_C), module, Guthan::CUTOFF_PARAM));
-		addParam(createParamCentered<RoundLargeBlackKnob>(Vec(176.f, ROW_C), module, Guthan::RES_PARAM));
+		addParam(createParamCentered<RoundLargeBlackKnob>(Vec(50.f, ROW_C), module, Guthan::CUTOFF_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(Vec(COL[3], ROW_C), module, Guthan::NOISE_COLOUR_PARAM));
+		addParam(createParamCentered<RoundLargeBlackKnob>(Vec(122.f, ROW_C), module, Guthan::RES_PARAM));
 
 		for (int i = 0; i < 3; i++) {
 			addParam(createParamCentered<CKSSThree>(Vec(COL[i], ROW_D), module, Guthan::LFO1_PARAM + i));
-			addChild(createLightCentered<SmallLight<TGBoneLight<>>>(Vec(COL[i] - 14.f, ROW_D + 23.f), module, Guthan::LFO1_LIGHT + i));
+			addChild(createLightCentered<SmallLight<TGBoneLight<>>>(Vec(COL[i] - 14.f, ROW_D + 20.f), module, Guthan::LFO1_LIGHT + i));
 		}
 		addParam(createParamCentered<CKSS>(Vec(COL[3], ROW_D), module, Guthan::SYNC_PARAM));
 
