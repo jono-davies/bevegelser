@@ -375,6 +375,76 @@ struct GuthanWidget : ModuleWidget {
 		addOutput(createOutputCentered<PJ301MPort>(Vec(OUT_L_X, ROW_IO), module, Guthan::OUT_OUTPUT));
 		addOutput(createOutputCentered<PJ301MPort>(Vec(OUT_R_X, ROW_IO), module, Guthan::RIGHT_OUTPUT));
 	}
+
+#ifdef MOVEMENTS_SELFTEST
+	// As for Endebyrdnes: drive process() directly and log what came out, to
+	// guthan-selftest.log in the Rack user folder.
+	bool tested = false;
+	void step() override {
+		ModuleWidget::step();
+		Guthan* m = dynamic_cast<Guthan*>(module);
+		if (!m || tested)
+			return;
+		tested = true;
+		FILE* log = std::fopen(asset::user("guthan-selftest.log").c_str(), "w");
+		if (!log)
+			return;
+		int checks = 0, failures = 0;
+		auto check = [&](bool ok, const char* what) {
+			checks++;
+			if (!ok)
+				failures++;
+			std::fprintf(log, "%s  %s\n", ok ? "ok  " : "FAIL", what);
+		};
+		Module::ProcessArgs args;
+		args.sampleRate = 48000.f;
+		args.sampleTime = 1.f / 48000.f;
+		args.frame = 0;
+		auto level = [&](int samples, float* peak) {
+			double sum = 0.0;
+			float most = 0.f;
+			bool finite = true;
+			for (int i = 0; i < samples; i++) {
+				m->process(args);
+				args.frame++;
+				float v = m->outputs[Guthan::OUT_OUTPUT].getVoltage(0);
+				finite = finite && std::isfinite(v);
+				sum += (double) v * v;
+				most = std::max(most, std::fabs(v));
+			}
+			if (peak)
+				*peak = most;
+			return finite ? (float) std::sqrt(sum / samples) : -1.f;
+		};
+		float peak = 0.f;
+		float drone = level(48000, &peak);
+		check(drone > 0.3f && peak < 12.f, string::f("in Rack, with nothing in TRIG it drones (%.2f V RMS, peak %.1f V)", drone, peak).c_str());
+		check(m->outputs[Guthan::RIGHT_OUTPUT].getVoltage(0) == m->outputs[Guthan::OUT_OUTPUT].getVoltage(0), "R carries the same as L when not in stereo");
+		float before = m->params[Guthan::CUTOFF_PARAM].getValue();
+		m->params[Guthan::CUTOFF_PARAM].setValue(-3.5f);
+		for (int i = 0; i < 3; i++)
+			m->params[Guthan::LFO1_PARAM + i].setValue(0.f);
+		level(24000, NULL);
+		float dark = level(24000, NULL);
+		m->params[Guthan::CUTOFF_PARAM].setValue(5.f);
+		level(24000, NULL);
+		float bright = level(24000, NULL);
+		check(bright > 1.5f * dark && dark >= 0.f, string::f("CUTOFF closed is quieter than open (%.2f against %.2f V RMS)", dark, bright).c_str());
+		m->params[Guthan::NOISE_LEVEL_PARAM].setValue(0.f);
+		m->inputs[Guthan::CUTOFF_INPUT].setVoltage(-12.f);
+		level(24000, NULL);
+		float shut = level(24000, NULL);
+		check(shut < 0.25f * bright, string::f("the CUT input closes the filter (%.3f V RMS)", shut).c_str());
+		m->inputs[Guthan::CUTOFF_INPUT].setVoltage(0.f);
+		m->params[Guthan::CUTOFF_PARAM].setValue(before);
+		m->params[Guthan::NOISE_LEVEL_PARAM].setValue(NOISE_LEVEL_DEFAULT);
+		for (int i = 0; i < 3; i++)
+			m->params[Guthan::LFO1_PARAM + i].setValue(2.f);
+		m->onReset();
+		std::fprintf(log, "SELFTEST DONE: %d checks, %d failed\n", checks, failures);
+		std::fclose(log);
+	}
+#endif
 };
 
 Model* modelGuthan = createModel<Guthan, GuthanWidget>("Guthan");

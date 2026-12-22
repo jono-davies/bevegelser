@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Jonathan Davies (Raskeld Modular)
+//
+// Endebyrdnes's sequencer: sixteen steps of one note each, with velocity,
+// gate length and probability per step. Plain C++11, no Rack code, so it can
+// be tested on its own (see test/test_endebyrdnes.cpp).
+#pragma once
+#include <cstdint>
+
+namespace endeb {
+
+const int MAX_STEPS = 16;
+const int NOTE_C4 = 48;          // note numbers: 12 per octave, C4 (0 V) is 48
+const int MIN_OCTAVE = 0, MAX_OCTAVE = 8;
+const float TRIGGER_SECONDS = 0.001f;
+
+struct Step {
+	bool active = false;
+	int note = NOTE_C4;
+	float vel = 0.8f;   // 0 to 1: 0 to 10 V at VEL
+	float gate = 1.f;   // 0 to 1: this step's share of the GATE knob's length
+	float prob = 1.f;   // 0 to 1: chance that it plays
+};
+
+enum Mode { MODE_FORWARD, MODE_REVERSE, MODE_PINGPONG, MODE_RANDOM, MODE_WALK, NUM_MODES };
+const char* modeName(int mode);
+const char* modeShort(int mode);
+
+enum Scale {
+	SCALE_CHROMATIC, SCALE_MAJOR, SCALE_MINOR, SCALE_HARMONIC_MINOR, SCALE_DORIAN, SCALE_PHRYGIAN, SCALE_LYDIAN,
+	SCALE_MIXOLYDIAN, SCALE_MAJOR_PENTATONIC, SCALE_MINOR_PENTATONIC, SCALE_BLUES, SCALE_WHOLE_TONE, NUM_SCALES
+};
+const char* scaleName(int scale);
+const char* scaleShort(int scale);
+const char* noteName(int note); // "C", "C#", ...
+
+bool inScale(int note, int scale, int root);
+// The nearest note of the scale; half-way between two, the lower.
+int snapToScale(int note, int scale, int root);
+inline float noteVolts(int note) { return (note - NOTE_C4) / 12.f; }
+
+struct Rng {
+	uint32_t s = 0x2545f491u;
+	void seed(uint32_t v) { s = v ? v : 0x2545f491u; }
+	uint32_t next() { s ^= s << 13; s ^= s >> 17; s ^= s << 5; return s; }
+	float uniform() { return (next() >> 8) * (1.f / 16777216.f); }
+};
+
+// Plays the steps. Call clock() on each clock pulse and process() every sample.
+struct Player {
+	int current = -1;         // the step last played; -1 before the first
+	int pingDir = 1;
+	bool restart = true;      // the next clock plays the first step
+	Rng rng;
+	// outputs
+	float pitch = 0.f;        // volts, held from the last note that played
+	float vel = 0.f;          // volts, likewise
+	bool gate = false;
+	bool held = false;        // the gate lasts until the next clock (full length)
+	float gateLeft = 0.f, trigLeft = 0.f;
+	// clock timing
+	float sinceClock = 0.f;
+	float period = 0.125f;    // seconds between the last two clocks
+	bool seenClock = false;
+
+	void reset();                           // start again from the first step at the next clock
+	void stop();                            // drop the gate now
+	int nextStep(int length, int mode);     // which step the next clock plays
+	// `gateLength` is the GATE knob, 0 to 1 of the time between clocks.
+	void clock(const Step* steps, int length, int mode, int scale, int root, float gateLength);
+	void process(float dt);
+	bool trigger() const { return trigLeft > 0.f; }
+};
+
+} // namespace endeb

@@ -1,0 +1,861 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Jonathan Davies (Raskeld Modular)
+//
+// Endebyrdnes: a sixteen-step note sequencer drawn as a grid, one note per
+// step, with a lane underneath for each step's velocity, gate length and
+// probability. The sequencing itself is in src/seq (no Rack code there).
+#include "plugin.hpp"
+#include "seq/Endebyrdnes.hpp"
+
+using namespace endeb;
+
+struct Endebyrdnes : Module {
+	enum ParamId { RUN_PARAM, STEPS_PARAM, GATE_PARAM, MODE_PARAM, ROOT_PARAM, SCALE_PARAM, PARAMS_LEN };
+	enum InputId { CLOCK_INPUT, RESET_INPUT, INPUTS_LEN };
+	enum OutputId { PITCH_OUTPUT, GATE_OUTPUT, TRIG_OUTPUT, VEL_OUTPUT, OUTPUTS_LEN };
+	enum LightId { RUN_LIGHT, LIGHTS_LEN };
+	enum Lane { LANE_VEL, LANE_GATE, LANE_PROB, NUM_LANES };
+
+	Step steps[MAX_STEPS];
+	Player player;
+	int viewOctave = 4; // the octave the grid shows: its bottom row is this C
+	int lane = LANE_VEL;
+	dsp::SchmittTrigger clockTrigger, resetTrigger;
+	bool wasRunning = true;
+
+	Endebyrdnes() {
+		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
+		configSwitch(RUN_PARAM, 0.f, 1.f, 1.f, "Run", {"Stopped", "Running"});
+		configParam(STEPS_PARAM, 1.f, MAX_STEPS, MAX_STEPS, "Sequence length", " steps");
+		paramQuantities[STEPS_PARAM]->snapEnabled = true;
+		configParam(GATE_PARAM, 0.f, 1.f, 0.5f, "Gate length", "% of a step", 0.f, 100.f);
+		std::vector<std::string> modes, notes, scales;
+		for (int i = 0; i < NUM_MODES; i++)
+			modes.push_back(modeName(i));
+		for (int i = 0; i < 12; i++)
+			notes.push_back(noteName(i));
+		for (int i = 0; i < NUM_SCALES; i++)
+			scales.push_back(scaleName(i));
+		configSwitch(MODE_PARAM, 0.f, NUM_MODES - 1, MODE_FORWARD, "Playback mode", modes);
+		configSwitch(ROOT_PARAM, 0.f, 11.f, 0.f, "Root note", notes);
+		configSwitch(SCALE_PARAM, 0.f, NUM_SCALES - 1, SCALE_CHROMATIC, "Scale", scales);
+		configInput(CLOCK_INPUT, "Clock: each pulse plays the next step");
+		configInput(RESET_INPUT, "Reset: the next clock plays the first step");
+		configOutput(PITCH_OUTPUT, "Pitch (1 V/oct)");
+		configOutput(GATE_OUTPUT, "Gate");
+		configOutput(TRIG_OUTPUT, "Trigger");
+		configOutput(VEL_OUTPUT, "Velocity (0 to 10 V)");
+		player.rng.seed(random::u32());
+	}
+
+	int length() { return clamp((int) std::round(params[STEPS_PARAM].getValue()), 1, MAX_STEPS); }
+	int mode() { return clamp((int) std::round(params[MODE_PARAM].getValue()), 0, NUM_MODES - 1); }
+	int root() { return clamp((int) std::round(params[ROOT_PARAM].getValue()), 0, 11); }
+	int scale() { return clamp((int) std::round(params[SCALE_PARAM].getValue()), 0, NUM_SCALES - 1); }
+
+	void clearSequence() {
+		for (Step& s : steps)
+			s.active = false;
+	}
+	void resetStepProperties() {
+		for (Step& s : steps) {
+			Step fresh;
+			s.vel = fresh.vel;
+			s.gate = fresh.gate;
+			s.prob = fresh.prob;
+		}
+	}
+
+	void onReset() override {
+		for (Step& s : steps)
+			s = Step();
+		viewOctave = 4;
+		lane = LANE_VEL;
+		player = Player();
+		player.rng.seed(random::u32());
+	}
+
+	void onRandomize() override {
+		// A pattern inside the octave on show, in the scale, most steps playing.
+		for (Step& s : steps) {
+			s.active = random::uniform() < 0.7f;
+			s.note = snapToScale(viewOctave * 12 + (int) (random::uniform() * 12.f) % 12, scale(), root());
+			s.vel = 0.4f + 0.6f * random::uniform();
+			s.gate = 1.f;
+			s.prob = 1.f;
+		}
+	}
+
+	void process(const ProcessArgs& args) override {
+		bool running = params[RUN_PARAM].getValue() > 0.5f;
+		if (resetTrigger.process(inputs[RESET_INPUT].getVoltage(), 0.1f, 1.f))
+			player.reset();
+		bool clocked = clockTrigger.process(inputs[CLOCK_INPUT].getVoltage(), 0.1f, 1.f);
+		if (running && clocked)
+			player.clock(steps, length(), mode(), scale(), root(), params[GATE_PARAM].getValue());
+		if (!running && wasRunning)
+			player.stop();
+		wasRunning = running;
+		player.process(args.sampleTime);
+
+		outputs[PITCH_OUTPUT].setVoltage(player.pitch);
+		outputs[GATE_OUTPUT].setVoltage(player.gate ? 10.f : 0.f);
+		outputs[TRIG_OUTPUT].setVoltage(player.trigger() ? 10.f : 0.f);
+		outputs[VEL_OUTPUT].setVoltage(player.vel);
+		lights[RUN_LIGHT].setBrightness(running ? 1.f : 0.f);
+	}
+
+	json_t* dataToJson() override {
+		json_t* root = json_object();
+		json_t* arr = json_array();
+		for (const Step& s : steps) {
+			json_t* j = json_object();
+			json_object_set_new(j, "active", json_boolean(s.active));
+			json_object_set_new(j, "note", json_integer(s.note));
+			json_object_set_new(j, "vel", json_real(s.vel));
+			json_object_set_new(j, "gate", json_real(s.gate));
+			json_object_set_new(j, "prob", json_real(s.prob));
+			json_array_append_new(arr, j);
+		}
+		json_object_set_new(root, "steps", arr);
+		json_object_set_new(root, "viewOctave", json_integer(viewOctave));
+		json_object_set_new(root, "lane", json_integer(lane));
+		json_object_set_new(root, "currentStep", json_integer(player.current));
+		json_object_set_new(root, "pingDir", json_integer(player.pingDir));
+		return root;
+	}
+
+	void dataFromJson(json_t* root) override {
+		json_t* arr = json_object_get(root, "steps");
+		if (json_is_array(arr)) {
+			for (int i = 0; i < MAX_STEPS && i < (int) json_array_size(arr); i++) {
+				json_t* j = json_array_get(arr, i);
+				Step s;
+				s.active = json_is_true(json_object_get(j, "active"));
+				json_t* v = json_object_get(j, "note");
+				if (json_is_integer(v))
+					s.note = clamp((int) json_integer_value(v), 0, (MAX_OCTAVE + 1) * 12 - 1);
+				if ((v = json_object_get(j, "vel")) && json_is_number(v))
+					s.vel = clamp((float) json_number_value(v), 0.f, 1.f);
+				if ((v = json_object_get(j, "gate")) && json_is_number(v))
+					s.gate = clamp((float) json_number_value(v), 0.f, 1.f);
+				if ((v = json_object_get(j, "prob")) && json_is_number(v))
+					s.prob = clamp((float) json_number_value(v), 0.f, 1.f);
+				steps[i] = s;
+			}
+		}
+		json_t* v = json_object_get(root, "viewOctave");
+		if (json_is_integer(v))
+			viewOctave = clamp((int) json_integer_value(v), MIN_OCTAVE, MAX_OCTAVE);
+		if ((v = json_object_get(root, "lane")) && json_is_integer(v))
+			lane = clamp((int) json_integer_value(v), 0, NUM_LANES - 1);
+		if ((v = json_object_get(root, "currentStep")) && json_is_integer(v)) {
+			player.current = clamp((int) json_integer_value(v), -1, MAX_STEPS - 1);
+			player.restart = player.current < 0;
+		}
+		if ((v = json_object_get(root, "pingDir")) && json_is_integer(v))
+			player.pingDir = json_integer_value(v) < 0 ? -1 : 1;
+	}
+};
+
+// ---------------------------------------------------------------- widget
+
+namespace {
+
+const NVGcolor BONE = nvgRGB(0xd8, 0xd3, 0xc6);
+const NVGcolor ASH = nvgRGB(0x7a, 0x76, 0x6c);
+const NVGcolor BLOOD = nvgRGB(0xe0, 0x1c, 0x26);
+const NVGcolor EDGE = nvgRGB(0x3a, 0x38, 0x32);
+const NVGcolor INK = nvgRGB(0x0b, 0x0b, 0x0b);
+
+template <typename TBase = GrayModuleLightWidget>
+struct TEBloodLight : TBase {
+	TEBloodLight() { this->addBaseColor(nvgRGB(0xe0, 0x1c, 0x26)); }
+};
+
+// Where things sit, in pixels (the panel is 420 by 380).
+const float LEFT = 14.f, WIDTH = 392.f;
+const float HEAD_Y = 36.f, HEAD_H = 16.f;
+const float GRID_Y = 58.f, GRID_H = 198.f;
+const float TAB_Y = 262.f, TAB_H = 14.f, TAB_W = 46.f;
+const float LANE_Y = 280.f, LANE_H = 34.f;
+const float ROW_IO = 351.f;
+const float COL_W = WIDTH / MAX_STEPS, ROW_H = GRID_H / 12.f;
+
+int fontHandle() {
+	std::shared_ptr<window::Font> font = APP->window->loadFont(asset::system("res/fonts/DejaVuSans.ttf"));
+	return font ? font->handle : -1;
+}
+
+// The pattern shown in the module browser, where there is no module.
+const int DEMO_NOTES[MAX_STEPS] = {48, -1, 51, -1, 55, 53, -1, 58, 48, -1, 55, -1, 51, 58, 55, 53};
+
+// Remembers the module's state before an edit, and files the change for undo after it.
+struct EditScope {
+	Endebyrdnes* module;
+	json_t* before;
+	std::string name;
+	EditScope(Endebyrdnes* m, std::string n) : module(m), before(m ? m->toJson() : NULL), name(n) {}
+	void finish() {
+		if (!module || !before)
+			return;
+		history::ModuleChange* h = new history::ModuleChange;
+		h->name = name;
+		h->moduleId = module->id;
+		h->oldModuleJ = before;
+		h->newModuleJ = module->toJson();
+		before = NULL;
+		if (json_equal(h->oldModuleJ, h->newModuleJ))
+			delete h;
+		else
+			APP->history->push(h);
+	}
+	~EditScope() {
+		if (before)
+			json_decref(before);
+	}
+};
+
+// A widget you press and drag across, which is told each position.
+struct DragSurface : OpaqueWidget {
+	Endebyrdnes* module = NULL;
+	Vec at;
+	EditScope* edit = NULL;
+	virtual void press(Vec pos, int button) {}
+	virtual void drag(Vec pos) {}
+	virtual const char* editName() { return "edit steps"; }
+
+	void onButton(const ButtonEvent& e) override {
+		if (e.action == GLFW_PRESS && (e.button == GLFW_MOUSE_BUTTON_LEFT || e.button == GLFW_MOUSE_BUTTON_RIGHT) && module) {
+			at = e.pos;
+			if (edit)
+				delete edit;
+			edit = new EditScope(module, editName());
+			press(e.pos, e.button);
+			e.consume(this);
+			if (e.button == GLFW_MOUSE_BUTTON_RIGHT) {
+				edit->finish();
+				delete edit;
+				edit = NULL;
+			}
+		}
+	}
+	void onDragMove(const DragMoveEvent& e) override {
+		if (e.button != GLFW_MOUSE_BUTTON_LEFT || !module || !edit)
+			return;
+		at = at.plus(e.mouseDelta.div(getAbsoluteZoom()));
+		drag(at);
+	}
+	void onDragEnd(const DragEndEvent& e) override {
+		if (edit) {
+			edit->finish();
+			delete edit;
+			edit = NULL;
+		}
+	}
+	~DragSurface() {
+		if (edit)
+			delete edit;
+	}
+};
+
+struct GridDisplay : DragSurface {
+	bool erasing = false;
+	const char* editName() override { return "edit notes"; }
+
+	int column(Vec pos) { return clamp((int) (pos.x / COL_W), 0, MAX_STEPS - 1); }
+	int noteAt(Vec pos) {
+		int row = clamp((int) (pos.y / ROW_H), 0, 11);
+		return module->viewOctave * 12 + (11 - row);
+	}
+	void press(Vec pos, int button) override {
+		Step& s = module->steps[column(pos)];
+		int note = noteAt(pos);
+		if (button == GLFW_MOUSE_BUTTON_RIGHT) {
+			s.active = false;
+			return;
+		}
+		// Clicking a note removes it; clicking anywhere else puts the step's note there.
+		erasing = s.active && s.note == note;
+		if (erasing)
+			s.active = false;
+		else {
+			s.active = true;
+			s.note = note;
+		}
+	}
+	void drag(Vec pos) override {
+		if (pos.x < 0.f || pos.x >= box.size.x)
+			return;
+		Step& s = module->steps[column(pos)];
+		if (erasing)
+			s.active = false;
+		else {
+			s.active = true;
+			s.note = noteAt(pos);
+		}
+	}
+
+	void drawLayer(const DrawArgs& args, int layer) override {
+		if (layer != 1)
+			return;
+		NVGcontext* vg = args.vg;
+		int length = MAX_STEPS, scale = SCALE_MINOR_PENTATONIC, root = 0, octave = 4, playing = -1;
+		bool running = true;
+		if (module) {
+			length = module->length();
+			scale = module->scale();
+			root = module->root();
+			octave = module->viewOctave;
+			playing = module->player.current;
+			running = module->params[Endebyrdnes::RUN_PARAM].getValue() > 0.5f;
+		}
+		nvgSave(vg);
+		nvgScissor(vg, 0.f, 0.f, box.size.x, box.size.y);
+		// rows: those in the scale a shade lighter, the root's lighter again
+		for (int row = 0; row < 12; row++) {
+			int note = octave * 12 + (11 - row);
+			bool in = inScale(note, scale, root);
+			bool isRoot = ((note - root) % 12 + 12) % 12 == 0;
+			nvgBeginPath(vg);
+			nvgRect(vg, 0.f, row * ROW_H, box.size.x, ROW_H);
+			nvgFillColor(vg, isRoot ? nvgRGB(0x1e, 0x1d, 0x1a) : (in ? nvgRGB(0x12, 0x12, 0x10) : nvgRGB(0x03, 0x03, 0x03)));
+			nvgFill(vg);
+		}
+		// the step being played
+		if (playing >= 0 && playing < MAX_STEPS) {
+			nvgBeginPath(vg);
+			nvgRect(vg, playing * COL_W, 0.f, COL_W, box.size.y);
+			nvgFillColor(vg, running ? nvgRGBA(0xe0, 0x1c, 0x26, 0x30) : nvgRGBA(0xd8, 0xd3, 0xc6, 0x14));
+			nvgFill(vg);
+		}
+		// lines
+		nvgStrokeWidth(vg, 1.f);
+		for (int c = 1; c < MAX_STEPS; c++) {
+			nvgBeginPath(vg);
+			nvgMoveTo(vg, std::round(c * COL_W) + 0.5f, 0.f);
+			nvgLineTo(vg, std::round(c * COL_W) + 0.5f, box.size.y);
+			nvgStrokeColor(vg, c % 4 == 0 ? nvgRGB(0x3a, 0x38, 0x32) : nvgRGB(0x1f, 0x1e, 0x1b));
+			nvgStroke(vg);
+		}
+		for (int r = 1; r < 12; r++) {
+			nvgBeginPath(vg);
+			nvgMoveTo(vg, 0.f, std::round(r * ROW_H) + 0.5f);
+			nvgLineTo(vg, box.size.x, std::round(r * ROW_H) + 0.5f);
+			nvgStrokeColor(vg, nvgRGB(0x1f, 0x1e, 0x1b));
+			nvgStroke(vg);
+		}
+		// notes
+		for (int c = 0; c < MAX_STEPS; c++) {
+			bool active;
+			int note;
+			float prob = 1.f;
+			if (module) {
+				active = module->steps[c].active;
+				note = module->steps[c].note;
+				prob = module->steps[c].prob;
+			}
+			else {
+				active = DEMO_NOTES[c] >= 0;
+				note = DEMO_NOTES[c];
+			}
+			if (!active)
+				continue;
+			bool now = c == playing && running;
+			NVGcolor col = now ? BLOOD : BONE;
+			if (c >= length)
+				col = nvgRGB(0x4a, 0x48, 0x42); // past the end of the sequence
+			int rel = note - octave * 12;
+			float x = c * COL_W + 2.5f, w = COL_W - 4.f;
+			if (rel >= 0 && rel < 12) {
+				float y = (11 - rel) * ROW_H + 2.5f;
+				nvgBeginPath(vg);
+				nvgRoundedRect(vg, x, y, w, ROW_H - 4.f, 2.f);
+				if (prob < 1.f) {
+					// a step that may not play is drawn hollow
+					nvgStrokeColor(vg, col);
+					nvgStrokeWidth(vg, 1.5f);
+					nvgStroke(vg);
+				}
+				else {
+					nvgFillColor(vg, col);
+					nvgFill(vg);
+				}
+				if (!inScale(note, scale, root)) {
+					// not in the scale: a mark showing which way it will be pulled
+					int to = snapToScale(note, scale, root);
+					nvgBeginPath(vg);
+					float cx = x + w / 2.f, cy = y + (ROW_H - 4.f) / 2.f, d = to < note ? 2.5f : -2.5f;
+					nvgMoveTo(vg, cx - 3.f, cy - d);
+					nvgLineTo(vg, cx + 3.f, cy - d);
+					nvgLineTo(vg, cx, cy + d);
+					nvgClosePath(vg);
+					nvgFillColor(vg, prob < 1.f ? col : INK);
+					nvgFill(vg);
+				}
+			}
+			else {
+				// the note is in another octave: a small arrow at the edge it lies beyond
+				float cx = x + w / 2.f, y = rel >= 12 ? 3.f : box.size.y - 3.f, d = rel >= 12 ? 5.f : -5.f;
+				nvgBeginPath(vg);
+				nvgMoveTo(vg, cx, y);
+				nvgLineTo(vg, cx - 4.f, y + d);
+				nvgLineTo(vg, cx + 4.f, y + d);
+				nvgClosePath(vg);
+				nvgFillColor(vg, col);
+				nvgFill(vg);
+			}
+		}
+		// past the end of the sequence
+		if (length < MAX_STEPS) {
+			nvgBeginPath(vg);
+			nvgRect(vg, length * COL_W, 0.f, box.size.x - length * COL_W, box.size.y);
+			nvgFillColor(vg, nvgRGBA(0, 0, 0, 0x90));
+			nvgFill(vg);
+		}
+		nvgResetScissor(vg);
+		nvgRestore(vg);
+	}
+};
+
+struct LaneDisplay : DragSurface {
+	const char* editName() override { return "edit step lane"; }
+
+	float& value(Step& s) {
+		return module->lane == Endebyrdnes::LANE_GATE ? s.gate : (module->lane == Endebyrdnes::LANE_PROB ? s.prob : s.vel);
+	}
+	void set(Vec pos) {
+		if (pos.x < 0.f || pos.x >= box.size.x)
+			return;
+		Step& s = module->steps[clamp((int) (pos.x / COL_W), 0, MAX_STEPS - 1)];
+		float v = clamp(1.f - (pos.y - 2.f) / (box.size.y - 4.f), 0.f, 1.f);
+		value(s) = v > 0.97f ? 1.f : (v < 0.03f ? 0.f : v);
+	}
+	void press(Vec pos, int button) override {
+		if (button == GLFW_MOUSE_BUTTON_RIGHT) {
+			// back to what a fresh step has
+			Step& s = module->steps[clamp((int) (pos.x / COL_W), 0, MAX_STEPS - 1)];
+			Step fresh;
+			value(s) = module->lane == Endebyrdnes::LANE_VEL ? fresh.vel : 1.f;
+			return;
+		}
+		set(pos);
+	}
+	void drag(Vec pos) override { set(pos); }
+
+	void drawLayer(const DrawArgs& args, int layer) override {
+		if (layer != 1)
+			return;
+		NVGcontext* vg = args.vg;
+		int length = module ? module->length() : MAX_STEPS;
+		int playing = module ? module->player.current : -1;
+		bool running = !module || module->params[Endebyrdnes::RUN_PARAM].getValue() > 0.5f;
+		for (int c = 0; c < MAX_STEPS; c++) {
+			float v = 0.8f;
+			bool active = true;
+			if (module) {
+				v = value(module->steps[c]);
+				active = module->steps[c].active;
+			}
+			else {
+				active = DEMO_NOTES[c] >= 0;
+				v = 0.45f + 0.5f * ((c * 7) % 5) / 4.f;
+			}
+			float x = c * COL_W + 2.5f, w = COL_W - 4.f, full = box.size.y - 4.f;
+			nvgBeginPath(vg);
+			nvgRoundedRect(vg, x, 2.f, w, full, 1.5f);
+			nvgFillColor(vg, nvgRGB(0x12, 0x12, 0x10));
+			nvgFill(vg);
+			float h = std::max(1.5f, full * v);
+			NVGcolor col = (c == playing && running && active) ? BLOOD : (active ? BONE : nvgRGB(0x5a, 0x57, 0x50));
+			if (c >= length)
+				col = nvgRGB(0x33, 0x32, 0x2e);
+			nvgBeginPath(vg);
+			nvgRoundedRect(vg, x, 2.f + full - h, w, h, 1.5f);
+			nvgFillColor(vg, col);
+			nvgFill(vg);
+		}
+	}
+};
+
+// A box in the header showing one setting; a click lists the choices.
+struct SettingButton : OpaqueWidget {
+	Endebyrdnes* module = NULL;
+	int paramId = 0;
+	std::string label;
+	std::string fallback; // shown in the module browser
+	std::string (*shortName)(int) = NULL;
+
+	void drawBox(NVGcontext* vg) {
+		nvgBeginPath(vg);
+		nvgRoundedRect(vg, 0.5f, 0.5f, box.size.x - 1.f, box.size.y - 1.f, 2.5f);
+		nvgFillColor(vg, nvgRGB(0, 0, 0));
+		nvgFill(vg);
+		nvgStrokeColor(vg, EDGE);
+		nvgStrokeWidth(vg, 1.f);
+		nvgStroke(vg);
+	}
+	void draw(const DrawArgs& args) override {
+		NVGcontext* vg = args.vg;
+		drawBox(vg);
+		int font = fontHandle();
+		if (font < 0)
+			return;
+		std::string value = fallback;
+		if (module && shortName)
+			value = shortName((int) std::round(module->params[paramId].getValue()));
+		nvgFontFaceId(vg, font);
+		nvgFontSize(vg, 6.4f);
+		nvgTextLetterSpacing(vg, 1.5f);
+		nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+		nvgFillColor(vg, ASH);
+		float end = nvgText(vg, 7.f, box.size.y / 2.f + 0.5f, label.c_str(), NULL);
+		nvgFillColor(vg, BONE);
+		nvgText(vg, end + 5.f, box.size.y / 2.f + 0.5f, value.c_str(), NULL);
+	}
+	void onButton(const ButtonEvent& e) override {
+		if (e.action != GLFW_PRESS || !module)
+			return;
+		e.consume(this);
+		ParamQuantity* pq = module->paramQuantities[paramId];
+		SwitchQuantity* sq = dynamic_cast<SwitchQuantity*>(pq);
+		if (!sq)
+			return;
+		ui::Menu* menu = createMenu();
+		menu->addChild(createMenuLabel(pq->name));
+		for (int i = 0; i < (int) sq->labels.size(); i++) {
+			menu->addChild(createCheckMenuItem(sq->labels[i], "",
+				[=]() { return (int) std::round(pq->getValue()) == i; },
+				[=]() {
+					float old = pq->getValue();
+					pq->setValue(i);
+					history::ParamChange* h = new history::ParamChange;
+					h->name = "change " + pq->name;
+					h->moduleId = pq->module->id;
+					h->paramId = pq->paramId;
+					h->oldValue = old;
+					h->newValue = i;
+					APP->history->push(h);
+				}));
+		}
+	}
+};
+
+// The octave on show: the left half goes down, the right half up.
+struct OctaveButton : SettingButton {
+	void draw(const DrawArgs& args) override {
+		NVGcontext* vg = args.vg;
+		drawBox(vg);
+		int font = fontHandle();
+		if (font < 0)
+			return;
+		int octave = module ? module->viewOctave : 4;
+		float cy = box.size.y / 2.f;
+		nvgFillColor(vg, octave > MIN_OCTAVE ? BONE : EDGE);
+		nvgBeginPath(vg);
+		nvgMoveTo(vg, 7.f, cy);
+		nvgLineTo(vg, 12.f, cy - 3.5f);
+		nvgLineTo(vg, 12.f, cy + 3.5f);
+		nvgClosePath(vg);
+		nvgFill(vg);
+		nvgFillColor(vg, octave < MAX_OCTAVE ? BONE : EDGE);
+		nvgBeginPath(vg);
+		nvgMoveTo(vg, box.size.x - 7.f, cy);
+		nvgLineTo(vg, box.size.x - 12.f, cy - 3.5f);
+		nvgLineTo(vg, box.size.x - 12.f, cy + 3.5f);
+		nvgClosePath(vg);
+		nvgFill(vg);
+		nvgFontFaceId(vg, font);
+		nvgFontSize(vg, 6.4f);
+		nvgTextLetterSpacing(vg, 1.5f);
+		nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+		std::string low = string::f("C%d", octave);
+		float bounds[4];
+		std::string all = "OCTAVE " + low;
+		nvgTextBounds(vg, 0.f, 0.f, all.c_str(), NULL, bounds);
+		float x = box.size.x / 2.f - (bounds[2] - bounds[0]) / 2.f;
+		nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+		nvgFillColor(vg, ASH);
+		float end = nvgText(vg, x, cy + 0.5f, "OCTAVE", NULL);
+		nvgFillColor(vg, BONE);
+		nvgText(vg, end + 5.f, cy + 0.5f, low.c_str(), NULL);
+	}
+	void onButton(const ButtonEvent& e) override {
+		if (e.action != GLFW_PRESS || e.button != GLFW_MOUSE_BUTTON_LEFT || !module)
+			return;
+		e.consume(this);
+		module->viewOctave = clamp(module->viewOctave + (e.pos.x < box.size.x / 2.f ? -1 : 1), MIN_OCTAVE, MAX_OCTAVE);
+	}
+};
+
+struct LaneTab : OpaqueWidget {
+	Endebyrdnes* module = NULL;
+	int lane = 0;
+	const char* text = "";
+	void draw(const DrawArgs& args) override {
+		NVGcontext* vg = args.vg;
+		bool on = module ? module->lane == lane : lane == 0;
+		if (on) {
+			nvgBeginPath(vg);
+			nvgRoundedRect(vg, 0.f, 0.f, box.size.x, box.size.y, 2.5f);
+			nvgFillColor(vg, BONE);
+			nvgFill(vg);
+		}
+		int font = fontHandle();
+		if (font < 0)
+			return;
+		nvgFontFaceId(vg, font);
+		nvgFontSize(vg, 6.4f);
+		nvgTextLetterSpacing(vg, 1.5f);
+		nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+		nvgFillColor(vg, on ? INK : ASH);
+		nvgText(vg, box.size.x / 2.f + 0.75f, box.size.y / 2.f + 0.5f, text, NULL);
+	}
+	void onButton(const ButtonEvent& e) override {
+		if (e.action == GLFW_PRESS && e.button == GLFW_MOUSE_BUTTON_LEFT && module) {
+			module->lane = lane;
+			e.consume(this);
+		}
+	}
+};
+
+struct EndebyrdnesLabels : TransparentWidget {
+	void draw(const DrawArgs& args) override {
+		NVGcontext* vg = args.vg;
+		int font = fontHandle();
+		if (font < 0)
+			return;
+		nvgSave(vg);
+		nvgFontFaceId(vg, font);
+
+		std::shared_ptr<window::Image> logo = APP->window->loadImage(asset::plugin(pluginInstance, "res/raskeld-logo.png"));
+		if (logo && logo->handle >= 0) {
+			int iw = 0, ih = 0;
+			nvgImageSize(vg, logo->handle, &iw, &ih);
+			if (iw > 0 && ih > 0) {
+				const float w = 44.f, h = w * ih / iw;
+				const float x = 240.f - w / 2.f, y = ROW_IO - 3.f - h / 2.f;
+				nvgBeginPath(vg);
+				nvgRect(vg, x, y, w, h);
+				nvgFillPaint(vg, nvgImagePattern(vg, x, y, w, h, 0.f, logo->handle, 0.92f));
+				nvgFill(vg);
+			}
+		}
+
+		nvgFillColor(vg, BONE);
+		nvgFontSize(vg, 13.f);
+		nvgTextLetterSpacing(vg, 6.f);
+		nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE);
+		float end = nvgText(vg, 16.f, 21.f, "ENDEBYRDNES", NULL);
+		nvgFontSize(vg, 6.2f);
+		nvgTextLetterSpacing(vg, 2.2f);
+		nvgFillColor(vg, ASH);
+		nvgText(vg, end + 8.f, 21.f, "NOTE SEQUENCER", NULL);
+		nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_BASELINE);
+		nvgText(vg, 406.f, 21.f, "RASKELD MODULAR", NULL);
+
+		nvgFillColor(vg, BONE);
+		nvgFontSize(vg, 6.4f);
+		nvgTextLetterSpacing(vg, 1.5f);
+		nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_BASELINE);
+		static const struct { float x; const char* text; } names[] = {
+			{30.f, "CLOCK"}, {68.f, "RESET"}, {106.f, "RUN"}, {150.f, "STEPS"}, {194.f, "GATE"},
+		};
+		for (const auto& n : names)
+			nvgText(vg, n.x + 0.75f, ROW_IO - 17.5f, n.text, NULL);
+		nvgFillColor(vg, INK);
+		static const struct { float x; const char* text; } outs[] = {{293.f, "V/OCT"}, {326.f, "GATE"}, {359.f, "TRIG"}, {392.f, "VEL"}};
+		nvgTextLetterSpacing(vg, 1.f);
+		for (const auto& n : outs)
+			nvgText(vg, n.x + 0.5f, ROW_IO - 17.5f, n.text, NULL);
+		nvgRestore(vg);
+	}
+};
+
+std::string modeText(int v) { return modeShort(v); }
+std::string rootText(int v) { return noteName(v); }
+std::string scaleText(int v) { return scaleShort(v); }
+
+} // namespace
+
+struct EndebyrdnesWidget : ModuleWidget {
+	EndebyrdnesWidget(Endebyrdnes* module) {
+		setModule(module);
+		setPanel(createPanel(asset::plugin(pluginInstance, "res/Endebyrdnes.svg")));
+
+		addChild(createWidget<ScrewBlack>(Vec(RACK_GRID_WIDTH, 0)));
+		addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
+		addChild(createWidget<ScrewBlack>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
+		addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
+
+		EndebyrdnesLabels* labels = new EndebyrdnesLabels;
+		labels->box.size = box.size;
+		addChild(labels);
+
+		// header: how it plays, and which octave the grid shows
+		struct Head { float x, w; int param; const char* label; const char* fallback; std::string (*name)(int); };
+		static const Head heads[3] = {
+			{LEFT, 86.f, Endebyrdnes::MODE_PARAM, "PLAY", "FWD", modeText},
+			{LEFT + 92.f, 66.f, Endebyrdnes::ROOT_PARAM, "ROOT", "C", rootText},
+			{LEFT + 164.f, 124.f, Endebyrdnes::SCALE_PARAM, "SCALE", "MIN PENT", scaleText},
+		};
+		for (const Head& h : heads) {
+			SettingButton* b = new SettingButton;
+			b->module = module;
+			b->paramId = h.param;
+			b->label = h.label;
+			b->fallback = h.fallback;
+			b->shortName = h.name;
+			b->box.pos = Vec(h.x, HEAD_Y);
+			b->box.size = Vec(h.w, HEAD_H);
+			addChild(b);
+		}
+		OctaveButton* oct = new OctaveButton;
+		oct->module = module;
+		oct->box.pos = Vec(LEFT + 294.f, HEAD_Y);
+		oct->box.size = Vec(98.f, HEAD_H);
+		addChild(oct);
+
+		GridDisplay* grid = new GridDisplay;
+		grid->module = module;
+		grid->box.pos = Vec(LEFT, GRID_Y);
+		grid->box.size = Vec(WIDTH, GRID_H);
+		addChild(grid);
+
+		static const char* const tabNames[3] = {"VEL", "GATE", "PROB"};
+		for (int i = 0; i < 3; i++) {
+			LaneTab* tab = new LaneTab;
+			tab->module = module;
+			tab->lane = i;
+			tab->text = tabNames[i];
+			tab->box.pos = Vec(LEFT + i * (TAB_W + 4.f), TAB_Y);
+			tab->box.size = Vec(TAB_W, TAB_H);
+			addChild(tab);
+		}
+		LaneDisplay* lane = new LaneDisplay;
+		lane->module = module;
+		lane->box.pos = Vec(LEFT, LANE_Y);
+		lane->box.size = Vec(WIDTH, LANE_H);
+		addChild(lane);
+
+		addInput(createInputCentered<PJ301MPort>(Vec(30.f, ROW_IO), module, Endebyrdnes::CLOCK_INPUT));
+		addInput(createInputCentered<PJ301MPort>(Vec(68.f, ROW_IO), module, Endebyrdnes::RESET_INPUT));
+		addParam(createLightParamCentered<VCVLightLatch<MediumSimpleLight<TEBloodLight<>>>>(Vec(106.f, ROW_IO), module, Endebyrdnes::RUN_PARAM, Endebyrdnes::RUN_LIGHT));
+		addParam(createParamCentered<RoundBlackKnob>(Vec(150.f, ROW_IO), module, Endebyrdnes::STEPS_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(Vec(194.f, ROW_IO), module, Endebyrdnes::GATE_PARAM));
+		static const float outX[4] = {293.f, 326.f, 359.f, 392.f};
+		for (int i = 0; i < 4; i++)
+			addOutput(createOutputCentered<PJ301MPort>(Vec(outX[i], ROW_IO), module, Endebyrdnes::PITCH_OUTPUT + i));
+	}
+
+#ifdef MOVEMENTS_SELFTEST
+	// Rack does not run modules without an audio device, so in a self-test
+	// build the first frame drives the module's own process() and writes what
+	// happened to endebyrdnes-selftest.log in the Rack user folder.
+	bool tested = false;
+	void step() override {
+		ModuleWidget::step();
+		Endebyrdnes* m = dynamic_cast<Endebyrdnes*>(module);
+		if (!m || tested)
+			return;
+		tested = true;
+		FILE* log = std::fopen(asset::user("endebyrdnes-selftest.log").c_str(), "w");
+		if (!log)
+			return;
+		int checks = 0, failures = 0;
+		auto check = [&](bool ok, const char* what) {
+			checks++;
+			if (!ok)
+				failures++;
+			std::fprintf(log, "%s  %s\n", ok ? "ok  " : "FAIL", what);
+		};
+		m->onReset();
+		for (int i = 0; i < 4; i++) {
+			m->steps[i].active = i != 2;
+			m->steps[i].note = NOTE_C4 + 12 * i / 2 + (i == 1 ? 1 : 0); // C4, F#4+... step 2 is C#-ish
+		}
+		m->steps[1].note = NOTE_C4 + 1; // C#4: pulled to C in C major
+		m->steps[3].note = NOTE_C4 + 12;
+		m->params[Endebyrdnes::STEPS_PARAM].setValue(4.f);
+		m->params[Endebyrdnes::SCALE_PARAM].setValue(SCALE_MAJOR);
+		m->params[Endebyrdnes::GATE_PARAM].setValue(0.5f);
+		Module::ProcessArgs args;
+		args.sampleRate = 48000.f;
+		args.sampleTime = 1.f / 48000.f;
+		args.frame = 0;
+		std::string order;
+		std::vector<float> pitches;
+		int gates = 0, triggers = 0, gateSamples = 0;
+		bool lastGate = false, lastTrig = false;
+		for (int clock = 0; clock < 9; clock++) {
+			for (int i = 0; i < 4800; i++) { // a clock every tenth of a second
+				m->inputs[Endebyrdnes::CLOCK_INPUT].setVoltage(i >= 100 && i < 580 ? 10.f : 0.f); // low first, as a real clock is
+				m->process(args);
+				args.frame++;
+				bool gate = m->outputs[Endebyrdnes::GATE_OUTPUT].getVoltage() > 5.f;
+				bool trig = m->outputs[Endebyrdnes::TRIG_OUTPUT].getVoltage() > 5.f;
+				gates += gate && !lastGate;
+				triggers += trig && !lastTrig;
+				if (clock == 8)
+					gateSamples += gate;
+				lastGate = gate;
+				lastTrig = trig;
+				if (i == 110) {
+					order += (char) ('1' + m->player.current);
+					pitches.push_back(m->outputs[Endebyrdnes::PITCH_OUTPUT].getVoltage());
+				}
+			}
+		}
+		check(order == "123412341", ("clocked in Rack, it steps 1 2 3 4 and round again: " + order).c_str());
+		check(pitches.size() == 9 && std::fabs(pitches[0]) < 1e-4f && std::fabs(pitches[1]) < 1e-4f && std::fabs(pitches[3] - 1.f) < 1e-4f,
+		      "V/OCT: C4 is 0 V, C#4 is pulled to C in C major, C5 is 1 V");
+		check(std::fabs(pitches[2] - pitches[1]) < 1e-4f, "a rest leaves the pitch where it was");
+		check(gates == 7 && triggers == 7, string::f("three notes a round: 7 gates and 7 triggers in 9 clocks (got %d, %d)", gates, triggers).c_str());
+		check(std::abs(gateSamples - 2400) < 30, string::f("GATE at 50%%: the gate is up for half a step (%d of 4800 samples)", gateSamples).c_str());
+		check(std::fabs(m->outputs[Endebyrdnes::VEL_OUTPUT].getVoltage() - 8.f) < 1e-3f, "VEL: 80% is 8 V");
+		m->inputs[Endebyrdnes::RESET_INPUT].setVoltage(10.f);
+		m->process(args);
+		m->inputs[Endebyrdnes::RESET_INPUT].setVoltage(0.f);
+		m->inputs[Endebyrdnes::CLOCK_INPUT].setVoltage(10.f);
+		m->process(args);
+		check(m->player.current == 0, "RESET: the next clock plays the first step");
+		m->params[Endebyrdnes::RUN_PARAM].setValue(0.f);
+		for (int i = 0; i < 9600; i++) {
+			m->inputs[Endebyrdnes::CLOCK_INPUT].setVoltage(i % 4800 < 480 && i > 100 ? 10.f : 0.f);
+			m->process(args);
+		}
+		check(m->player.current == 0 && m->outputs[Endebyrdnes::GATE_OUTPUT].getVoltage() == 0.f, "RUN off: clocks are ignored and the gate is down");
+		json_t* saved = m->toJson();
+		m->onReset();
+		m->fromJson(saved);
+		json_decref(saved);
+		check(m->steps[3].active && m->steps[3].note == NOTE_C4 + 12 && !m->steps[2].active && m->length() == 4, "saved and loaded, the pattern comes back");
+		m->onReset();
+		m->params[Endebyrdnes::RUN_PARAM].setValue(1.f);
+		m->params[Endebyrdnes::STEPS_PARAM].setValue(16.f);
+		m->params[Endebyrdnes::SCALE_PARAM].setValue(SCALE_CHROMATIC);
+		m->inputs[Endebyrdnes::CLOCK_INPUT].setVoltage(0.f);
+		std::fprintf(log, "SELFTEST DONE: %d checks, %d failed\n", checks, failures);
+		std::fclose(log);
+	}
+#endif
+
+	void appendContextMenu(Menu* menu) override {
+		Endebyrdnes* m = dynamic_cast<Endebyrdnes*>(module);
+		if (!m)
+			return;
+		menu->addChild(new MenuSeparator);
+		menu->addChild(createMenuItem("Clear sequence", "", [=]() {
+			EditScope edit(m, "clear sequence");
+			m->clearSequence();
+			edit.finish();
+		}));
+		menu->addChild(createMenuItem("Reset velocity, gate and probability", "", [=]() {
+			EditScope edit(m, "reset step properties");
+			m->resetStepProperties();
+			edit.finish();
+		}));
+	}
+};
+
+Model* modelEndebyrdnes = createModel<Endebyrdnes, EndebyrdnesWidget>("Endebyrdnes");

@@ -130,6 +130,23 @@ Plug into OUT L alone for the mono voice. With R plugged in as well it plays in 
 
 TRIG pings the gate; with nothing plugged into it the gate stands open and the voice drones. CLOCK only sets the LFOs' tempo. The number of channels at V/OCT sets the number of voices, up to 16.
 
+## Endebyrdnes: a note sequencer
+
+The plugin's third module is a sixteen-step note sequencer drawn as a grid: steps run left to right, the twelve notes of one octave bottom to top, and each step holds one note or a rest. (The name is Old English for order or sequence.) It is a rebuild, in the Raskeld style, of an earlier module of the author's called MonoGrid.
+
+| Where | What it does |
+|---|---|
+| The grid | Click a square to put that step's note there; click a note to remove it. Drag to draw several steps. Right-click removes a step's note |
+| PLAY | Forward, reverse, ping-pong, random, or random walk (to a neighbouring step each time) |
+| ROOT, SCALE | Rows in the scale are lighter, the root's lightest. A note outside the scale is marked with an arrow and plays as the nearest note in it, so changing the scale re-tunes the pattern without losing it |
+| OCTAVE | Which octave the grid shows. Notes in other octaves show as arrows at the top or bottom edge |
+| VEL, GATE, PROB | Choose what the bars under the grid show and set, one per step: velocity, the step's share of the gate length, and the chance that it plays. Drag across them; right-click puts one back. A step that may not play is drawn hollow |
+| STEPS | Sequence length, 1 to 16 |
+| GATE | Gate length as a share of the time between clocks. At 100% a note runs into the next one (tied), though TRIG still fires |
+| RUN | Stops and starts it; stopped, clocks are ignored |
+
+Inputs: CLOCK (each pulse plays the next step) and RESET (the next clock plays the first step). Outputs: V/OCT, GATE, TRIG and VEL (0 to 10 V). Edits can be undone with Rack's undo. The module's menu has Clear sequence and Reset velocity, gate and probability; Rack's Randomize makes a pattern in the scale and octave on show.
+
 ## Layout
 
 | Path | Contents |
@@ -142,7 +159,9 @@ TRIG pings the gate; with nothing plugged into it the gate stands open and the v
 | `src/Expander.*` | The expander module and its panel |
 | `src/voice/` | Guthan's sound engine. No Rack dependencies; unit-tested in `test/test_guthan.cpp` |
 | `src/Guthan.cpp` | The Guthan module: panel, jacks, polyphony |
-| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg` | Panel artwork (shapes only; lettering is drawn in code) |
+| `src/seq/` | Endebyrdnes's sequencer. No Rack dependencies; unit-tested in `test/test_endebyrdnes.cpp` |
+| `src/Endebyrdnes.cpp` | The Endebyrdnes module: grid, lanes, panel |
+| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg` | Panel artwork (shapes only; lettering is drawn in code) |
 | `res/guthan-figure.png` | The linoprint behind Guthan's panel (by Jonathan Davies), pale on transparent, drawn faintly in code |
 | `res/raskeld-logo.png` | The Raskeld logo, white on transparent, drawn on the panel in code |
 

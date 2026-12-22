@@ -47,6 +47,14 @@
         "Quantizer",
         "Polyphonic"
       ]
+    },
+    {
+      "slug": "Endebyrdnes",
+      "name": "Endebyrdnes",
+      "description": "A sixteen-step note sequencer drawn as a grid: one note per step, with per-step velocity, gate length and probability, five playback modes and a scale and root that the notes are held to",
+      "tags": [
+        "Sequencer"
+      ]
     }
   ]
 }

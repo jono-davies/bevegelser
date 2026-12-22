@@ -7,3 +7,4 @@ extern Plugin* pluginInstance;
 extern Model* modelMovements;
 extern Model* modelMovementsExpander;
 extern Model* modelGuthan;
+extern Model* modelEndebyrdnes;

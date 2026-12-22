@@ -1,0 +1,177 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Jonathan Davies (Raskeld Modular)
+// Tests for Endebyrdnes's sequencer (src/seq).
+#include "../src/seq/Endebyrdnes.hpp"
+#include <cmath>
+#include <cstdio>
+#include <string>
+#include <vector>
+using namespace endeb;
+
+static int checks = 0, failures = 0;
+static void check(bool ok, const char* what) {
+	checks++;
+	if (!ok) {
+		failures++;
+		std::printf("FAIL  %s\n", what);
+	}
+}
+static bool near(float a, float b, float tol = 1e-4f) { return std::fabs(a - b) <= tol; }
+
+static const float SR = 48000.f;
+static void run(Player& p, float seconds) {
+	for (int i = 0; i < (int) (seconds * SR); i++)
+		p.process(1.f / SR);
+}
+// The order of steps over some clocks.
+static std::string order(int length, int mode, int clocks, uint32_t seed = 1) {
+	Step steps[MAX_STEPS];
+	Player p;
+	p.rng.seed(seed);
+	std::string s;
+	for (int i = 0; i < clocks; i++) {
+		p.clock(steps, length, mode, SCALE_CHROMATIC, 0, 0.5f);
+		s += (char) ('a' + p.current);
+	}
+	return s;
+}
+
+int main() {
+	// ---- scales
+	check(inScale(48, SCALE_MAJOR, 0) && !inScale(49, SCALE_MAJOR, 0) && inScale(49, SCALE_MAJOR, 1), "scales: C is in C major, C# is not, but it is in C# major");
+	check(snapToScale(49, SCALE_MAJOR, 0) == 48 && snapToScale(54, SCALE_MAJOR, 0) == 53 && snapToScale(51, SCALE_MAJOR, 0) == 50,
+	      "notes outside the scale go to the nearest inside, the lower on a tie");
+	bool all = true;
+	for (int sc = 0; sc < NUM_SCALES; sc++)
+		for (int root = 0; root < 12; root++)
+			for (int n = 0; n < 108; n++) {
+				int q = snapToScale(n, sc, root);
+				all = all && inScale(q, sc, root) && std::abs(q - n) <= 3 && snapToScale(q, sc, root) == q;
+			}
+	check(all, "every scale and root: lands in the scale within three semitones and stays there");
+	check(snapToScale(61, SCALE_CHROMATIC, 5) == 61, "chromatic changes nothing");
+	check(near(noteVolts(48), 0.f) && near(noteVolts(60), 1.f) && near(noteVolts(41), -7.f / 12.f), "C4 is 0 V, one volt per octave");
+
+	// ---- order of play
+	check(order(4, MODE_FORWARD, 9) == "abcdabcda", "forward: first to last, round again");
+	check(order(4, MODE_REVERSE, 9) == "dcbadcbad", "reverse: last to first");
+	check(order(4, MODE_PINGPONG, 10) == "abcdcbabcd", "ping-pong: there and back without repeating the ends");
+	check(order(1, MODE_PINGPONG, 3) == "aaa" && order(2, MODE_PINGPONG, 4) == "abab", "ping-pong with one or two steps");
+	{
+		std::string r = order(8, MODE_RANDOM, 400);
+		int count[8] = {};
+		for (char c : r) count[c - 'a']++;
+		bool spread = true;
+		for (int c : count) spread = spread && c > 20;
+		check(spread && order(8, MODE_RANDOM, 400, 2) != r, "random: every step gets its turn, differently each time");
+		std::string w = order(8, MODE_WALK, 400);
+		bool stepwise = w[0] == 'a';
+		bool ups = false, downs = false;
+		for (size_t i = 1; i < w.size(); i++) {
+			int d = (w[i] - w[i - 1] + 8) % 8;
+			stepwise = stepwise && (d == 1 || d == 7);
+			ups = ups || d == 1;
+			downs = downs || d == 7;
+		}
+		check(stepwise && ups && downs, "random walk: always to a neighbouring step, either way, wrapping at the ends");
+	}
+	{
+		// shortening the sequence while it plays
+		Step steps[MAX_STEPS];
+		Player p;
+		for (int i = 0; i < 7; i++) p.clock(steps, 16, MODE_FORWARD, 0, 0, 0.5f);
+		check(p.current == 6, "(seven clocks in, it is on step 7)");
+		p.clock(steps, 4, MODE_FORWARD, 0, 0, 0.5f);
+		check(p.current == 0, "shortened past where it is, forward starts again from the first step");
+		p.reset();
+		p.clock(steps, 4, MODE_FORWARD, 0, 0, 0.5f);
+		check(p.current == 0, "after a reset the next clock plays the first step");
+		p.clock(steps, 4, MODE_FORWARD, 0, 0, 0.5f);
+		p.reset();
+		p.clock(steps, 4, MODE_REVERSE, 0, 0, 0.5f);
+		check(p.current == 3, "in reverse, a reset goes to the last step");
+	}
+
+	// ---- what a step puts out
+	{
+		Step steps[MAX_STEPS];
+		steps[0].active = true; steps[0].note = 60; steps[0].vel = 0.5f;
+		steps[2].active = true; steps[2].note = 49; steps[2].vel = 1.f; steps[2].gate = 0.5f;
+		Player p;
+		// a clock every 0.25 s, GATE knob at 50%
+		p.clock(steps, 4, MODE_FORWARD, SCALE_MAJOR, 0, 0.5f);
+		check(p.gate && p.trigger() && near(p.pitch, 1.f) && near(p.vel, 5.f), "a step plays: gate and trigger up, its pitch and velocity at the outputs");
+		run(p, 0.0015f);
+		check(p.gate && !p.trigger(), "the trigger lasts a millisecond");
+		run(p, 0.2485f);
+		p.clock(steps, 4, MODE_FORWARD, SCALE_MAJOR, 0, 0.5f); // step 2: a rest
+		check(!p.gate && !p.trigger() && near(p.pitch, 1.f) && near(p.vel, 5.f), "a rest: no gate or trigger, pitch and velocity stay where they were");
+		run(p, 0.25f);
+		p.clock(steps, 4, MODE_FORWARD, SCALE_MAJOR, 0, 0.5f); // step 3
+		check(p.gate && near(p.pitch, 0.f) && near(p.vel, 10.f), "the next note: C# is pulled into C major");
+		// gate length: period 0.25 s x knob 0.5 x the step's 0.5 = 62.5 ms
+		run(p, 0.060f);
+		bool stillUp = p.gate;
+		run(p, 0.005f);
+		check(stillUp && !p.gate, "GATE: the knob's share of the clock, times the step's own share");
+		p.clock(steps, 4, MODE_FORWARD, SCALE_CHROMATIC, 0, 0.5f);
+		run(p, 0.25f);
+		p.clock(steps, 4, MODE_FORWARD, SCALE_CHROMATIC, 0, 0.5f);
+		p.clock(steps, 4, MODE_FORWARD, SCALE_CHROMATIC, 0, 0.5f);
+		p.clock(steps, 4, MODE_FORWARD, SCALE_CHROMATIC, 0, 0.5f);
+		check(near(p.pitch, 1.f / 12.f), "with the scale chromatic the same step plays its own C#");
+	}
+	{
+		// full-length gates tie
+		Step steps[MAX_STEPS];
+		steps[0].active = steps[1].active = true;
+		steps[3].active = true; steps[3].gate = 0.5f;
+		Player p;
+		p.clock(steps, 4, MODE_FORWARD, 0, 0, 1.f);
+		run(p, 0.2f);
+		check(p.gate, "GATE at full: the gate is still up when the next clock comes");
+		p.clock(steps, 4, MODE_FORWARD, 0, 0, 1.f);
+		check(p.gate && p.trigger(), "into another note it stays up (tied), and the trigger still fires");
+		run(p, 0.2f);
+		p.clock(steps, 4, MODE_FORWARD, 0, 0, 1.f); // rest
+		check(!p.gate, "into a rest it drops");
+		run(p, 0.2f);
+		p.clock(steps, 4, MODE_FORWARD, 0, 0, 1.f); // step 4, half length
+		run(p, 0.15f);
+		check(!p.gate, "a step with a shorter gate of its own is not tied");
+		Player q;
+		q.clock(steps, 4, MODE_FORWARD, 0, 0, 1.f);
+		run(q, 0.2f);
+		q.clock(steps, 4, MODE_FORWARD, 0, 0, 1.f);
+		run(q, 2.f);
+		check(!q.gate, "the clock stops on a tied note: the gate lets go");
+		Player r;
+		r.clock(steps, 4, MODE_FORWARD, 0, 0, 0.f);
+		check(r.gate, "GATE at zero still gives a gate");
+		run(r, 0.002f);
+		check(!r.gate, "of one millisecond");
+	}
+	{
+		// probability
+		Step steps[MAX_STEPS];
+		steps[0].active = true; steps[0].prob = 0.25f;
+		Player p;
+		int played = 0;
+		for (int i = 0; i < 4000; i++) {
+			p.clock(steps, 1, MODE_FORWARD, 0, 0, 0.5f);
+			if (p.trigger()) played++;
+			run(p, 0.002f);
+		}
+		check(played > 850 && played < 1150, "PROB at 25%: the step plays about one time in four");
+		steps[0].prob = 0.f;
+		played = 0;
+		for (int i = 0; i < 200; i++) { p.clock(steps, 1, MODE_FORWARD, 0, 0, 0.5f); if (p.trigger()) played++; run(p, 0.002f); }
+		check(played == 0, "at zero, never");
+		steps[0].prob = 1.f;
+		played = 0;
+		for (int i = 0; i < 200; i++) { p.clock(steps, 1, MODE_FORWARD, 0, 0, 0.5f); if (p.trigger()) played++; run(p, 0.002f); }
+		check(played == 200, "at full, always");
+	}
+	std::printf("%d checks, %d failed\n", checks, failures);
+	return failures ? 1 : 0;
+}
