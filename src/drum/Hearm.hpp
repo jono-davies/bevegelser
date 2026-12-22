@@ -100,6 +100,11 @@ private:
 	float source(const Settings& s, float sampleRate); // with the hit's envelope already applied
 };
 
+// Where a voice sits between the two mix outputs: `pan` is -1 (left) to 1
+// (right). In the middle it is as loud on each side as it is in mono, and the
+// two sides' power always adds up to the same.
+void panGains(float pan, float& left, float& right);
+
 // The mix output: a parallel overdrive on the sum, then a soft ceiling near 10 V.
 float overload(float volts, float amount);
 

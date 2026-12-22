@@ -175,10 +175,12 @@ Every voice also has:
 | DRIVE | A lopsided overdrive after the envelope, so the tail cleans up as it dies away |
 | RUST | Holds the sound to a low sample rate (32 kHz down to about 350 Hz) and a few bits (14 down to 5), with nothing smoothing the steps |
 | LEVEL | The voice's loudness, in the mix and at its own output |
+| PAN | Where the voice sits in the stereo mix. A new module has them spread a little, as a kit is seen from the front: kick in the middle, snare just right of it, hat to the right, metal to the left |
+| SOLO | With any solo on, only the soloed voices are heard, at the mix and at their own outputs. The others keep playing underneath, so they come back mid-hit |
 
-Jacks, per voice: TRIG, ACC (0 to 10 V, read at each hit: how hard it lands, which sets both its loudness and how hard it meets the overdrive; full with nothing plugged in), CV for TUNE (1 V/oct), DECAY and the first of the voice's own controls (10 V covers the whole knob), and OUT. The HIT button plays the voice by hand and lights with each hit.
+Jacks, per voice: TRIG, ACC (0 to 10 V, read at each hit: how hard it lands, which sets both its loudness and how hard it meets the overdrive; full with nothing plugged in), CV for TUNE (1 V/oct), DECAY and the first of the voice's own controls (10 V covers the whole knob), and its own output, named after it at the bottom of its column (mono). The HIT button plays the voice by hand and lights with each hit.
 
-MIX carries every voice whose own OUT is not in use, so a voice can be taken out for separate treatment. OVERLOAD overdrives the whole mix, and the mix output leans towards a ceiling of 10 V instead of going past it.
+The mix carries every voice whose own output is not in use, so a voice can be taken out for separate treatment. Plug into L/MONO alone for the mix in mono; with R plugged in as well it is in stereo and the PAN knobs apply. OVERLOAD overdrives the whole mix, and the mix outputs lean towards a ceiling of 10 V instead of going past it.
 
 ## Layout
 
@@ -199,6 +201,7 @@ MIX carries every voice whose own OUT is not in use, so a voice can be taken out
 | `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/Hearm.svg` | Panel artwork (shapes only; lettering is drawn in code) |
 | `res/bevegelser-tree.png` | The linoprint behind Bevegelser's lanes (by Jonathan Davies), prepared and drawn the same way |
 | `res/endebyrdnes-landscape.png` | The linoprint behind Endebyrdnes's grid (by Jonathan Davies), prepared and drawn the same way |
+| `res/hearm-bird.png` | The linoprint behind Hearm's panel (by Jonathan Davies), prepared and drawn the same way |
 | `res/guthan-figure.png` | The linoprint behind Guthan's panel (by Jonathan Davies), pale on transparent, drawn faintly in code |
 | `res/raskeld-logo.png` | The Raskeld logo, white on transparent, drawn on the panel in code |
 

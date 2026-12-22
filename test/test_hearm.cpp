@@ -353,6 +353,31 @@ static void testOverload() {
 	check(overload(1.f, 0.5f) > overload(1.f, 0.2f), "mix: more OVERLOAD, more lift");
 }
 
+static void testPan() {
+	float l = 0.f, r = 0.f;
+	panGains(0.f, l, r);
+	check(near(l, 1.f, 1e-5f) && near(r, 1.f, 1e-5f), "pan: in the middle, each side is as loud as mono");
+	panGains(-1.f, l, r);
+	check(near(l, 1.4142f, 1e-3f) && near(r, 0.f, 1e-5f), "pan: hard left is all on the left");
+	panGains(1.f, l, r);
+	check(near(r, 1.4142f, 1e-3f) && near(l, 0.f, 1e-5f), "pan: hard right is all on the right");
+	panGains(7.f, l, r);
+	check(near(r, 1.4142f, 1e-3f) && near(l, 0.f, 1e-5f), "pan: beyond the range is held at the edge");
+	bool steady = true, mirrored = true, moving = true;
+	float last = 2.f;
+	for (float p = -1.f; p <= 1.f; p += 0.05f) {
+		float l2 = 0.f, r2 = 0.f;
+		panGains(p, l, r);
+		panGains(-p, l2, r2);
+		steady = steady && near(l * l + r * r, 2.f, 1e-4f);
+		mirrored = mirrored && near(l, r2, 1e-5f) && near(r, l2, 1e-5f);
+		moving = moving && l < last;
+		last = l;
+	}
+	check(steady, "pan: the two sides' power adds up to the same everywhere");
+	check(mirrored && moving, "pan: left and right mirror each other, and the left falls steadily as it turns right");
+}
+
 static void testExtremes() {
 	Rng r;
 	r.seed(77u);
@@ -410,6 +435,7 @@ int main(int argc, char** argv) {
 	testMetal();
 	testDamage();
 	testOverload();
+	testPan();
 	testExtremes();
 	if (argc > 1 && std::strcmp(argv[1], "-v") == 0)
 		loudness();

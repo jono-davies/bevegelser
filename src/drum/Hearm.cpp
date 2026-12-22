@@ -303,6 +303,12 @@ float Voice::process(const Settings& s, float sampleRate) {
 
 // ---------------------------------------------------------------- mix
 
+void panGains(float pan, float& left, float& right) {
+	float angle = 0.25f * PI * (std::min(std::max(pan, -1.f), 1.f) + 1.f);
+	left = 1.41421356f * std::cos(angle);
+	right = 1.41421356f * std::sin(angle);
+}
+
 float overload(float volts, float amount) {
 	amount = clamp01(amount);
 	if (amount > 0.f) {
