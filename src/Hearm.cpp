@@ -189,7 +189,7 @@ const float KNOB_Y[5] = {70.f, 106.f, 142.f, 178.f, 214.f};
 const float ROW_TRIG = 258.f, ROW_CV = 295.f, ROW_IO = 348.f;
 const float MIX_X = 378.f, ROW_LEFT = 300.f; // the mix's two outputs are one above the other
 const float PRINT_STRENGTH = 0.11f;          // how visible the background print is, 0 to 1
-const float PRINT_W = 404.f, PRINT_Y = 14.f; // its width on the panel, and where its top edge falls
+const float PRINT_TOP = 35.f, PRINT_BOTTOM = 310.f; // it stands whole between these, behind the voices' controls
 
 float columnX(int k) { return COLUMN_X + COLUMN_W * k; }
 
@@ -211,22 +211,18 @@ struct HearmLabels : TransparentWidget {
 		const NVGcolor ash = nvgRGB(0x7a, 0x76, 0x6c);
 		const NVGcolor ink = nvgRGB(0x0b, 0x0b, 0x0b);
 
-		// The linoprint behind everything, pale on the black and very faint. It
-		// is as wide as the panel, so only a band of its height shows.
+		// The linoprint, whole, behind the four voices' controls: pale on the black and very faint.
 		std::shared_ptr<window::Image> print = APP->window->loadImage(asset::plugin(pluginInstance, "res/hearm-bird.png"));
 		if (print && print->handle >= 0) {
 			int iw = 0, ih = 0;
 			nvgImageSize(vg, print->handle, &iw, &ih);
 			if (iw > 0 && ih > 0) {
-				const float w = PRINT_W, h = w * ih / iw;
-				const float x = (box.size.x - w) / 2.f, y = PRINT_Y;
-				nvgSave(vg);
-				nvgIntersectScissor(vg, 8.f, 34.f, box.size.x - 16.f, 340.f);
+				const float h = PRINT_BOTTOM - PRINT_TOP, w = h * iw / ih;
+				const float x = COLUMN_X + 2.f * COLUMN_W - w / 2.f, y = PRINT_TOP;
 				nvgBeginPath(vg);
 				nvgRect(vg, x, y, w, h);
 				nvgFillPaint(vg, nvgImagePattern(vg, x, y, w, h, 0.f, print->handle, PRINT_STRENGTH));
 				nvgFill(vg);
-				nvgRestore(vg);
 			}
 		}
 
