@@ -38,6 +38,7 @@ struct Hearm : Module {
 		CLOCK_INPUT, RUN_INPUT, RATE_INPUT, PREV_INPUT, NEXT_INPUT, PATTERN_INPUT, ENUMS(MUTE_INPUT, NUM_VOICES),
 		FILTER_INPUT,
 		FAULT_INPUT,
+		OVERLOAD_INPUT,
 		INPUTS_LEN
 	};
 	enum OutputId { ENUMS(VOICE_OUTPUT, NUM_VOICES), MIX_OUTPUT, RIGHT_OUTPUT, OUTPUTS_LEN }; // MIX_OUTPUT is left, or mono
@@ -168,6 +169,7 @@ struct Hearm : Module {
 		configParam<WidthQuantity>(WIDTH_PARAM, 0.f, 1.f, 1.f, "Mix filter width")->description =
 			"How wide a band the filter lets through, growing resonant as it narrows. At full the filter is off";
 		configInput(FILTER_INPUT, "Mix filter centre CV (1 V/oct; 10 V is the whole knob)");
+		configInput(OVERLOAD_INPUT, "Overload CV (10 V is the whole knob)");
 		configParam(SAG_PARAM, 0.f, 1.f, 0.f, "Sag", "%", 0.f, 100.f)->description =
 			"Every hit draws on a supply the four voices share, which fills again in about a second. While it is low "
 			"they play lower, shorter and quieter, so a busy pattern starves itself";
@@ -522,7 +524,7 @@ struct Hearm : Module {
 			}
 		}
 		// The mix: the band-pass, then the overload and its ceiling.
-		float amount = params[OVERLOAD_PARAM].getValue();
+		float amount = clamp(params[OVERLOAD_PARAM].getValue() + inputs[OVERLOAD_INPUT].getVoltage() * 0.1f, 0.f, 1.f);
 		float centre = params[FILTER_PARAM].getValue() + inputs[FILTER_INPUT].getVoltage() * 0.1f;
 		float width = params[WIDTH_PARAM].getValue();
 		if (stereo) {
@@ -629,7 +631,7 @@ const float ROW_TRIG = 258.f, ROW_CV = 295.f, ROW_IO = 348.f;
 const float FAULT_W = 60.f, FAULT_X = COLUMN_X + 4.f * COLUMN_W + FAULT_W / 2.f; // the faults: one narrow column
 const float MIX_X = COLUMN_X + 4.f * COLUMN_W + FAULT_W + 50.f, ROW_LEFT = 300.f; // the mix's two outputs are one above the other
 const float MIX_DX = 23.f;                                             // its knobs sit this far either side of its middle
-const float LOGO_Y = 197.f;
+const float LOGO_Y = 232.f;                                            // between the mix's controls and its outputs
 // The faults' column, a row each like the voices': SAG, its supply's meter, REFILL, MISFIRE, DROPOUT.
 const float METER_W = 16.f, METER_SEGMENT = 3.f, METER_PITCH = 4.f; // the meter is the size of a knob
 const int METER_SEGMENTS = 6;
@@ -817,13 +819,15 @@ struct HearmLabels : TransparentWidget {
 		nvgText(vg, MIX_X + 2.f, NAME_Y, "MIX", NULL);
 		nvgFontSize(vg, 6.4f);
 		nvgTextLetterSpacing(vg, 1.5f);
-		// in the order the sound meets them: the duck, the filter, the overload
+		// In the order the sound meets them: the duck, the filter, the overload. FILTER and OVERLOAD
+		// each have their CV jack beside them; WIDTH, which has none, sits between.
 		nvgText(vg, MIX_X - MIX_DX + 0.75f, KNOB_Y[0] - 16.5f, "DUCK", NULL);
 		nvgText(vg, MIX_X + MIX_DX + 0.75f, KNOB_Y[0] - 16.5f, "RECOVER", NULL);
 		nvgText(vg, MIX_X - MIX_DX + 0.75f, KNOB_Y[1] - 16.5f, "FILTER", NULL);
-		nvgText(vg, MIX_X + MIX_DX + 0.75f, KNOB_Y[1] - 16.5f, "WIDTH", NULL);
-		nvgText(vg, MIX_X + 0.75f, KNOB_Y[2] - 16.5f, "OVERLOAD", NULL);
-		nvgText(vg, MIX_X + 0.75f, ROW_TRIG - 17.5f, "FILTER", NULL);
+		nvgText(vg, MIX_X + MIX_DX + 0.75f, KNOB_Y[1] - 16.5f, "CV", NULL);
+		nvgText(vg, MIX_X + 0.75f, KNOB_Y[2] - 16.5f, "WIDTH", NULL);
+		nvgText(vg, MIX_X - MIX_DX + 0.75f, KNOB_Y[3] - 16.5f, "OVERLOAD", NULL);
+		nvgText(vg, MIX_X + MIX_DX + 0.75f, KNOB_Y[3] - 16.5f, "CV", NULL);
 		nvgFillColor(vg, ink);
 		nvgTextLetterSpacing(vg, 1.f);
 		nvgText(vg, MIX_X + 0.5f, ROW_LEFT - 17.5f, "L/MONO", NULL);
@@ -888,9 +892,10 @@ struct HearmWidget : ModuleWidget {
 		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(MIX_X - MIX_DX, KNOB_Y[0]), module, Hearm::DUCK_PARAM));
 		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(MIX_X + MIX_DX, KNOB_Y[0]), module, Hearm::RECOVER_PARAM));
 		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(MIX_X - MIX_DX, KNOB_Y[1]), module, Hearm::FILTER_PARAM));
-		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(MIX_X + MIX_DX, KNOB_Y[1]), module, Hearm::WIDTH_PARAM));
-		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(MIX_X, KNOB_Y[2]), module, Hearm::OVERLOAD_PARAM));
-		addInput(createInputCentered<PJ301MPort>(Vec(MIX_X, ROW_TRIG), module, Hearm::FILTER_INPUT));
+		addInput(createInputCentered<PJ301MPort>(Vec(MIX_X + MIX_DX, KNOB_Y[1]), module, Hearm::FILTER_INPUT));
+		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(MIX_X, KNOB_Y[2]), module, Hearm::WIDTH_PARAM));
+		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(MIX_X - MIX_DX, KNOB_Y[3]), module, Hearm::OVERLOAD_PARAM));
+		addInput(createInputCentered<PJ301MPort>(Vec(MIX_X + MIX_DX, KNOB_Y[3]), module, Hearm::OVERLOAD_INPUT));
 		addOutput(createOutputCentered<PJ301MPort>(Vec(MIX_X, ROW_LEFT), module, Hearm::MIX_OUTPUT));
 		addOutput(createOutputCentered<PJ301MPort>(Vec(MIX_X, ROW_IO), module, Hearm::RIGHT_OUTPUT));
 
@@ -1095,7 +1100,25 @@ struct HearmWidget : ModuleWidget {
 		m->params[Hearm::OVERLOAD_PARAM].setValue(1.f);
 		pulse(HAT, 2400);
 		check(peak[NUM_VOICES] > 2.f * quiet && peak[NUM_VOICES] <= 10.f, string::f("OVERLOAD lifts a quiet mix (%.2f V to %.2f V)", quiet, peak[NUM_VOICES]));
+		float byKnob = peak[NUM_VOICES];
 		m->params[Hearm::OVERLOAD_PARAM].setValue(0.f);
+		// the same from its CV jack: 10 V is the whole knob, 5 V half of it, and more than 10 V goes no further
+		m->inputs[Hearm::OVERLOAD_INPUT].channels = 1;
+		m->inputs[Hearm::OVERLOAD_INPUT].setVoltage(10.f);
+		silence();
+		pulse(HAT, 2400);
+		float byJack = peak[NUM_VOICES];
+		m->inputs[Hearm::OVERLOAD_INPUT].setVoltage(5.f);
+		silence();
+		pulse(HAT, 2400);
+		float halfway = peak[NUM_VOICES];
+		m->inputs[Hearm::OVERLOAD_INPUT].setVoltage(20.f);
+		silence();
+		pulse(HAT, 2400);
+		check(byJack > 2.f * quiet && halfway > quiet && halfway < byJack && peak[NUM_VOICES] <= 10.f && std::fabs(peak[NUM_VOICES] - byJack) < 0.15f * byJack,
+		      string::f("OVERLOAD by CV: 10 V does what the knob at full does (%.2f V by knob, %.2f V by jack, %.2f V at 5 V)", byKnob, byJack, halfway));
+		m->inputs[Hearm::OVERLOAD_INPUT].setVoltage(0.f);
+		m->inputs[Hearm::OVERLOAD_INPUT].channels = 0;
 		m->params[Hearm::LEVEL_PARAM + HAT].setValue(0.8f);
 
 		// The random loop. Its steps are set by hand here so the outcome is known.
