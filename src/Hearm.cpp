@@ -27,6 +27,7 @@ struct Hearm : Module {
 		CHAIN_PARAM,
 		FILTER_PARAM, WIDTH_PARAM, // the mix's band-pass
 		SWING_PARAM,
+		SAG_PARAM, MISFIRE_PARAM, DROPOUT_PARAM, // the faults
 		PARAMS_LEN
 	};
 	enum InputId {
@@ -35,6 +36,7 @@ struct Hearm : Module {
 		RESET_INPUT,
 		CLOCK_INPUT, RUN_INPUT, RATE_INPUT, PREV_INPUT, NEXT_INPUT, PATTERN_INPUT, ENUMS(MUTE_INPUT, NUM_VOICES),
 		FILTER_INPUT,
+		FAULT_INPUT,
 		INPUTS_LEN
 	};
 	enum OutputId { ENUMS(VOICE_OUTPUT, NUM_VOICES), MIX_OUTPUT, RIGHT_OUTPUT, OUTPUTS_LEN }; // MIX_OUTPUT is left, or mono
@@ -44,6 +46,7 @@ struct Hearm : Module {
 		// two each: bone for "set" or "chosen", red for the step playing or the pattern waiting
 		ENUMS(PATTERN_LIGHT, NUM_PATTERNS * 2), ENUMS(STEP_LIGHT, NUM_VOICES * NUM_STEPS * 2),
 		CHAIN_LIGHT,
+		FAULT_LIGHT,
 		LIGHTS_LEN
 	};
 
@@ -69,6 +72,11 @@ struct Hearm : Module {
 	Voice voices[NUM_VOICES];
 	Loop loops[NUM_VOICES];
 	Duck duck;
+	// The faults: one supply for all four voices, and a trigger and a contact for each.
+	Sag sag;
+	Misfire misfires[NUM_VOICES];
+	Dropout dropouts[NUM_VOICES];
+	float faultShow = 0.f; // the most any fault has done since the light was last set
 	BandPass bandLeft, bandRight; // the mix's filter; in mono the left one is used
 	dsp::SchmittTrigger triggers[NUM_VOICES], resetTrigger;
 	dsp::BooleanTrigger buttons[NUM_VOICES], newButtons[NUM_VOICES];
@@ -144,6 +152,8 @@ struct Hearm : Module {
 				"The share of triggers left out. In a loop the same steps are left out each time round. The HIT button always sounds";
 			configButton(NEW_PARAM + k, "A new random pattern for the " + string::lowercase(name));
 			loops[k].seed(random::u32());
+			misfires[k].rng.seed(random::u32());
+			dropouts[k].rng.seed(random::u32());
 		}
 		configParam(OVERLOAD_PARAM, 0.f, 1.f, 0.f, "Overload", "%", 0.f, 100.f)->description = "Overdrives the whole mix";
 		configParam(DUCK_PARAM, 0.f, 1.f, 0.f, "Duck", "%", 0.f, 100.f)->description =
@@ -155,6 +165,16 @@ struct Hearm : Module {
 		configParam<WidthQuantity>(WIDTH_PARAM, 0.f, 1.f, 1.f, "Mix filter width")->description =
 			"How wide a band the filter lets through, growing resonant as it narrows. At full the filter is off";
 		configInput(FILTER_INPUT, "Mix filter centre CV (1 V/oct; 10 V is the whole knob)");
+		configParam(SAG_PARAM, 0.f, 1.f, 0.f, "Sag", "%", 0.f, 100.f)->description =
+			"Every hit draws on a supply the four voices share, which fills again in about a second. While it is low "
+			"they play lower, shorter and quieter, so a busy pattern starves itself";
+		configParam(MISFIRE_PARAM, 0.f, 1.f, 0.f, "Misfire", "%", 0.f, 100.f)->description =
+			"The share of triggers that go wrong: late, twice in quick succession, or weak. The HIT buttons always play true";
+		configParam(DROPOUT_PARAM, 0.f, 1.f, 0.f, "Dropout", "%", 0.f, 100.f)->description =
+			"A bad contact on each voice: it cuts out for a moment, crackling as it goes and as it comes back. "
+			"Further round is more often, and for longer";
+		configInput(FAULT_INPUT, "Fault amount: while plugged in, 0 to 10 V scales the three FAULT knobs together, so a gate turns the faults on and off");
+		configLight(FAULT_LIGHT, "A fault is at work");
 		configSwitch(RUN_PARAM, 0.f, 1.f, 1.f, "Run", {"Stopped", "Running"});
 		std::vector<std::string> rates;
 		for (int i = 0; i < endeb::NUM_RATES; i++)
@@ -194,6 +214,11 @@ struct Hearm : Module {
 			loops[k].held = 0.f;
 		}
 		duck.reset();
+		sag.reset();
+		for (int k = 0; k < NUM_VOICES; k++) {
+			misfires[k].reset();
+			dropouts[k].reset();
+		}
 		bandLeft.reset();
 		bandRight.reset();
 		seq = Sequencer();
@@ -414,6 +439,14 @@ struct Hearm : Module {
 		}
 		wasRunning = running;
 
+		// ---- the faults. With the FAULT jack in use, its voltage scales all three.
+		float fault = inputs[FAULT_INPUT].isConnected() ? clamp(inputs[FAULT_INPUT].getVoltage() * 0.1f, 0.f, 1.f) : 1.f;
+		float droop = sag.process(params[SAG_PARAM].getValue() * fault, args.sampleRate);
+		float sagging = sagGain(droop);
+		float misfire = params[MISFIRE_PARAM].getValue() * fault;
+		float dropout = params[DROPOUT_PARAM].getValue() * fault;
+		faultShow = std::max(faultShow, droop);
+
 		// ---- the voices
 		float mono = 0.f, left = 0.f, right = 0.f, ducked = 1.f;
 		for (int k = 0; k < NUM_VOICES; k++) {
@@ -431,17 +464,32 @@ struct Hearm : Module {
 				sounds = loops[k].hit(steps, pressed ? 0.f : params[SKIP_PARAM + k].getValue());
 			}
 			// The loop's push stays as the last hit left it until the next hit that sounds.
-			Settings s = pushed(settings(k), (int) std::round(params[TARGET_PARAM + k].getValue()),
-			                    params[RANDOM_PARAM + k].getValue(), loops[k].held);
-			if (sounds) {
+			// A low supply pulls the voice down with it.
+			Settings s = sagged(pushed(settings(k), (int) std::round(params[TARGET_PARAM + k].getValue()),
+			                           params[RANDOM_PARAM + k].getValue(), loops[k].held), droop);
+			// A misfire may weaken the hit, keep it for later, or send a second after it. The button plays true.
+			float strength = 1.f;
+			bool fires = sounds && (pressed || misfires[k].hit(misfire, strength));
+			if (sounds && !pressed && (!fires || strength < 1.f || misfires[k].pending))
+				faultShow = 1.f;
+			if (misfires[k].process(args.sampleTime, strength))
+				fires = true;
+			if (fires) {
 				float accent = 1.f;
 				if (inputs[ACCENT_INPUT + k].isConnected())
 					accent = clamp(inputs[ACCENT_INPUT + k].getVoltage() * 0.1f, 0.f, 1.f);
+				accent *= strength;
 				voices[k].trigger(accent, s);
+				sag.hit(k, accent);
 				if (k == KICK)
 					duck.hit(accent);
 			}
-			float v = voices[k].process(s, args.sampleRate);
+			float v = voices[k].process(s, args.sampleRate) * sagging;
+			// a bad contact on the way out
+			float contact = dropouts[k].process(dropout, args.sampleRate);
+			if (contact == 0.f && voices[k].sounding())
+				faultShow = 1.f;
+			v *= contact;
 			// Each kick pushes the other three down. The kick comes first, so they follow it in the same sample.
 			if (k == KICK)
 				ducked = duck.process(params[DUCK_PARAM].getValue(), duckSeconds(params[RECOVER_PARAM].getValue()), args.sampleRate);
@@ -498,6 +546,8 @@ struct Hearm : Module {
 			}
 			lights[CHAIN_LIGHT].setBrightness(seq.chain ? 1.f : 0.f);
 			lights[RUN_LIGHT].setBrightness(running ? (isWaiting() ? 0.25f : 1.f) : 0.f); // dim while its clock is stopped
+			lights[FAULT_LIGHT].setBrightnessSmooth(faultShow, 64.f * args.sampleTime);
+			faultShow = 0.f;
 		}
 	}
 };
@@ -552,7 +602,7 @@ struct PatternButton : VCVLightBezel<TAStepLight<>> {
 // the left, 255 wide. Then each voice is a column 114 wide, three controls
 // across: the first two columns of knobs are its sound, the third is its
 // random loop. The mix has the column at the right, 100 wide, two knobs across.
-const float PANEL_W = 825.f;
+const float PANEL_W = 885.f;
 const float SEQ_W = 255.f;
 const float STEP_X = 61.f, STEP_DX = 26.f;             // the eight step buttons of a lane
 const float SEQ_SLOT[4] = {74.f, 126.f, 178.f, 230.f}; // the sequencer's jacks, under each pair of steps
@@ -563,7 +613,8 @@ const float SLOT_DX[3] = {21.f, 57.f, 93.f};
 const float NAME_Y = 42.5f;
 const float KNOB_Y[5] = {70.f, 106.f, 142.f, 178.f, 214.f};
 const float ROW_TRIG = 258.f, ROW_CV = 295.f, ROW_IO = 348.f;
-const float MIX_X = COLUMN_X + 4.f * COLUMN_W + 50.f, ROW_LEFT = 300.f; // the mix's two outputs are one above the other
+const float FAULT_W = 60.f, FAULT_X = COLUMN_X + 4.f * COLUMN_W + FAULT_W / 2.f; // the faults: one narrow column
+const float MIX_X = COLUMN_X + 4.f * COLUMN_W + FAULT_W + 50.f, ROW_LEFT = 300.f; // the mix's two outputs are one above the other
 const float MIX_DX = 23.f;                                             // its knobs sit this far either side of its middle
 const float LOGO_Y = 197.f;
 const float PRINT_STRENGTH = 0.11f;          // how visible the background print is, 0 to 1
@@ -706,6 +757,16 @@ struct HearmLabels : TransparentWidget {
 		nvgFillColor(vg, bone);
 		nvgFontSize(vg, 8.5f);
 		nvgTextLetterSpacing(vg, 4.f);
+		nvgText(vg, FAULT_X + 2.f, NAME_Y, "FAULT", NULL);
+		nvgFontSize(vg, 6.4f);
+		nvgTextLetterSpacing(vg, 1.5f);
+		static const char* const faults[3] = {"SAG", "MISFIRE", "DROPOUT"};
+		for (int i = 0; i < 3; i++)
+			nvgText(vg, FAULT_X + 0.75f, KNOB_Y[i] - 16.5f, faults[i], NULL);
+		nvgText(vg, FAULT_X + 0.75f, ROW_TRIG - 17.5f, "AMOUNT", NULL);
+
+		nvgFontSize(vg, 8.5f);
+		nvgTextLetterSpacing(vg, 4.f);
 		nvgText(vg, MIX_X + 2.f, NAME_Y, "MIX", NULL);
 		nvgFontSize(vg, 6.4f);
 		nvgTextLetterSpacing(vg, 1.5f);
@@ -763,6 +824,12 @@ struct HearmWidget : ModuleWidget {
 			addInput(createInputCentered<PJ301MPort>(Vec(x + SLOT_DX[2], ROW_CV), module, Hearm::A_INPUT + k));
 			addOutput(createOutputCentered<PJ301MPort>(Vec(x + COLUMN_W / 2.f, ROW_IO), module, Hearm::VOICE_OUTPUT + k));
 		}
+		// The faults, with a light that shows when one is at work.
+		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(FAULT_X, KNOB_Y[0]), module, Hearm::SAG_PARAM));
+		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(FAULT_X, KNOB_Y[1]), module, Hearm::MISFIRE_PARAM));
+		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(FAULT_X, KNOB_Y[2]), module, Hearm::DROPOUT_PARAM));
+		addChild(createLightCentered<SmallLight<TABloodLight<>>>(Vec(FAULT_X, LOGO_Y), module, Hearm::FAULT_LIGHT));
+		addInput(createInputCentered<PJ301MPort>(Vec(FAULT_X, ROW_TRIG), module, Hearm::FAULT_INPUT));
 		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(MIX_X - MIX_DX, KNOB_Y[0]), module, Hearm::DUCK_PARAM));
 		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(MIX_X + MIX_DX, KNOB_Y[0]), module, Hearm::RECOVER_PARAM));
 		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(MIX_X - MIX_DX, KNOB_Y[1]), module, Hearm::FILTER_PARAM));
@@ -1373,6 +1440,110 @@ struct HearmWidget : ModuleWidget {
 		pulse(KICK, 9600);
 		check(std::fabs(peak[NUM_VOICES] - openKick) < 1e-4f, "filter: with WIDTH back at full the mix is as it was");
 		m->paramQuantities[Hearm::FILTER_PARAM]->reset();
+
+		// ---- the faults. One kick: when it began (samples after its trigger, or -1), how loud it got,
+		// and the share of its samples that were exactly nothing once it had begun.
+		struct Heard { int began; float loudest, nothing; };
+		auto kick = [&](int samples, bool button) -> Heard {
+			Heard h = {-1, 0.f, 1.f};
+			hush();
+			m->inputs[Hearm::TRIG_INPUT + KICK].channels = 1;
+			m->inputs[Hearm::TRIG_INPUT + KICK].setVoltage(0.f);
+			run(8);
+			if (button)
+				m->params[Hearm::HIT_PARAM + KICK].setValue(1.f);
+			else
+				m->inputs[Hearm::TRIG_INPUT + KICK].setVoltage(10.f);
+			int zeros = 0, counted = 0;
+			for (int i = 0; i < samples; i++) {
+				if (i == 48) {
+					m->params[Hearm::HIT_PARAM + KICK].setValue(0.f);
+					m->inputs[Hearm::TRIG_INPUT + KICK].setVoltage(0.f);
+				}
+				m->process(args);
+				args.frame++;
+				float v = m->outputs[Hearm::VOICE_OUTPUT + KICK].getVoltage();
+				finite = finite && std::isfinite(v);
+				if (h.began < 0 && v != 0.f)
+					h.began = i;
+				if (h.began >= 0) {
+					counted++;
+					zeros += v == 0.f ? 1 : 0;
+				}
+				h.loudest = std::max(h.loudest, std::fabs(v));
+			}
+			if (counted)
+				h.nothing = (float) zeros / counted;
+			return h;
+		};
+		m->params[Hearm::DECAY_PARAM + KICK].setValue(1.f); // a long kick, so that there is something to cut holes in
+		silence();
+		Heard clean = kick(24000, false);
+		check(clean.began >= 0 && clean.began < 8 && clean.loudest > 1.5f && clean.nothing < 0.01f,
+		      string::f("fault: with none, a kick starts at once and has no holes (began %d, %.2f V, %.1f%% nothing)", clean.began, clean.loudest, 100.f * clean.nothing));
+
+		m->params[Hearm::SAG_PARAM].setValue(1.f);
+		silence();
+		Heard firstKick = kick(2400, false), lastKick = firstKick;
+		for (int i = 0; i < 9; i++)
+			lastKick = kick(2400, false);
+		check(lastKick.loudest < 0.75f * clean.loudest && lastKick.loudest < 0.9f * firstKick.loudest && lastKick.loudest > 0.2f * clean.loudest,
+		      string::f("sag: ten kicks in a row pull it down (%.2f V clean, %.2f V the first, %.2f V the tenth)", clean.loudest, firstKick.loudest, lastKick.loudest));
+		hush();
+		run(4 * 48000);
+		Heard rested = kick(2400, false);
+		check(std::fabs(rested.loudest - firstKick.loudest) < 0.02f * clean.loudest, string::f("sag: four seconds on, the supply is full again (%.2f V)", rested.loudest));
+		m->params[Hearm::SAG_PARAM].setValue(0.f);
+
+		m->params[Hearm::MISFIRE_PARAM].setValue(1.f);
+		silence();
+		int lateHits = 0, weakHits = 0;
+		for (int i = 0; i < 60; i++) {
+			Heard h = kick(4800, false);
+			if (h.began >= 200)
+				lateHits++;
+			else if (h.loudest < 0.8f * clean.loudest)
+				weakHits++;
+		}
+		check(lateHits >= 5 && weakHits >= 5 && lateHits + weakHits <= 55,
+		      string::f("misfire: of 60 kicks at full, %d came late and %d weak, the rest twice", lateHits, weakHits));
+		silence();
+		bool trueHits = true;
+		for (int i = 0; i < 20; i++) {
+			Heard h = kick(4800, true);
+			trueHits = trueHits && h.began >= 0 && h.began < 8 && std::fabs(h.loudest - clean.loudest) < 1e-3f;
+		}
+		check(trueHits, "misfire: the HIT button always plays true");
+		m->params[Hearm::MISFIRE_PARAM].setValue(0.f);
+
+		m->params[Hearm::DROPOUT_PARAM].setValue(1.f);
+		silence();
+		Heard holed = kick(24000, false);
+		check(holed.nothing > 0.2f && holed.nothing < 0.8f, string::f("dropout: at full a long kick is cut to pieces (%.0f%% nothing)", 100.f * holed.nothing));
+
+		// the FAULT jack scales all three: at 0 V none of them does anything, at 10 V they are as set
+		m->params[Hearm::SAG_PARAM].setValue(1.f);
+		m->params[Hearm::MISFIRE_PARAM].setValue(1.f);
+		m->inputs[Hearm::FAULT_INPUT].channels = 1;
+		m->inputs[Hearm::FAULT_INPUT].setVoltage(0.f);
+		silence();
+		bool held = true;
+		for (int i = 0; i < 10; i++) {
+			Heard h = kick(4800, false);
+			held = held && h.began >= 0 && h.began < 8 && std::fabs(h.loudest - clean.loudest) < 1e-3f && h.nothing < 0.01f;
+		}
+		check(held, "FAULT jack at 0 V: with all three knobs at full, nothing goes wrong");
+		m->inputs[Hearm::FAULT_INPUT].setVoltage(10.f);
+		silence();
+		m->params[Hearm::MISFIRE_PARAM].setValue(0.f);
+		Heard gated = kick(24000, false);
+		check(gated.nothing > 0.2f && gated.loudest < 0.95f * clean.loudest, string::f("FAULT jack at 10 V: they are back (%.0f%% nothing, %.2f V)", 100.f * gated.nothing, gated.loudest));
+		m->inputs[Hearm::FAULT_INPUT].setVoltage(0.f);
+		m->inputs[Hearm::FAULT_INPUT].channels = 0;
+		m->params[Hearm::SAG_PARAM].setValue(0.f);
+		m->params[Hearm::DROPOUT_PARAM].setValue(0.f);
+		m->inputs[Hearm::TRIG_INPUT + KICK].channels = 0;
+		m->paramQuantities[Hearm::DECAY_PARAM + KICK]->reset();
 
 		// Everything at once, flat out.
 		silence();

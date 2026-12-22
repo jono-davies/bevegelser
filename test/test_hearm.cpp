@@ -670,6 +670,203 @@ static void testDuck() {
 	check(r.process(1.f, 0.2f, SR) == 1.f, "duck: reset lets them straight back");
 }
 
+static void testFaults() {
+	// ---- sag
+	Sag idle;
+	bool none = true;
+	for (int i = 0; i < 1000; i++) none = none && idle.process(1.f, SR) == 0.f;
+	check(none, "sag: with nothing played the supply is full");
+	Settings s;
+	s.tune = 0.25f;
+	s.decay = 0.5f;
+	Settings same = sagged(s, 0.f);
+	check(same.tune == s.tune && same.decay == s.decay && same.level == s.level && sagGain(0.f) == 1.f, "sag: no droop changes nothing at all");
+	Settings low = sagged(s, 1.f);
+	check(near(low.tune, s.tune - 1.f, 1e-6f) && low.decay < s.decay && low.decay > 0.f && near(sagGain(1.f), 0.4f, 1e-6f),
+	      "sag: a full droop is an octave down, shorter and quieter");
+	check(sagged(s, 0.5f).tune > low.tune && sagged(s, 0.5f).decay > low.decay && sagGain(0.5f) > sagGain(1.f), "sag: half a droop does less");
+	check(sagCost(KICK) > sagCost(SNARE) && sagCost(SNARE) > sagCost(HAT) && sagCost(HAT) > 0.f && sagCost(9) == 0.f, "sag: the kick draws most, the hat least");
+
+	Sag one;
+	one.hit(KICK, 1.f);
+	float first = one.process(1.f, SR), deepest = 0.f, biggestStep = first, last = first;
+	std::vector<float> droop;
+	for (int i = 0; i < 5 * 48000; i++) {
+		float d = one.process(1.f, SR);
+		droop.push_back(d);
+		deepest = std::max(deepest, d);
+		biggestStep = std::max(biggestStep, std::fabs(d - last));
+		last = d;
+	}
+	check(near(deepest, sagCost(KICK), 0.03f), "sag: one kick draws the kick's share");
+	check(biggestStep < 0.005f, "sag: the draw is felt as a slope, not a step");
+	check(droop[(int) (0.02f * SR)] > 0.9f * deepest, "sag: and is felt within 20 ms");
+	check(droop[(int) (0.4f * SR)] < 0.45f * deepest && droop[(int) (0.4f * SR)] > 0.25f * deepest, "sag: the supply is most of the way back after 0.4 s");
+	check(droop.back() == 0.f, "sag: and in the end it is exactly full again");
+
+	// a kick every half second against four hits in that time
+	Sag sparse, busy;
+	float sparseDeep = 0.f, busyDeep = 0.f;
+	for (int i = 0; i < 4 * 48000; i++) {
+		if (i % 24000 == 0) sparse.hit(KICK, 1.f);
+		if (i % 6000 == 0) busy.hit(i % 24000 == 0 ? KICK : (i % 12000 == 0 ? SNARE : HAT), 1.f);
+		float a = sparse.process(1.f, SR), b = busy.process(1.f, SR);
+		if (i > 2 * 48000) {
+			sparseDeep = std::max(sparseDeep, a);
+			busyDeep = std::max(busyDeep, b);
+		}
+	}
+	check(busyDeep > 1.25f * sparseDeep && sparseDeep > 0.3f && busyDeep < 0.9f, "sag: a busy pattern pulls the supply lower than a sparse one");
+	Sag soft, half, off;
+	soft.hit(KICK, 0.3f);
+	half.hit(KICK, 1.f);
+	off.hit(KICK, 1.f);
+	float softDeep = 0.f, halfDeep = 0.f;
+	bool offNone = true;
+	for (int i = 0; i < 4800; i++) {
+		softDeep = std::max(softDeep, soft.process(1.f, SR));
+		halfDeep = std::max(halfDeep, half.process(0.5f, SR));
+		offNone = offNone && off.process(0.f, SR) == 0.f;
+	}
+	check(near(softDeep, 0.3f * sagCost(KICK), 0.02f), "sag: a soft hit draws less");
+	check(near(halfDeep, 0.5f * deepest, 0.02f), "sag: at half the amount the droop is half");
+	check(offNone, "sag: at no amount there is no droop");
+	Sag many;
+	bool sane = true;
+	for (int i = 0; i < 20000; i++) {
+		many.hit(i % NUM_VOICES, 3.f);
+		float d = many.process(2.f, i % 2 ? 44100.f : 192000.f);
+		sane = sane && std::isfinite(d) && d >= 0.f && d <= 1.f && many.drawn <= 1.f;
+	}
+	check(sane, "sag: hit without rest, the droop stays between 0 and 1");
+	many.reset();
+	check(many.process(1.f, SR) == 0.f, "sag: reset fills the supply");
+
+	// ---- misfire
+	Misfire clean;
+	bool allNow = true;
+	for (int i = 0; i < 1000; i++) {
+		float now = 0.f, then = 0.f;
+		allNow = allNow && clean.hit(0.f, now) && now == 1.f && !clean.pending && !clean.process(0.001f, then);
+	}
+	check(allNow, "misfire: at no amount every trigger plays at once, at full strength");
+
+	Misfire every;
+	every.rng.seed(7u);
+	int late = 0, twice = 0, weak = 0, right = 0;
+	bool lateInTime = true, twiceInTime = true, strengths = true;
+	for (int i = 0; i < 3000; i++) {
+		float now = 0.f, then = 0.f;
+		bool played = every.hit(1.f, now);
+		bool kept = every.pending;
+		float waited = 0.f;
+		bool came = false;
+		for (int j = 0; j < 100 && !came; j++) {
+			came = every.process(0.001f, then);
+			waited += 0.001f;
+		}
+		if (!played) {
+			late++;
+			lateInTime = lateInTime && kept && came && waited >= 0.005f && waited <= 0.047f && then == 1.f;
+		}
+		else if (kept) {
+			twice++;
+			twiceInTime = twiceInTime && came && waited >= 0.02f && waited <= 0.072f && now == 1.f && then >= 0.35f && then <= 0.8f;
+		}
+		else if (now < 1.f) {
+			weak++;
+			strengths = strengths && now >= 0.15f && now <= 0.6f && !came;
+		}
+		else
+			right++;
+	}
+	check(right == 0, "misfire: at full every trigger goes wrong");
+	check(late > 800 && twice > 800 && weak > 800, "misfire: about a third each are late, twice and weak");
+	check(lateInTime, "misfire: a late hit comes 5 to 45 ms after its trigger, at full strength");
+	check(twiceInTime, "misfire: a double's second hit comes 20 to 70 ms behind, softer");
+	check(strengths, "misfire: a weak hit is between 15% and 60%");
+
+	Misfire some;
+	some.rng.seed(11u);
+	int wrong = 0;
+	for (int i = 0; i < 4000; i++) {
+		float now = 1.f;
+		bool played = some.hit(0.25f, now);
+		if (!played || some.pending || now < 1.f) wrong++;
+	}
+	check(wrong > 850 && wrong < 1150, "misfire: at a quarter, a quarter of them go wrong");
+
+	// a new trigger while a hit is being kept: the kept one gives way
+	Misfire over;
+	over.rng.seed(7u);
+	float now = 1.f, then = 1.f;
+	for (int i = 0; i < 100 && !over.pending; i++) over.hit(1.f, now);
+	bool wasKept = over.pending;
+	over.hit(0.f, now);
+	check(wasKept && !over.pending && !over.process(1.f, then), "misfire: a new trigger takes the place of a hit still being kept");
+	for (int i = 0; i < 100 && !over.pending; i++) over.hit(1.f, now);
+	over.reset();
+	check(!over.process(1.f, then), "misfire: reset drops a hit being kept");
+
+	// ---- dropout
+	check(near(dropoutEvery(1.f), 0.05f, 1e-6f) && near(dropoutEvery(0.5f), 0.2f, 1e-5f) && dropoutEvery(0.1f) > 4.f && std::isfinite(dropoutEvery(0.f)),
+	      "dropout: 50 ms apart at full, 0.2 s at half, seconds apart low down");
+	Dropout held;
+	bool holds = true;
+	for (int i = 0; i < 48000; i++) holds = holds && held.process(0.f, SR) == 1.f;
+	check(holds, "dropout: at no amount the contact always holds");
+
+	// the share of the time it is out, and how often it changes, over 30 s
+	struct Count { float out; int changes, dropouts; bool binary; };
+	auto count = [](float amount, uint32_t seed) {
+		Dropout d;
+		d.rng.seed(seed);
+		Count c = {0.f, 0, 0, true};
+		float last = 1.f;
+		bool wasOpen = false;
+		const int n = 30 * 48000;
+		for (int i = 0; i < n; i++) {
+			float g = d.process(amount, SR);
+			c.binary = c.binary && (g == 0.f || g == 1.f);
+			c.out += g == 0.f ? 1.f / n : 0.f;
+			if (g != last) c.changes++;
+			if (d.open && !wasOpen) c.dropouts++;
+			last = g;
+			wasOpen = d.open;
+		}
+		return c;
+	};
+	Count full = count(1.f, 5u), mid = count(0.5f, 5u), little = count(0.2f, 5u);
+	check(full.binary && mid.binary, "dropout: the contact either holds or it does not");
+	check(full.out > 0.35f && full.out < 0.65f, "dropout: at full it is out about half the time");
+	check(mid.out > 0.08f && mid.out < 0.3f, "dropout: at half, somewhere near a sixth of the time");
+	check(little.out > 0.f && little.out < 0.05f && little.dropouts >= 5, "dropout: low down, now and then");
+	check(near(full.dropouts / 30.f, 1.f / (dropoutEvery(1.f) + 0.058f), 2.f), "dropout: at full they come about as often as it says");
+	check(full.changes > 3 * full.dropouts, "dropout: it chatters as it lets go and as it catches");
+
+	Dropout back;
+	back.rng.seed(5u);
+	for (int i = 0; i < 48000 && !back.open; i++) back.process(1.f, SR);
+	bool wasOpen = back.open;
+	check(wasOpen && back.process(0.f, SR) == 1.f && !back.open, "dropout: turned to nothing while out, it holds again at once");
+	// turned up from low: the long wait drawn there does not have to run out first
+	Dropout turned;
+	turned.rng.seed(9u);
+	for (int i = 0; i < 480; i++) turned.process(0.05f, SR);
+	int until = 0;
+	while (until < 48000 && !turned.open) { turned.process(1.f, SR); until++; }
+	check(until < 24000, "dropout: turning it up is felt at once");
+	bool sound = true;
+	Rng rng;
+	rng.seed(3u);
+	Dropout any;
+	for (int i = 0; i < 20000; i++) {
+		float g = any.process(3.f * rng.bipolar(), i % 2 ? 44100.f : 192000.f);
+		sound = sound && (g == 0.f || g == 1.f);
+	}
+	check(sound, "dropout: whatever it is given, the answer is 0 or 1");
+}
+
 static void testSequencer() {
 	check(patternFromVolts(0.f) == 0 && patternFromVolts(2.4f) == 0 && patternFromVolts(2.6f) == 1 && patternFromVolts(5.1f) == 2
 		&& patternFromVolts(7.6f) == 3 && patternFromVolts(10.f) == 3, "patterns by voltage: 10 V in four equal parts");
@@ -1007,6 +1204,7 @@ int main(int argc, char** argv) {
 	testBandPass();
 	testLoop();
 	testDuck();
+	testFaults();
 	testSequencer();
 	testChain();
 	testSwing();

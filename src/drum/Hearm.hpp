@@ -4,8 +4,9 @@
 // Hearm's sound engine: four drum voices (kick, snare, hat, metal), each a
 // simple source followed by damage (an overdrive, then a sample-rate and
 // bit-depth reducer); a random loop per voice that varies it from hit to hit;
-// the kick's ducking of the others; and a step sequencer to play them. Plain C++11, no Rack code, so it can be tested on its
-// own (see test/test_hearm.cpp). Voltages follow Rack: 1 V/oct, audio around
+// the kick's ducking of the others; three faults (a sagging supply, misfiring
+// triggers, bad contacts); and a step sequencer to play them. Plain C++11, no
+// Rack code, so it can be tested on its own (see test/test_hearm.cpp). Voltages follow Rack: 1 V/oct, audio around
 // +-5 V.
 #pragma once
 #include <cmath>
@@ -154,6 +155,62 @@ struct Duck {
 	void hit(float accent); // a softer kick pushes less
 	// One sample: what to multiply the other voices by. `depth` 0 leaves them alone, 1 silences them at the hit.
 	float process(float depth, float seconds, float sampleRate);
+};
+
+// ---------------------------------------------------------------- faults
+//
+// Three ways for the machine to go wrong. Each has an `amount`, 0 to 1, and at
+// 0 each is exactly out of the way.
+
+// Sag: every hit draws on a supply the four voices share, and the supply fills
+// again slowly. While it is low the voices play lower, shorter and quieter, so
+// a busy pattern starves itself and a sparse one stays healthy.
+float sagCost(int kind); // the share of what is left that a full hit draws
+
+struct Sag {
+	float drawn = 0.f; // how far down the supply is: 0 full, 1 empty
+	float felt = 0.f;  // the same, smoothed so that a hit's draw does not click
+	float setRate = -1.f, keep = 0.f, slew = 0.f;
+	void reset() { drawn = felt = 0.f; }
+	void hit(int kind, float accent); // a voice sounds, and draws its share
+	// One sample: the droop, 0 (a full supply, or no `amount`) to 1.
+	float process(float amount, float sampleRate);
+};
+// What a droop does to a voice: at 1 it plays an octave down with a third of
+// DECAY's range gone, at 0.4 of its loudness.
+Settings sagged(const Settings& s, float droop);
+float sagGain(float droop);
+
+// Misfire: a share of the triggers go wrong, each in one of three ways: late,
+// twice (a second, softer hit close behind), or weak.
+struct Misfire {
+	Rng rng;
+	bool pending = false; // a hit is being kept for later
+	float wait = 0.f;     // seconds until it plays
+	float strength = 1.f; // what it will multiply the accent by
+	void reset() { pending = false; }
+	// A trigger arrives. True if the voice plays now, at `now` times its accent.
+	// False if the hit is late: process() says when. `amount` is the share that go wrong.
+	bool hit(float amount, float& now);
+	// Every sample: true when a kept hit's time has come, at `then` times its accent.
+	bool process(float dt, float& then);
+};
+
+// Dropout: a bad contact on a voice's output. It cuts out for a moment and
+// comes back, chattering for a few milliseconds each time it lets go or
+// catches. More `amount` is more often, and for longer.
+float dropoutEvery(float amount); // the usual time between dropouts, in seconds
+
+struct Dropout {
+	Rng rng;
+	bool open = false;    // the contact has let go
+	float left = -1.f;    // closed: what is left of the wait, as a share of the usual one (below 0: not drawn yet); open: seconds
+	float chatter = 0.f;  // seconds of chatter left
+	float flick = 0.f;    // seconds until the chatter's next flick
+	bool touching = true;
+	void reset() { open = false; left = -1.f; chatter = flick = 0.f; touching = true; }
+	// One sample: 1 while the contact holds, 0 while it does not.
+	float process(float amount, float sampleRate);
 };
 
 // ---------------------------------------------------------------- the sequencer

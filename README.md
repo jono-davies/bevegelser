@@ -198,6 +198,17 @@ OVERLOAD overdrives the whole mix, and the mix outputs lean towards a ceiling of
 
 DUCK makes each kick push the other three voices down, in the mix and at their own outputs: at full they are silent at the moment of the kick. RECOVER is how long they take to come back (20 ms to 2 s). A softer kick (by ACC) pushes less, and a kick left out by SKIP pushes nothing. The push follows the kick's trigger, not its sound, so it still works with the kick's LEVEL at zero.
 
+### Faults
+
+Three ways for the machine to go wrong, each with a knob that does nothing at zero. They act on the voices, so they are heard at the voices' own outputs as well as in the mix. The light under the knobs shows when one is at work.
+
+| Control | What it does |
+|---|---|
+| SAG | Every hit draws on a supply the four voices share (the kick most, the hat least), and the supply fills again in about a second. While it is low the voices play lower, shorter and quieter, so a busy pattern starves itself and a sparse one stays healthy. At full, an empty supply is an octave down |
+| MISFIRE | The share of triggers that go wrong, each in one of three ways: late (by 5 to 45 ms), twice (a second, softer hit 20 to 70 ms behind), or weak. It never repeats, unlike SKIP. The HIT buttons always play true |
+| DROPOUT | A bad contact on each voice's output: it cuts out for a moment and comes back, crackling as it goes and as it catches. Further round is more often and for longer; at full a voice is out about half the time |
+| AMOUNT (jack) | While plugged in, 0 to 10 V scales the three knobs together, so a gate turns the faults on and off and an envelope or LFO fades them in. At 0 V nothing goes wrong |
+
 ### The sequencer
 
 On the left of the panel: four patterns of eight steps, with a lane of eight buttons for each voice. Press a button to set a step, and again to take it off. A set step is lit; the step playing is red.

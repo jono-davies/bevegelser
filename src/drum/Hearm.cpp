@@ -403,6 +403,127 @@ float Duck::process(float depth, float seconds, float sampleRate) {
 	return 1.f - clamp01(depth) * env;
 }
 
+// ---------------------------------------------------------------- faults
+
+float sagCost(int kind) {
+	static const float cost[NUM_VOICES] = {0.35f, 0.25f, 0.12f, 0.2f};
+	return kind >= 0 && kind < NUM_VOICES ? cost[kind] : 0.f;
+}
+
+void Sag::hit(int kind, float accent) {
+	drawn = 1.f - (1.f - drawn) * (1.f - sagCost(kind) * clamp01(accent));
+}
+
+float Sag::process(float amount, float sampleRate) {
+	if (sampleRate != setRate) {
+		setRate = sampleRate;
+		keep = std::exp(-1.f / (0.4f * sampleRate));         // the supply fills with a time constant of 0.4 s
+		slew = 1.f - std::exp(-1.f / (0.004f * sampleRate)); // and a draw is felt over a few milliseconds
+	}
+	drawn *= keep;
+	if (drawn < SILENT)
+		drawn = 0.f;
+	felt += (drawn - felt) * slew;
+	if (drawn == 0.f && felt < SILENT)
+		felt = 0.f;
+	return clamp01(amount) * clamp01(felt);
+}
+
+Settings sagged(const Settings& s, float droop) {
+	if (droop <= 0.f)
+		return s;
+	Settings out = s;
+	out.tune = s.tune - droop;
+	out.decay = clamp01(s.decay - 0.33f * droop);
+	return out;
+}
+
+float sagGain(float droop) { return 1.f - 0.6f * clamp01(droop); }
+
+bool Misfire::hit(float amount, float& now) {
+	pending = false; // a hit still being kept gives way to the new one
+	now = 1.f;
+	if (amount <= 0.f || rng.unipolar() >= amount)
+		return true;
+	switch ((rng.next() >> 8) % 3u) {
+		case 0: // late, by 5 to 45 ms
+			pending = true;
+			wait = 0.005f + 0.04f * rng.unipolar();
+			strength = 1.f;
+			return false;
+		case 1: // twice: a softer hit 20 to 70 ms behind
+			pending = true;
+			wait = 0.02f + 0.05f * rng.unipolar();
+			strength = 0.35f + 0.45f * rng.unipolar();
+			return true;
+		default: // weak
+			now = 0.15f + 0.45f * rng.unipolar();
+			return true;
+	}
+}
+
+bool Misfire::process(float dt, float& then) {
+	if (!pending)
+		return false;
+	wait -= dt;
+	if (wait > 0.f)
+		return false;
+	pending = false;
+	then = strength;
+	return true;
+}
+
+float dropoutEvery(float amount) {
+	float a = std::max(clamp01(amount), 0.02f);
+	return 0.05f / (a * a); // 50 ms apart at full, 0.2 s at half, seconds apart low down
+}
+
+float Dropout::process(float amount, float sampleRate) {
+	if (amount <= 0.f) {
+		reset();
+		return 1.f;
+	}
+	amount = clamp01(amount);
+	const float dt = 1.f / sampleRate;
+	bool changed = false;
+	if (!open) {
+		// The wait is counted in shares of the usual one, so turning the knob is felt at once.
+		if (left < 0.f)
+			left = -std::log(1.f - rng.unipolar());
+		left -= dt / dropoutEvery(amount);
+		if (left <= 0.f) {
+			open = true;
+			left = 0.008f + 0.1f * rng.unipolar() * (0.3f + 0.7f * amount); // 8 ms to 108 ms at full
+			changed = true;
+		}
+	}
+	else {
+		left -= dt;
+		if (left <= 0.f) {
+			open = false;
+			left = -1.f;
+			changed = true;
+		}
+	}
+	if (changed) {
+		chatter = 0.001f + 0.004f * rng.unipolar();
+		flick = 0.f;
+	}
+	if (chatter > 0.f) {
+		chatter -= dt;
+		flick -= dt;
+		if (flick <= 0.f) {
+			touching = (rng.next() >> 16) & 1u;
+			flick = 0.0001f + 0.0005f * rng.unipolar();
+		}
+		if (chatter <= 0.f)
+			touching = !open;
+	}
+	else
+		touching = !open;
+	return touching ? 1.f : 0.f;
+}
+
 // ---------------------------------------------------------------- the sequencer
 
 int patternFromVolts(float volts) {
