@@ -344,6 +344,60 @@ int main() {
 		s.clock(RATE_STRAIGHT);
 		for (int i = 0; i < 4800; i++) s.process(1.f / SR);
 		check(!s.justStarted(), "150 ms on it is ticking steadily again");
+
+		// A slow clock: slower than the half second that counts as stopped before anything is known.
+		for (int samples : {28800, 48000, 72000, 144000}) {
+			ClockScaler slow;
+			std::string name = "a clock every " + std::to_string(samples / 48000.f).substr(0, 3) + " s: ";
+			slow.clock(RATE_STRAIGHT);
+			for (int i = 0; i < samples; i++) slow.process(1.f / SR);
+			slow.clock(RATE_STRAIGHT);
+			const float want = samples / SR, tol = 0.005f * want; // time is counted in single precision, a sample at a time
+			check(near(slow.period, want, tol), (name + "its time is known from the second pulse").c_str());
+			bool ticking = true;
+			for (int k = 0; k < 3; k++) {
+				for (int i = 0; i < samples; i++) {
+					slow.process(1.f / SR);
+					ticking = ticking && !slow.stalled();
+				}
+				slow.clock(RATE_STRAIGHT);
+			}
+			check(ticking && near(slow.period, want, tol), (name + "it is never taken for stopped between pulses").c_str());
+			for (int i = 0; i < 9600; i++) slow.process(1.f / SR);
+			check(!slow.justStarted(), (name + "nor for just started").c_str());
+			// multiplied by 2, the extra step falls halfway
+			for (int i = 0; i < samples - 9600; i++) slow.process(1.f / SR);
+			int extra = 0, at = -1;
+			slow.clock(RATE_STRAIGHT + 1);
+			for (int i = 0; i < samples; i++)
+				if (slow.process(1.f / SR)) { extra++; at = i; }
+			check(extra == 1 && std::abs(at - samples / 2) < 0.005f * samples, (name + "multiplied by 2, the second step falls halfway").c_str());
+		}
+		// The clock slows to a third of its speed: taken for a stop once, then learnt.
+		ClockScaler drop;
+		for (int k = 0; k < 4; k++) {
+			drop.clock(RATE_STRAIGHT);
+			for (int i = 0; i < 4800; i++) drop.process(1.f / SR);
+		}
+		for (int i = 0; i < 9600; i++) drop.process(1.f / SR);
+		drop.clock(RATE_STRAIGHT);
+		check(near(drop.period, 0.1f, 0.001f), "a wait three times as long is taken for a stop the first time");
+		for (int i = 0; i < 14400; i++) drop.process(1.f / SR);
+		drop.clock(RATE_STRAIGHT);
+		check(near(drop.period, 0.3f, 0.001f), "the same wait again: the clock is simply slower");
+		for (int i = 0; i < 13000; i++) drop.process(1.f / SR);
+		check(!drop.stalled(), "and it is no longer taken for stopped");
+		// Stopped for a long time and started again at the old speed: the stop is never learnt.
+		ClockScaler stop;
+		for (int k = 0; k < 4; k++) {
+			stop.clock(RATE_STRAIGHT);
+			for (int i = 0; i < 4800; i++) stop.process(1.f / SR);
+		}
+		for (int i = 0; i < 5 * 48000; i++) stop.process(1.f / SR);
+		stop.clock(RATE_STRAIGHT);
+		for (int i = 0; i < 4800; i++) stop.process(1.f / SR);
+		stop.clock(RATE_STRAIGHT);
+		check(near(stop.period, 0.1f, 0.001f) && !stop.stalled(), "a stop of five seconds and a start at the old speed leaves the time as it was");
 	}
 
 	// ---- accumulators

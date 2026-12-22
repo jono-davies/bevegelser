@@ -90,6 +90,7 @@ const char* rateName(int rate);   // "÷4", "×1", "×3"...
 struct ClockScaler {
 	float since = 0.f, period = 0.f;
 	bool seen = false;
+	bool afterGap = false;        // the last wait was far longer than the one known, and was taken for a stop
 	int skip = 0;                 // dividing: clocks still to pass over before the next step
 	int pending = 0;              // multiplying: steps still to come before the next clock
 	float wait = 0.f, gap = 0.f;

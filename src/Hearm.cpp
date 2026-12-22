@@ -1496,6 +1496,34 @@ struct HearmWidget : ModuleWidget {
 		check(std::fabs(peak[NUM_VOICES] - openKick) < 1e-4f, "filter: with WIDTH back at full the mix is as it was");
 		m->paramQuantities[Hearm::FILTER_PARAM]->reset();
 
+		// A slow clock of 50% gates, as clock modules send by default: one step for each pulse, on its
+		// rising edge, and once two pulses have come the clock is known to be running.
+		for (int samples : {28800, 48000, 72000, 144000}) {
+			silence();
+			m->inputs[Hearm::CLOCK_INPUT].channels = 1;
+			int count = 0, last = m->seq.step, offEdge = 0, waitingSamples = 0;
+			for (int i = 0; i < samples * 6; i++) {
+				m->inputs[Hearm::CLOCK_INPUT].setVoltage(i >= 100 && (i - 100) % samples < samples / 2 ? 10.f : 0.f);
+				m->process(args);
+				args.frame++;
+				if (m->seq.step != last) {
+					last = m->seq.step;
+					count++;
+					if (i < 100 || (i - 100) % samples > 1)
+						offEdge++;
+				}
+				if (i >= 100 + 2 * samples && m->isWaiting())
+					waitingSamples++;
+			}
+			check(count == 6 && offEdge == 0, string::f("a 50%% gate every %.1f s: one step for each pulse, on its rising edge (%d steps in 6 pulses, %d off the edge)",
+			                                             samples / 48000.f, count, offEdge));
+			check(std::fabs(m->scaler.period - samples / 48000.f) < 0.005f * samples / 48000.f && waitingSamples == 0,
+			      string::f("a 50%% gate every %.1f s: the clock's time is learnt and it is not taken for stopped (learnt %.3f s, 'waiting' for %d samples)",
+			                samples / 48000.f, m->scaler.period, waitingSamples));
+		}
+		m->inputs[Hearm::CLOCK_INPUT].setVoltage(0.f);
+		m->inputs[Hearm::CLOCK_INPUT].channels = 0;
+
 		// ---- the faults. One kick: when it began (samples after its trigger, or -1), how loud it got,
 		// and the share of its samples that were exactly nothing once it had begun.
 		struct Heard { int began; float loudest, nothing; };
