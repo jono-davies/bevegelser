@@ -21,7 +21,12 @@ struct Endebyrdnes : Module {
 	int viewOctave = 4; // the octave the grid shows: its bottom row is this C
 	int lane = LANE_VEL;
 	ClockScaler scaler;
-	bool runGate = false; // the RUN input: false, a pulse starts or stops it; true, it runs while the input is high
+	// How the RUN input is read, as on Bevegelser. Automatic takes a clock
+	// module's run output as it comes: a start pulse, start and stop pulses, or a gate.
+	enum RunMode { RUN_AUTO, RUN_TRIGGER, RUN_GATE, RUN_START };
+	int runMode = RUN_AUTO;
+	float sinceStep = 1e9f;   // seconds since the clock last called for a step
+	bool stepDropped = false; // that step was not played, because it was stopped
 	dsp::SchmittTrigger clockTrigger, resetTrigger, runTrigger;
 	bool wasRunning = true;
 
@@ -45,8 +50,8 @@ struct Endebyrdnes : Module {
 		for (int i = 0; i < NUM_RATES; i++)
 			rates.push_back(rateName(i));
 		configSwitch(RATE_PARAM, 0.f, NUM_RATES - 1, RATE_STRAIGHT, "Clock rate", rates);
-		configInput(RUN_INPUT, "Run: a pulse starts or stops it (or a gate, see the menu)");
-		configInput(RATE_INPUT, "Clock rate CV (each volt is one position of the knob)");
+		configInput(RUN_INPUT, "Run (a clock module's run output: pulse or gate; see the menu)");
+		configInput(RATE_INPUT, "Clock rate CV (10 V is the knob's whole range)");
 		configInput(STEPS_INPUT, "Sequence length CV (10 V is 15 steps)");
 		configInput(GATE_INPUT, "Gate length CV (10 V is 100%)");
 		configInput(CLOCK_INPUT, "Clock: each pulse plays the next step");
@@ -60,8 +65,11 @@ struct Endebyrdnes : Module {
 
 	int length() { return clamp((int) std::round(params[STEPS_PARAM].getValue() + inputs[STEPS_INPUT].getVoltage() * 1.5f), 1, MAX_STEPS); }
 	float gateLength() { return clamp(params[GATE_PARAM].getValue() + inputs[GATE_INPUT].getVoltage() / 10.f, 0.f, 1.f); }
-	int rate() { return clamp((int) std::round(params[RATE_PARAM].getValue() + inputs[RATE_INPUT].getVoltage()), 0, NUM_RATES - 1); }
-	bool isRunning() { return runGate && inputs[RUN_INPUT].isConnected() ? runTrigger.isHigh() : params[RUN_PARAM].getValue() > 0.5f; }
+	int rate() { return clamp((int) std::round(params[RATE_PARAM].getValue() + inputs[RATE_INPUT].getVoltage() * (NUM_RATES - 1) / 10.f), 0, NUM_RATES - 1); }
+	bool isRunning() { return params[RUN_PARAM].getValue() > 0.5f; }
+	void setRunning(bool run) { params[RUN_PARAM].setValue(run ? 1.f : 0.f); }
+	// Running, but the clock it follows has stopped.
+	bool isWaiting() { return isRunning() && inputs[CLOCK_INPUT].isConnected() && scaler.stalled(); }
 	int mode() { return clamp((int) std::round(params[MODE_PARAM].getValue()), 0, NUM_MODES - 1); }
 	int root() { return clamp((int) std::round(params[ROOT_PARAM].getValue()), 0, 11); }
 	int scale() { return clamp((int) std::round(params[SCALE_PARAM].getValue()), 0, NUM_SCALES - 1); }
@@ -88,7 +96,7 @@ struct Endebyrdnes : Module {
 		lane = LANE_VEL;
 		player = Player();
 		scaler = ClockScaler();
-		runGate = false;
+		runMode = RUN_AUTO;
 		player.rng.seed(random::u32());
 	}
 
@@ -107,20 +115,56 @@ struct Endebyrdnes : Module {
 
 	void process(const ProcessArgs& args) override {
 		if (inputs[RUN_INPUT].isConnected()) {
+			bool wasHigh = runTrigger.isHigh();
 			bool rose = runTrigger.process(inputs[RUN_INPUT].getVoltage(), 0.1f, 1.f);
-			if (rose && !runGate)
-				params[RUN_PARAM].setValue(params[RUN_PARAM].getValue() > 0.5f ? 0.f : 1.f);
+			bool high = runTrigger.isHigh();
+			if (runMode == RUN_GATE) {
+				if (high != wasHigh)
+					setRunning(high);
+			}
+			else if (runMode == RUN_START) {
+				if (rose)
+					setRunning(true);
+			}
+			else if (runMode == RUN_TRIGGER) {
+				if (rose)
+					setRunning(!isRunning());
+			}
+			else if (rose) {
+				// Automatic: stopped, start. Running with the clock ticking, stop.
+				// "Running" but the clock had stopped: this edge is the clock
+				// module starting again, so carry on.
+				bool restarting = inputs[CLOCK_INPUT].isConnected() && scaler.justStarted();
+				if (!isRunning())
+					setRunning(true);
+				else if (!restarting)
+					setRunning(false);
+			}
 		}
 		bool running = isRunning();
-		if (resetTrigger.process(inputs[RESET_INPUT].getVoltage(), 0.1f, 1.f)) {
-			player.reset();
-			scaler.reset();
-		}
 		// The clock, divided or multiplied, is what steps the sequence. It is
 		// followed while stopped too, so a restart falls in with it.
 		bool step = scaler.process(args.sampleTime);
 		if (clockTrigger.process(inputs[CLOCK_INPUT].getVoltage(), 0.1f, 1.f))
 			step = scaler.clock(rate()) || step;
+		if (sinceStep < 100.f)
+			sinceStep += args.sampleTime;
+		// A clock module starting sends its first clock, its reset and its run
+		// together, in any order. Whichever way round, that first clock is step one.
+		if (running && !wasRunning && stepDropped
+		    && (sinceStep < 1e-3f || (!scaler.stalled() && scaler.stallEndAge < START_WINDOW && sinceStep <= scaler.stallEndAge + 1e-3f)))
+			step = true; // the step that came just before the start
+		if (resetTrigger.process(inputs[RESET_INPUT].getVoltage(), 0.1f, 1.f)) {
+			bool recent = sinceStep < 1e-3f; // a step within the last millisecond belongs after the reset
+			player.reset();
+			scaler.reset();
+			if (recent)
+				step = scaler.begin(rate()) || step;
+		}
+		if (step) {
+			sinceStep = 0.f;
+			stepDropped = !running;
+		}
 		if (running && step)
 			player.clock(steps, length(), mode(), scale(), root(), gateLength());
 		if (!running && wasRunning)
@@ -132,7 +176,7 @@ struct Endebyrdnes : Module {
 		outputs[GATE_OUTPUT].setVoltage(player.gate ? 10.f : 0.f);
 		outputs[TRIG_OUTPUT].setVoltage(player.trigger() ? 10.f : 0.f);
 		outputs[VEL_OUTPUT].setVoltage(player.vel);
-		lights[RUN_LIGHT].setBrightness(running ? 1.f : 0.f);
+		lights[RUN_LIGHT].setBrightness(running ? (isWaiting() ? 0.25f : 1.f) : 0.f); // dim while its clock is stopped
 	}
 
 	json_t* dataToJson() override {
@@ -152,7 +196,7 @@ struct Endebyrdnes : Module {
 		json_object_set_new(root, "steps", arr);
 		json_object_set_new(root, "viewOctave", json_integer(viewOctave));
 		json_object_set_new(root, "lane", json_integer(lane));
-		json_object_set_new(root, "runGate", json_boolean(runGate));
+		json_object_set_new(root, "runMode", json_integer(runMode));
 		json_object_set_new(root, "currentStep", json_integer(player.current));
 		json_object_set_new(root, "pingDir", json_integer(player.pingDir));
 		return root;
@@ -184,8 +228,8 @@ struct Endebyrdnes : Module {
 		json_t* v = json_object_get(root, "viewOctave");
 		if (json_is_integer(v))
 			viewOctave = clamp((int) json_integer_value(v), MIN_OCTAVE, MAX_OCTAVE);
-		if ((v = json_object_get(root, "runGate")))
-			runGate = json_is_true(v);
+		if ((v = json_object_get(root, "runMode")) && json_is_integer(v))
+			runMode = clamp((int) json_integer_value(v), 0, 3);
 		if ((v = json_object_get(root, "lane")) && json_is_integer(v))
 			lane = clamp((int) json_integer_value(v), 0, NUM_LANES - 1);
 		if ((v = json_object_get(root, "currentStep")) && json_is_integer(v)) {
@@ -1075,7 +1119,7 @@ struct EndebyrdnesWidget : ModuleWidget {
 		m->player.reset();
 		m->scaler.reset();
 		pulses(3);
-		check(m->rate() == RATE_STRAIGHT + 1 && m->player.current == 1, string::f("RATE CV of 1 V makes it times 2: three clocks play six steps of four (at step %d)", m->player.current + 1).c_str());
+		check(m->rate() == RATE_STRAIGHT + 1 && m->player.current == 1, string::f("RATE CV of 1 V moves it one place, to times 2: three clocks play six steps of four (at step %d)", m->player.current + 1).c_str());
 		m->inputs[Endebyrdnes::RATE_INPUT].setVoltage(0.f);
 		m->inputs[Endebyrdnes::STEPS_INPUT].setVoltage(2.f);
 		check(m->length() == 7, "STEPS CV: 2 V adds three steps to four");
@@ -1085,25 +1129,83 @@ struct EndebyrdnesWidget : ModuleWidget {
 		m->inputs[Endebyrdnes::GATE_INPUT].setVoltage(2.5f);
 		check(std::fabs(m->gateLength() - 0.75f) < 1e-4f, "GATE CV: 2.5 V adds 25% to 50%");
 		m->inputs[Endebyrdnes::GATE_INPUT].setVoltage(0.f);
-		m->inputs[Endebyrdnes::RUN_INPUT].channels = 1; // as if a cable were plugged in
+		m->inputs[Endebyrdnes::RATE_INPUT].setVoltage(5.f);
+		bool top = m->rate() == NUM_RATES - 1;
+		m->inputs[Endebyrdnes::RATE_INPUT].setVoltage(-5.f);
+		check(top && m->rate() == 0, "RATE CV: 5 V either way from the middle reaches each end");
+		m->inputs[Endebyrdnes::RATE_INPUT].setVoltage(0.f);
+		m->inputs[Endebyrdnes::RUN_INPUT].channels = 1; // as if cables were plugged in
+		m->inputs[Endebyrdnes::CLOCK_INPUT].channels = 1;
 		auto runPulse = [&]() {
 			for (int i = 0; i < 200; i++) {
 				m->inputs[Endebyrdnes::RUN_INPUT].setVoltage(i >= 50 && i < 150 ? 10.f : 0.f); // low first, as a real pulse is
 				m->process(args);
 			}
 		};
+		auto silence = [&](int samples) {
+			m->inputs[Endebyrdnes::CLOCK_INPUT].setVoltage(0.f);
+			for (int i = 0; i < samples; i++)
+				m->process(args);
+		};
+		m->runMode = Endebyrdnes::RUN_TRIGGER;
 		runPulse();
 		bool stopped = !m->isRunning();
 		runPulse();
-		check(stopped && m->isRunning(), "RUN input: one pulse stops it, the next starts it");
-		m->runGate = true;
-		m->params[Endebyrdnes::RUN_PARAM].setValue(1.f);
-		m->process(args);
-		bool low = !m->isRunning();
+		check(stopped && m->isRunning(), "RUN input, trigger: one pulse stops it, the next starts it");
+		m->runMode = Endebyrdnes::RUN_GATE;
 		m->inputs[Endebyrdnes::RUN_INPUT].setVoltage(10.f);
 		m->process(args);
-		check(low && m->isRunning(), "RUN input set to gate: it runs only while the input is high");
+		bool up = m->isRunning();
 		m->inputs[Endebyrdnes::RUN_INPUT].setVoltage(0.f);
+		m->process(args);
+		check(up && !m->isRunning(), "RUN input, gate: it runs while the input is high");
+		m->runMode = Endebyrdnes::RUN_START;
+		runPulse();
+		runPulse();
+		check(m->isRunning(), "RUN input, start pulse: every pulse starts it");
+		// automatic, as on Bevegelser
+		m->runMode = Endebyrdnes::RUN_AUTO;
+		pulses(4);
+		runPulse();
+		stopped = !m->isRunning();
+		pulses(2);
+		runPulse();
+		check(stopped && m->isRunning(), "automatic, clock ticking: a pulse stops it and the next starts it");
+		silence(48000);
+		bool dim = m->isWaiting();
+		runPulse();
+		check(dim && m->isRunning(), "automatic, clock stopped: it waits (light dim), and a pulse then means the clock is starting, so it carries on");
+		// A clock module starting: first clock, reset and run within a few samples, in each order.
+		static const int orders[3][3] = {{0, 1, 2}, {1, 2, 0}, {2, 0, 1}}; // sample at which clock, reset, run go high
+		bool allFirst = true, allOnce = true;
+		for (int o = 0; o < 3; o++) {
+			// from stopped, part-way through the pattern, with the clock stopped
+			m->setRunning(true);
+			pulses(3);
+			m->setRunning(false);
+			silence(48000);
+			int trigs = 0;
+			lastTrig = false;
+			for (int i = 0; i < 4000; i++) {
+				m->inputs[Endebyrdnes::CLOCK_INPUT].setVoltage(i >= orders[o][0] && i < 480 ? 10.f : 0.f);
+				m->inputs[Endebyrdnes::RESET_INPUT].setVoltage(i >= orders[o][1] && i < 480 ? 10.f : 0.f);
+				m->inputs[Endebyrdnes::RUN_INPUT].setVoltage(i >= orders[o][2] && i < 480 ? 10.f : 0.f);
+				m->process(args);
+				bool trig = m->outputs[Endebyrdnes::TRIG_OUTPUT].getVoltage() > 5.f;
+				if (i >= 5)
+					trigs += trig && !lastTrig;
+				lastTrig = trig;
+			}
+			allFirst = allFirst && m->isRunning() && m->player.current == 0;
+			allOnce = allOnce && trigs <= 1;
+			pulses(1);
+			allFirst = allFirst && m->player.current == 1;
+		}
+		check(allFirst, "a clock module starting (clock, reset and run together, in any order): it starts on step one and the next clock is step two");
+		check(allOnce, "and step one is not played twice");
+		m->inputs[Endebyrdnes::CLOCK_INPUT].channels = 0;
+		m->inputs[Endebyrdnes::CLOCK_INPUT].setVoltage(0.f);
+		m->runMode = Endebyrdnes::RUN_AUTO;
 		m->inputs[Endebyrdnes::RUN_INPUT].channels = 0;
 		m->onReset();
 		m->params[Endebyrdnes::RUN_PARAM].setValue(1.f);
@@ -1120,9 +1222,9 @@ struct EndebyrdnesWidget : ModuleWidget {
 		if (!m)
 			return;
 		menu->addChild(new MenuSeparator);
-		menu->addChild(createIndexSubmenuItem("RUN input", {"A pulse starts or stops it", "Gate: it runs while the input is high"},
-			[=]() { return (size_t) (m->runGate ? 1 : 0); },
-			[=](size_t i) { m->runGate = i == 1; }));
+		menu->addChild(createIndexSubmenuItem("RUN input", {"Automatic (start pulse, start/stop pulses or run gate)", "Trigger toggles run", "Gate: runs while high", "Start pulse: always starts"},
+			[=]() { return (size_t) m->runMode; },
+			[=](size_t i) { m->runMode = clamp((int) i, 0, 3); }));
 		menu->addChild(createMenuItem("Clear sequence", "", [=]() {
 			EditScope edit(m, "clear sequence");
 			m->clearSequence();

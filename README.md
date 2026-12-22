@@ -148,7 +148,9 @@ The plugin's third module is a sixteen-step note sequencer drawn as a grid: step
 | GATE | Gate length as a share of the time between steps. At 100% a note runs into the next one (tied), though TRIG still fires |
 | RUN | Stops and starts it; stopped, clocks are ignored |
 
-RUN, RATE, STEPS and GATE each have a CV input straight below them, and the small figure between shows what the setting comes to with the CV added. RATE moves one position per volt, STEPS 15 steps over 10 V, GATE 100% over 10 V. A pulse into the RUN input starts or stops it; the module menu can make it a gate instead (runs while high).
+RUN, RATE, STEPS and GATE each have a CV input straight below them, and the small figure between shows what the setting comes to with the CV added. RATE covers its whole range over 10 V (so ±5 V from the middle reaches both ends), STEPS 15 steps over 10 V, GATE 100% over 10 V.
+
+The RUN input works as on Bevegelser and takes a clock module's run output as it comes: a pulse on start, pulses on start and stop, or a gate held while running. A rising edge starts it, or stops it if the clock has been ticking steadily; an edge that arrives while the clock is stopped, or within 150 ms of it starting again, always starts. While the clock is stopped the RUN light is dim. A clock module's first clock, reset and run pulses can arrive in any order and the first clock still plays step one. The module menu can force one behaviour: trigger toggles, gate, or start pulse.
 
 Other inputs: CLOCK (each pulse plays the next step, at the RATE) and RESET (the next step played is the first, and the clock division starts again). Outputs: V/OCT, GATE, TRIG and VEL (0 to 10 V). Edits can be undone with Rack's undo. The module's menu has Clear sequence and Reset every step's settings; Rack's Randomize makes a pattern in the scale and octave on show.
 

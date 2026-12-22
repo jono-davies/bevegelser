@@ -326,6 +326,26 @@ int main() {
 		check(std::string(rateName(RATE_STRAIGHT)) == "\xc3\x97" "1" && rateRatio(0) == -16 && rateRatio(NUM_RATES - 1) == 16 && rateRatio(99) == 16, "the rates run from a sixteenth to sixteen times");
 	}
 
+	// ---- noticing that the clock has stopped and started again
+	{
+		ClockScaler s;
+		check(s.stalled() && s.justStarted(), "before any clock it counts as stopped");
+		for (int k = 0; k < 4; k++) {
+			s.clock(RATE_STRAIGHT);
+			for (int i = 0; i < 4800; i++) s.process(1.f / SR);
+		}
+		check(!s.stalled() && !s.justStarted(), "a clock ticking steadily is neither stopped nor just started");
+		for (int i = 0; i < 4800 * 3; i++) s.process(1.f / SR);
+		check(s.stalled(), "no pulse for more than two and a half periods: stopped");
+		s.clock(RATE_STRAIGHT);
+		for (int i = 0; i < 480; i++) s.process(1.f / SR);
+		check(!s.stalled() && s.justStarted() && near(s.period, 0.1f, 0.001f), "its first pulse back: just started, and the stop was not taken for a slow clock");
+		for (int i = 0; i < 4320; i++) s.process(1.f / SR);
+		s.clock(RATE_STRAIGHT);
+		for (int i = 0; i < 4800; i++) s.process(1.f / SR);
+		check(!s.justStarted(), "150 ms on it is ticking steadily again");
+	}
+
 	std::printf("%d checks, %d failed\n", checks, failures);
 	return failures ? 1 : 0;
 }

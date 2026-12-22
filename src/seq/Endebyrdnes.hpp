@@ -14,6 +14,7 @@ const int NOTE_C4 = 48;          // note numbers: 12 per octave, C4 (0 V) is 48
 const int MIN_OCTAVE = 0, MAX_OCTAVE = 8;
 const float TRIGGER_SECONDS = 0.001f;
 const int MAX_RATCHET = 8;
+const float START_WINDOW = 0.15f;
 
 struct Step {
 	bool active = false;
@@ -67,8 +68,15 @@ struct ClockScaler {
 	int skip = 0;                 // dividing: clocks still to pass over before the next step
 	int pending = 0;              // multiplying: steps still to come before the next clock
 	float wait = 0.f, gap = 0.f;
+	float stallEndAge = 1e9f;     // seconds since the clock came back after being stopped
 	void reset() { skip = 0; pending = 0; } // the next clock steps
 	bool clock(int rate);
+	// Starts a division or multiplication as a clock pulse would, without counting it as one.
+	bool begin(int rate);
+	// The clock has stopped: no pulse for two and a half of its periods (half a second if unknown).
+	bool stalled() const;
+	// Stopped, or back for less than START_WINDOW: a run or reset pulse now belongs to the clock starting.
+	bool justStarted() const { return stalled() || stallEndAge < START_WINDOW; }
 	bool process(float dt);
 };
 

@@ -87,10 +87,23 @@ const char* rateName(int rate) {
 }
 
 bool ClockScaler::clock(int rate) {
-	if (seen && since > 0.0005f && since < 10.f)
+	if (!seen || stalled())
+		stallEndAge = 0.f; // the first pulse after the clock was stopped
+	else if (since > 0.0005f && since < 10.f)
 		period = since;
 	seen = true;
 	since = 0.f;
+	return begin(rate);
+}
+
+bool ClockScaler::stalled() const {
+	if (!seen)
+		return true;
+	float limit = period > 0.f ? 2.5f * period : 0.5f;
+	return since > (limit < 0.1f ? 0.1f : limit);
+}
+
+bool ClockScaler::begin(int rate) {
 	pending = 0; // steps of the last clock that have not come yet are dropped
 	int ratio = rateRatio(rate);
 	if (ratio < 0) {
@@ -115,7 +128,10 @@ bool ClockScaler::clock(int rate) {
 }
 
 bool ClockScaler::process(float dt) {
-	since += dt;
+	if (since < 100.f)
+		since += dt;
+	if (stallEndAge < 1e6f)
+		stallEndAge += dt;
 	if (pending > 0) {
 		wait -= dt;
 		if (wait <= 0.f) {
