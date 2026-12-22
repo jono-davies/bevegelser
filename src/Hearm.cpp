@@ -39,6 +39,7 @@ struct Hearm : Module {
 		FILTER_INPUT,
 		FAULT_INPUT,
 		OVERLOAD_INPUT,
+		WIDTH_INPUT,
 		INPUTS_LEN
 	};
 	enum OutputId { ENUMS(VOICE_OUTPUT, NUM_VOICES), MIX_OUTPUT, RIGHT_OUTPUT, OUTPUTS_LEN }; // MIX_OUTPUT is left, or mono
@@ -170,6 +171,7 @@ struct Hearm : Module {
 			"How wide a band the filter lets through, growing resonant as it narrows. At full the filter is off";
 		configInput(FILTER_INPUT, "Mix filter centre CV (1 V/oct; 10 V is the whole knob)");
 		configInput(OVERLOAD_INPUT, "Overload CV (10 V is the whole knob)");
+		configInput(WIDTH_INPUT, "Mix filter width CV (10 V is the whole knob; negative voltages narrow the band from where the knob is)");
 		configParam(SAG_PARAM, 0.f, 1.f, 0.f, "Sag", "%", 0.f, 100.f)->description =
 			"Every hit draws on a supply the four voices share, which fills again in about a second. While it is low "
 			"they play lower, shorter and quieter, so a busy pattern starves itself";
@@ -526,7 +528,7 @@ struct Hearm : Module {
 		// The mix: the band-pass, then the overload and its ceiling.
 		float amount = clamp(params[OVERLOAD_PARAM].getValue() + inputs[OVERLOAD_INPUT].getVoltage() * 0.1f, 0.f, 1.f);
 		float centre = params[FILTER_PARAM].getValue() + inputs[FILTER_INPUT].getVoltage() * 0.1f;
-		float width = params[WIDTH_PARAM].getValue();
+		float width = clamp(params[WIDTH_PARAM].getValue() + inputs[WIDTH_INPUT].getVoltage() * 0.1f, 0.f, 1.f);
 		if (stereo) {
 			outputs[MIX_OUTPUT].setVoltage(overload(bandLeft.process(left, centre, width, args.sampleRate), amount));
 			outputs[RIGHT_OUTPUT].setVoltage(overload(bandRight.process(right, centre, width, args.sampleRate), amount));
@@ -819,13 +821,14 @@ struct HearmLabels : TransparentWidget {
 		nvgText(vg, MIX_X + 2.f, NAME_Y, "MIX", NULL);
 		nvgFontSize(vg, 6.4f);
 		nvgTextLetterSpacing(vg, 1.5f);
-		// In the order the sound meets them: the duck, the filter, the overload. FILTER and OVERLOAD
-		// each have their CV jack beside them; WIDTH, which has none, sits between.
+		// In the order the sound meets them: the duck, the filter, the overload. FILTER, WIDTH and
+		// OVERLOAD each have their CV jack beside them.
 		nvgText(vg, MIX_X - MIX_DX + 0.75f, KNOB_Y[0] - 16.5f, "DUCK", NULL);
 		nvgText(vg, MIX_X + MIX_DX + 0.75f, KNOB_Y[0] - 16.5f, "RECOVER", NULL);
 		nvgText(vg, MIX_X - MIX_DX + 0.75f, KNOB_Y[1] - 16.5f, "FILTER", NULL);
 		nvgText(vg, MIX_X + MIX_DX + 0.75f, KNOB_Y[1] - 16.5f, "CV", NULL);
-		nvgText(vg, MIX_X + 0.75f, KNOB_Y[2] - 16.5f, "WIDTH", NULL);
+		nvgText(vg, MIX_X - MIX_DX + 0.75f, KNOB_Y[2] - 16.5f, "WIDTH", NULL);
+		nvgText(vg, MIX_X + MIX_DX + 0.75f, KNOB_Y[2] - 16.5f, "CV", NULL);
 		nvgText(vg, MIX_X - MIX_DX + 0.75f, KNOB_Y[3] - 16.5f, "OVERLOAD", NULL);
 		nvgText(vg, MIX_X + MIX_DX + 0.75f, KNOB_Y[3] - 16.5f, "CV", NULL);
 		nvgFillColor(vg, ink);
@@ -893,7 +896,8 @@ struct HearmWidget : ModuleWidget {
 		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(MIX_X + MIX_DX, KNOB_Y[0]), module, Hearm::RECOVER_PARAM));
 		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(MIX_X - MIX_DX, KNOB_Y[1]), module, Hearm::FILTER_PARAM));
 		addInput(createInputCentered<PJ301MPort>(Vec(MIX_X + MIX_DX, KNOB_Y[1]), module, Hearm::FILTER_INPUT));
-		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(MIX_X, KNOB_Y[2]), module, Hearm::WIDTH_PARAM));
+		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(MIX_X - MIX_DX, KNOB_Y[2]), module, Hearm::WIDTH_PARAM));
+		addInput(createInputCentered<PJ301MPort>(Vec(MIX_X + MIX_DX, KNOB_Y[2]), module, Hearm::WIDTH_INPUT));
 		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(MIX_X - MIX_DX, KNOB_Y[3]), module, Hearm::OVERLOAD_PARAM));
 		addInput(createInputCentered<PJ301MPort>(Vec(MIX_X + MIX_DX, KNOB_Y[3]), module, Hearm::OVERLOAD_INPUT));
 		addOutput(createOutputCentered<PJ301MPort>(Vec(MIX_X, ROW_LEFT), module, Hearm::MIX_OUTPUT));
@@ -1517,6 +1521,22 @@ struct HearmWidget : ModuleWidget {
 		silence();
 		pulse(KICK, 9600);
 		check(std::fabs(peak[NUM_VOICES] - openKick) < 1e-4f, "filter: with WIDTH back at full the mix is as it was");
+		// WIDTH by CV: with the knob at full (off), 8 V down narrows the band as the knob at 0.2 did; 10 V up from there opens it again.
+		m->inputs[Hearm::WIDTH_INPUT].channels = 1;
+		m->inputs[Hearm::WIDTH_INPUT].setVoltage(-8.f);
+		silence();
+		pulse(KICK, 9600);
+		float narrowed = peak[NUM_VOICES];
+		check(std::fabs(narrowed - heldBack) < 0.02f * openKick && narrowed < 0.1f * openKick,
+		      string::f("filter: 8 V down at WIDTH's CV jack narrows the band as the knob does (%.2f V by jack, %.2f V by knob)", narrowed, heldBack));
+		m->params[Hearm::WIDTH_PARAM].setValue(0.2f);
+		m->inputs[Hearm::WIDTH_INPUT].setVoltage(10.f);
+		silence();
+		pulse(KICK, 9600);
+		check(std::fabs(peak[NUM_VOICES] - openKick) < 1e-4f, "filter: 10 V at WIDTH's CV jack opens it all the way, and the filter is off");
+		m->inputs[Hearm::WIDTH_INPUT].setVoltage(0.f);
+		m->inputs[Hearm::WIDTH_INPUT].channels = 0;
+		m->params[Hearm::WIDTH_PARAM].setValue(1.f);
 		m->paramQuantities[Hearm::FILTER_PARAM]->reset();
 
 		// A slow clock of 50% gates, as clock modules send by default: one step for each pulse, on its
