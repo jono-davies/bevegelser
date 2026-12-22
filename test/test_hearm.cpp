@@ -741,6 +741,19 @@ static void testFaults() {
 	check(sane, "sag: hit without rest, the droop stays between 0 and 1");
 	many.reset();
 	check(many.process(1.f, SR) == 0.f, "sag: reset fills the supply");
+	// a refill: full again, but felt as a slope
+	Sag again;
+	for (int i = 0; i < 20; i++) again.hit(KICK, 1.f);
+	float before = 0.f;
+	for (int i = 0; i < 960; i++) before = again.process(1.f, SR);
+	again.refill();
+	float after = again.process(1.f, SR), later = after;
+	for (int i = 0; i < 1440; i++) later = again.process(1.f, SR);
+	check(before > 0.9f && before - after < 0.01f && after > 0.9f, "sag: a refill is not felt as a step");
+	check(later < 0.01f, "sag: but 30 ms on the supply is full");
+	again.refill();
+	again.hit(KICK, 1.f);
+	check(near(again.drawn, sagCost(KICK), 1e-6f), "sag: a hit straight after a refill draws from a full supply");
 
 	// ---- misfire
 	Misfire clean;

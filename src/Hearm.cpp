@@ -28,6 +28,7 @@ struct Hearm : Module {
 		FILTER_PARAM, WIDTH_PARAM, // the mix's band-pass
 		SWING_PARAM,
 		SAG_PARAM, MISFIRE_PARAM, DROPOUT_PARAM, // the faults
+		REFILL_PARAM,
 		PARAMS_LEN
 	};
 	enum InputId {
@@ -47,6 +48,7 @@ struct Hearm : Module {
 		ENUMS(PATTERN_LIGHT, NUM_PATTERNS * 2), ENUMS(STEP_LIGHT, NUM_VOICES * NUM_STEPS * 2),
 		CHAIN_LIGHT,
 		FAULT_LIGHT,
+		REFILL_LIGHT,
 		LIGHTS_LEN
 	};
 
@@ -77,6 +79,7 @@ struct Hearm : Module {
 	Misfire misfires[NUM_VOICES];
 	Dropout dropouts[NUM_VOICES];
 	float faultShow = 0.f; // the most any fault has done since the light was last set
+	float sagShown = 0.f;  // the droop as it stands, for the meter
 	BandPass bandLeft, bandRight; // the mix's filter; in mono the left one is used
 	dsp::SchmittTrigger triggers[NUM_VOICES], resetTrigger;
 	dsp::BooleanTrigger buttons[NUM_VOICES], newButtons[NUM_VOICES];
@@ -173,6 +176,10 @@ struct Hearm : Module {
 		configParam(DROPOUT_PARAM, 0.f, 1.f, 0.f, "Dropout", "%", 0.f, 100.f)->description =
 			"A bad contact on each voice: it cuts out for a moment, crackling as it goes and as it comes back. "
 			"Further round is more often, and for longer";
+		configSwitch(REFILL_PARAM, 0.f, 1.f, 0.f, "Refill the sag's supply",
+		             {"Off: it fills only with time", "On: it is full again at the start of every bar"})->description =
+			"A bar is the sequencer's eight steps, so with this on every bar starts the same. In a chain, each of the four patterns is a bar";
+		getParamQuantity(REFILL_PARAM)->randomizeEnabled = false;
 		configInput(FAULT_INPUT, "Fault amount: while plugged in, 0 to 10 V scales the three FAULT knobs together, so a gate turns the faults on and off");
 		configLight(FAULT_LIGHT, "A fault is at work");
 		configSwitch(RUN_PARAM, 0.f, 1.f, 1.f, "Run", {"Stopped", "Running"});
@@ -422,6 +429,7 @@ struct Hearm : Module {
 		}
 		// Swing: the second step of each pair is held back a share of the time between
 		// the clock's steps, and played when that time has passed.
+		const int stepBefore = seq.step;
 		unsigned plays = 0u;
 		bool due = swing.process(args.sampleTime);
 		if (!running)
@@ -438,6 +446,9 @@ struct Hearm : Module {
 				plays |= seq.clock();
 		}
 		wasRunning = running;
+		// REFILL: the first step of a bar finds the supply full, before its own hits draw on it.
+		if (seq.step == 0 && stepBefore != 0 && params[REFILL_PARAM].getValue() > 0.5f)
+			sag.refill();
 
 		// ---- the faults. With the FAULT jack in use, its voltage scales all three.
 		float fault = inputs[FAULT_INPUT].isConnected() ? clamp(inputs[FAULT_INPUT].getVoltage() * 0.1f, 0.f, 1.f) : 1.f;
@@ -446,6 +457,7 @@ struct Hearm : Module {
 		float misfire = params[MISFIRE_PARAM].getValue() * fault;
 		float dropout = params[DROPOUT_PARAM].getValue() * fault;
 		faultShow = std::max(faultShow, droop);
+		sagShown = droop;
 
 		// ---- the voices
 		float mono = 0.f, left = 0.f, right = 0.f, ducked = 1.f;
@@ -546,6 +558,7 @@ struct Hearm : Module {
 			}
 			lights[CHAIN_LIGHT].setBrightness(seq.chain ? 1.f : 0.f);
 			lights[RUN_LIGHT].setBrightness(running ? (isWaiting() ? 0.25f : 1.f) : 0.f); // dim while its clock is stopped
+			lights[REFILL_LIGHT].setBrightness(params[REFILL_PARAM].getValue() > 0.5f ? 1.f : 0.f);
 			lights[FAULT_LIGHT].setBrightnessSmooth(faultShow, 64.f * args.sampleTime);
 			faultShow = 0.f;
 		}
@@ -617,6 +630,9 @@ const float FAULT_W = 60.f, FAULT_X = COLUMN_X + 4.f * COLUMN_W + FAULT_W / 2.f;
 const float MIX_X = COLUMN_X + 4.f * COLUMN_W + FAULT_W + 50.f, ROW_LEFT = 300.f; // the mix's two outputs are one above the other
 const float MIX_DX = 23.f;                                             // its knobs sit this far either side of its middle
 const float LOGO_Y = 197.f;
+const float METER_TOP = 166.f, METER_W = 16.f, METER_SEGMENT = 4.f, METER_PITCH = 6.f; // the sag meter, under the faults' knobs
+const int METER_SEGMENTS = 8;
+const float FAULT_LIGHT_Y = 224.f;
 const float PRINT_STRENGTH = 0.11f;          // how visible the background print is, 0 to 1
 const float PRINT_TOP = 35.f, PRINT_BOTTOM = 310.f; // it stands whole between these, behind the voices' controls
 
@@ -627,6 +643,36 @@ std::string upper(std::string s) {
 		c = (char) std::toupper((unsigned char) c);
 	return s;
 }
+
+// The sag meter: the supply as the voices feel it. Full is every segment lit; it empties from the top as
+// the supply is drawn down, and the last two segments are red.
+struct SagMeter : TransparentWidget {
+	Hearm* module = nullptr;
+
+	void segments(NVGcontext* vg, bool lit) {
+		const float left = module ? clamp(1.f - module->sagShown, 0.f, 1.f) * METER_SEGMENTS : (float) METER_SEGMENTS;
+		for (int i = 0; i < METER_SEGMENTS; i++) {
+			// segment 0 is the lowest
+			const float y = box.size.y - METER_SEGMENT - METER_PITCH * i;
+			const float share = clamp(left - i, 0.f, 1.f);
+			nvgBeginPath(vg);
+			nvgRect(vg, 0.f, y, box.size.x, METER_SEGMENT);
+			if (!lit)
+				nvgFillColor(vg, nvgRGB(0x24, 0x23, 0x20));
+			else if (i < 2)
+				nvgFillColor(vg, nvgRGBAf(0xe0 / 255.f, 0x1c / 255.f, 0x26 / 255.f, share));
+			else
+				nvgFillColor(vg, nvgRGBAf(0xf2 / 255.f, 0xee / 255.f, 0xe2 / 255.f, share));
+			nvgFill(vg);
+		}
+	}
+	void draw(const DrawArgs& args) override { segments(args.vg, false); }
+	void drawLayer(const DrawArgs& args, int layer) override {
+		if (layer == 1)
+			segments(args.vg, true);
+		Widget::drawLayer(args, layer);
+	}
+};
 
 struct HearmLabels : TransparentWidget {
 	Hearm* module = nullptr;
@@ -764,6 +810,7 @@ struct HearmLabels : TransparentWidget {
 		for (int i = 0; i < 3; i++)
 			nvgText(vg, FAULT_X + 0.75f, KNOB_Y[i] - 16.5f, faults[i], NULL);
 		nvgText(vg, FAULT_X + 0.75f, ROW_TRIG - 17.5f, "AMOUNT", NULL);
+		nvgText(vg, FAULT_X + 0.75f, ROW_CV - 17.5f, "REFILL", NULL);
 
 		nvgFontSize(vg, 8.5f);
 		nvgTextLetterSpacing(vg, 4.f);
@@ -828,7 +875,14 @@ struct HearmWidget : ModuleWidget {
 		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(FAULT_X, KNOB_Y[0]), module, Hearm::SAG_PARAM));
 		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(FAULT_X, KNOB_Y[1]), module, Hearm::MISFIRE_PARAM));
 		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(FAULT_X, KNOB_Y[2]), module, Hearm::DROPOUT_PARAM));
-		addChild(createLightCentered<SmallLight<TABloodLight<>>>(Vec(FAULT_X, LOGO_Y), module, Hearm::FAULT_LIGHT));
+		SagMeter* meter = new SagMeter;
+		meter->module = module;
+		meter->box.size = Vec(METER_W, METER_PITCH * (METER_SEGMENTS - 1) + METER_SEGMENT);
+		meter->box.pos = Vec(FAULT_X - METER_W / 2.f, METER_TOP);
+		addChild(meter);
+		addChild(createLightCentered<SmallLight<TABloodLight<>>>(Vec(FAULT_X, FAULT_LIGHT_Y), module, Hearm::FAULT_LIGHT));
+		addParam(createLightParamCentered<VCVLightLatch<MediumSimpleLight<TABoneLight<>>>>(
+			Vec(FAULT_X, ROW_CV), module, Hearm::REFILL_PARAM, Hearm::REFILL_LIGHT));
 		addInput(createInputCentered<PJ301MPort>(Vec(FAULT_X, ROW_TRIG), module, Hearm::FAULT_INPUT));
 		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(MIX_X - MIX_DX, KNOB_Y[0]), module, Hearm::DUCK_PARAM));
 		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(MIX_X + MIX_DX, KNOB_Y[0]), module, Hearm::RECOVER_PARAM));
@@ -1493,7 +1547,30 @@ struct HearmWidget : ModuleWidget {
 		run(4 * 48000);
 		Heard rested = kick(2400, false);
 		check(std::fabs(rested.loudest - firstKick.loudest) < 0.02f * clean.loudest, string::f("sag: four seconds on, the supply is full again (%.2f V)", rested.loudest));
+		// REFILL: a kick on every step, a step every 50 ms. Nine steps in, the ninth is the first of the second bar.
+		float ninth[2], shown[2];
+		for (int on = 0; on < 2; on++) {
+			m->params[Hearm::REFILL_PARAM].setValue(on ? 1.f : 0.f);
+			silence();
+			for (int i = 0; i < NUM_STEPS; i++)
+				stepButton(KICK, i);
+			for (int i = 0; i < 9; i++)
+				tick();
+			ninth[on] = m->sag.drawn;
+			shown[on] = m->sagShown;
+		}
+		check(m->seq.step == 0 && ninth[0] > 0.6f && ninth[1] < 0.35f && ninth[1] > 0.2f,
+		      string::f("REFILL: the second bar starts from a full supply (%.0f%% drawn without it, %.0f%% with)", 100.f * ninth[0], 100.f * ninth[1]));
+		check(std::fabs(shown[0] - ninth[0]) < 0.02f && std::fabs(shown[1] - ninth[1]) < 0.02f, "sag: the meter shows what the voices feel");
+		m->params[Hearm::REFILL_PARAM].setValue(0.f);
 		m->params[Hearm::SAG_PARAM].setValue(0.f);
+		silence();
+		for (int i = 0; i < NUM_STEPS; i++)
+			stepButton(KICK, i);
+		for (int i = 0; i < 4; i++)
+			tick();
+		check(m->sagShown == 0.f && m->sag.drawn > 0.5f, "sag: with the knob at nothing the meter stays full");
+		m->inputs[Hearm::CLOCK_INPUT].channels = 0;
 
 		m->params[Hearm::MISFIRE_PARAM].setValue(1.f);
 		silence();

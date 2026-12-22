@@ -172,6 +172,7 @@ struct Sag {
 	float felt = 0.f;  // the same, smoothed so that a hit's draw does not click
 	float setRate = -1.f, keep = 0.f, slew = 0.f;
 	void reset() { drawn = felt = 0.f; }
+	void refill() { drawn = 0.f; }    // full again, felt over the same few milliseconds as a draw, so it does not click
 	void hit(int kind, float accent); // a voice sounds, and draws its share
 	// One sample: the droop, 0 (a full supply, or no `amount`) to 1.
 	float process(float amount, float sampleRate);
