@@ -67,6 +67,7 @@ const float LFO2_CUTOFF_DEPTH = 1.935f;    // octaves
 const float LFO3_DRIVE_DEPTH = 0.518f;
 const float DRIVE_REST = 0.0098f;
 const float NOISE_LEVEL_DEFAULT = 0.6834f;
+const float ATTACK_DEFAULT = 0.159f; // 3 ms
 
 // One set for the whole module. Values run 0 to 1 (they only ever add).
 struct Lfos {
@@ -99,6 +100,7 @@ struct VoiceInput {
 	float resonance = 0.f;    // 0 to 1
 	float drive = 0.f;        // 0 to 1; gain is (1 + drive)^5
 	float decay = 0.36f;      // 0 to 1
+	float attack = ATTACK_DEFAULT; // 0 to 1
 	int noise = NOISE_BLACK;
 	float noiseLevel = NOISE_LEVEL_DEFAULT; // 0 to 1
 	bool gateOpen = false;    // nothing in TRIG: the gate stands open
@@ -107,6 +109,7 @@ struct VoiceInput {
 // The wavetable: four shapes, `position` 0 to 1 fading through them.
 float wavetable(float phase, float position);
 float decaySeconds(float decay); // the fast part of the gate's fall
+float attackSeconds(float attack); // the gate's rise after a ping: 1 ms to 1 s
 
 struct Voice {
 	// oscillators

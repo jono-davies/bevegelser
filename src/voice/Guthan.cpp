@@ -243,6 +243,10 @@ float decaySeconds(float decay) {
 	return 0.005f * std::pow(260.f, clampf(decay, 0.f, 1.f)); // 5 ms to 1.3 s
 }
 
+float attackSeconds(float attack) {
+	return 0.001f * std::pow(1000.f, clampf(attack, 0.f, 1.f));
+}
+
 // A low-pass for bringing the fast oscillator signal down to the output rate.
 static const float* firTable() {
 	static float table[FIR_TAPS];
@@ -336,7 +340,7 @@ float Voice::process(const VoiceInput& in, float sampleRate) {
 		env += (1.f - env) * std::min(1.f, dt / 0.005f);
 	}
 	else if (rising) {
-		env += dt / 0.003f;
+		env += dt / attackSeconds(in.attack);
 		if (env >= 1.f) {
 			env = 1.f;
 			rising = false;

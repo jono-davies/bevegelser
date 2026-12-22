@@ -45,6 +45,7 @@ CV is added to the knob's position, with no attenuators on the panel.
 | ROOT | stepped knob | C to B | C |
 | WT MODE | 2-way switch | Fixed, Ratio | Fixed |
 | WT PITCH | knob, no CV | Fixed: C1 to C6. Ratio: 1× to 8× the master *(start)* | C3 |
+| ATTACK | knob, no CV | How quickly the gate opens after a trigger, 1 ms to 1 s | 3 ms |
 | NOISE | knob, no CV | How much noise is mixed in, 0 to 100% | 68% |
 | COLOUR | stepped knob | White, Pink, Red, Violet, Blue, Gray, Black (Black is the patch's: evenly spread random values, a harsh hiss) | Black |
 | WAVE LFO, CUT LFO, DRIVE LFO | three stepped knobs | Off, Slow, Medium, Fast | Medium |
@@ -58,7 +59,7 @@ three LFO destinations, so with an LFO switched off an outside source can
 take its place, or add to it when it is on. Output: OUT, at
 full level (no volume control).
 
-Fifteen controls and ten jacks, 16 HP. Small lights show the three LFOs
+Sixteen controls and ten jacks, 16 HP. Small lights show the three LFOs
 and the gate. The stepped controls show their setting in words underneath.
 
 ## Fixed inside the module
@@ -106,7 +107,7 @@ With SYNC on Clock and nothing in CLOCK, the free rates are used.
 
 ### Gate
 
-A trigger lifts the gate in about 3 ms; it then falls, fast at first and more
+A trigger lifts the gate over the ATTACK time; it then falls, fast at first and more
 slowly in the tail, and its low-pass closes from about 15 kHz to 140 Hz as it
 does. With nothing plugged into TRIG the gate stands open and the voice
 drones, which is useful for setting up a sound; with a cable in TRIG it is

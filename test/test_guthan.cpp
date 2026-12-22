@@ -110,6 +110,28 @@ static void testVoice() {
 	          brightness(std::vector<float>(la.begin() + 38400, la.end()), 2000),
 	      "the gate darkens the sound as it closes");
 
+	// attack
+	{
+		auto riseTime = [&](float attack) {
+			Voice q;
+			VoiceInput qin = in;
+			qin.attack = attack;
+			qin.decay = 1.f;
+			q.ping();
+			int n = 0;
+			while (q.rising && n < 200000) { q.process(qin, SR); n++; }
+			return n / SR;
+		};
+		check(near(riseTime(ATTACK_DEFAULT), 0.003f, 0.0003f), "ATTACK: at its default the gate opens in 3 ms");
+		check(near(riseTime(0.f), 0.001f, 0.0002f) && near(riseTime(1.f), 1.f, 0.01f), "its range is 1 ms to 1 second");
+		Voice slow;
+		VoiceInput sin2 = in;
+		sin2.attack = 0.8f;
+		slow.ping();
+		std::vector<float> swell = render(slow, sin2, 0.3f);
+		check(rms(swell, 0, 2400) < 0.3f * rms(swell, 9600, 12000), "turned up, the sound swells in");
+	}
+
 	// gate open (nothing in TRIG)
 	Voice d;
 	VoiceInput open = in;
@@ -240,6 +262,7 @@ static void testVoice() {
 			ein.decay = r.uniform() * 3.f - 1.f;
 			ein.noise = trial % NUM_NOISE;
 			ein.noiseLevel = r.uniform() * 3.f - 1.f;
+			ein.attack = r.uniform() * 3.f - 1.f;
 			ein.gateOpen = (trial % 3) == 0;
 			float sr = trial % 4 == 0 ? 192000.f : (trial % 4 == 1 ? 11025.f : (trial % 4 == 2 ? 44100.f : 96000.f));
 			e.ping();
