@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jonathan Davies (Raskeld Modular)
 //
-// Hearm: four industrial drum voices. The sound is made in src/drum (no Rack
-// code there); this file is the panel and the jacks.
+// Hearm: four industrial drum voices and a step sequencer to play them. The
+// sound and the patterns are made in src/drum (no Rack code there); this file
+// is the panel and the jacks.
 #include "plugin.hpp"
 #include "drum/Hearm.hpp"
+#include "seq/Endebyrdnes.hpp" // for the clock divider and multiplier it shares with Endebyrdnes
 
 using namespace hearm;
 
@@ -20,16 +22,25 @@ struct Hearm : Module {
 		ENUMS(RANDOM_PARAM, NUM_VOICES), ENUMS(TARGET_PARAM, NUM_VOICES), ENUMS(LOOP_PARAM, NUM_VOICES),
 		ENUMS(SKIP_PARAM, NUM_VOICES), ENUMS(NEW_PARAM, NUM_VOICES),
 		DUCK_PARAM, RECOVER_PARAM,
+		// the sequencer
+		RUN_PARAM, RATE_PARAM, ENUMS(PATTERN_PARAM, NUM_PATTERNS), ENUMS(STEP_PARAM, NUM_VOICES * NUM_STEPS),
 		PARAMS_LEN
 	};
 	enum InputId {
 		ENUMS(TRIG_INPUT, NUM_VOICES), ENUMS(ACCENT_INPUT, NUM_VOICES),
 		ENUMS(TUNE_INPUT, NUM_VOICES), ENUMS(DECAY_INPUT, NUM_VOICES), ENUMS(A_INPUT, NUM_VOICES),
 		RESET_INPUT,
+		CLOCK_INPUT, RUN_INPUT, RATE_INPUT, PREV_INPUT, NEXT_INPUT, PATTERN_INPUT, ENUMS(MUTE_INPUT, NUM_VOICES),
 		INPUTS_LEN
 	};
 	enum OutputId { ENUMS(VOICE_OUTPUT, NUM_VOICES), MIX_OUTPUT, RIGHT_OUTPUT, OUTPUTS_LEN }; // MIX_OUTPUT is left, or mono
-	enum LightId { ENUMS(HIT_LIGHT, NUM_VOICES), ENUMS(SOLO_LIGHT, NUM_VOICES), LIGHTS_LEN };
+	enum LightId {
+		ENUMS(HIT_LIGHT, NUM_VOICES), ENUMS(SOLO_LIGHT, NUM_VOICES),
+		RUN_LIGHT,
+		// two each: bone for "set" or "chosen", red for the step playing or the pattern waiting
+		ENUMS(PATTERN_LIGHT, NUM_PATTERNS * 2), ENUMS(STEP_LIGHT, NUM_VOICES * NUM_STEPS * 2),
+		LIGHTS_LEN
+	};
 
 	struct DecayQuantity : ParamQuantity {
 		int kind() { return paramId - DECAY_PARAM; }
@@ -50,6 +61,17 @@ struct Hearm : Module {
 	Duck duck;
 	dsp::SchmittTrigger triggers[NUM_VOICES], resetTrigger;
 	dsp::BooleanTrigger buttons[NUM_VOICES], newButtons[NUM_VOICES];
+
+	// The sequencer. Its clock, run and reset are read as Endebyrdnes reads them.
+	Sequencer seq;
+	endeb::ClockScaler scaler;
+	enum RunMode { RUN_AUTO, RUN_TRIGGER, RUN_GATE, RUN_START };
+	int runMode = RUN_AUTO;
+	float sinceStep = 1e9f;   // seconds since the clock last called for a step
+	bool stepDropped = false; // that step was not played, because it was stopped
+	bool wasRunning = true;
+	dsp::SchmittTrigger clockTrigger, runTrigger, prevTrigger, nextTrigger;
+	dsp::BooleanTrigger patternButtons[NUM_PATTERNS], stepButtons[NUM_VOICES * NUM_STEPS];
 	int lightDivider = 0;
 
 	Hearm() {
@@ -116,7 +138,28 @@ struct Hearm : Module {
 			"How far each kick pushes the other three voices down, in the mix and at their own outputs";
 		configParam(RECOVER_PARAM, 0.f, 1.f, 0.5f, "Duck recovery", " ms", 100.f, 20.f)->description =
 			"How long the others take to come back up after a kick";
-		configInput(RESET_INPUT, "Reset: every voice's random loop starts again from its first step");
+		configSwitch(RUN_PARAM, 0.f, 1.f, 1.f, "Run", {"Stopped", "Running"});
+		std::vector<std::string> rates;
+		for (int i = 0; i < endeb::NUM_RATES; i++)
+			rates.push_back(endeb::rateName(i));
+		configSwitch(RATE_PARAM, 0.f, endeb::NUM_RATES - 1, endeb::RATE_STRAIGHT, "Clock rate", rates);
+		getParamQuantity(RUN_PARAM)->randomizeEnabled = false;
+		getParamQuantity(RATE_PARAM)->randomizeEnabled = false;
+		for (int p = 0; p < NUM_PATTERNS; p++)
+			configButton(PATTERN_PARAM + p, string::f("Pattern %d", p + 1));
+		for (int k = 0; k < NUM_VOICES; k++) {
+			std::string name = voiceName(k);
+			for (int i = 0; i < NUM_STEPS; i++)
+				configButton(STEP_PARAM + NUM_STEPS * k + i, string::f("%s, step %d", name.c_str(), i + 1));
+			configInput(MUTE_INPUT + k, name + " mute: while high, the sequencer's steps for it are left out (its TRIG jack and HIT button still play)");
+		}
+		configInput(CLOCK_INPUT, "Clock: each pulse plays the next step of the pattern");
+		configInput(RESET_INPUT, "Reset: the next clock plays the first step, and every voice's random loop starts again from its first");
+		configInput(RUN_INPUT, "Run (a clock module's run output: pulse or gate; see the menu)");
+		configInput(RATE_INPUT, "Clock rate CV (10 V is the knob's whole range)");
+		configInput(PREV_INPUT, "Previous pattern (trigger)");
+		configInput(NEXT_INPUT, "Next pattern (trigger)");
+		configInput(PATTERN_INPUT, "Pattern by voltage: 0 to 10 V in four equal parts (under 2.5 V is the first). While plugged in, it decides");
 		configOutput(MIX_OUTPUT, "Mix, left; or the mix in mono when R is not used");
 		configOutput(RIGHT_OUTPUT, "Mix, right; or the mix in mono when L is not used");
 	}
@@ -128,13 +171,31 @@ struct Hearm : Module {
 			loops[k].held = 0.f;
 		}
 		duck.reset();
+		seq = Sequencer();
+		scaler = endeb::ClockScaler();
+		runMode = RUN_AUTO;
 	}
 
 	void onRandomize(const RandomizeEvent& e) override {
 		Module::onRandomize(e);
-		for (int k = 0; k < NUM_VOICES; k++)
+		// The pattern on show: a few kicks and snares, plenty of hats, the odd metal hit.
+		static const float share[NUM_VOICES] = {0.3f, 0.2f, 0.6f, 0.15f};
+		for (int k = 0; k < NUM_VOICES; k++) {
 			loops[k].scramble();
+			for (int i = 0; i < NUM_STEPS; i++)
+				seq.on[seq.pattern][k][i] = random::uniform() < share[k];
+		}
 	}
+
+	int rate() {
+		return clamp((int) std::round(params[RATE_PARAM].getValue() + inputs[RATE_INPUT].getVoltage() * (endeb::NUM_RATES - 1) / 10.f),
+		             0, endeb::NUM_RATES - 1);
+	}
+	bool isRunning() { return params[RUN_PARAM].getValue() > 0.5f; }
+	void setRunning(bool run) { params[RUN_PARAM].setValue(run ? 1.f : 0.f); }
+	// Running, but the clock it follows has stopped.
+	bool isWaiting() { return isRunning() && inputs[CLOCK_INPUT].isConnected() && scaler.stalled(); }
+	bool isMuted(int k) { return inputs[MUTE_INPUT + k].getVoltage() >= 1.f; }
 
 	// The random patterns are kept with the patch, so a loop that was liked comes back as it was.
 	json_t* dataToJson() override {
@@ -153,10 +214,49 @@ struct Hearm : Module {
 			json_array_append_new(all, one);
 		}
 		json_object_set_new(root, "loops", all);
+
+		// each lane of each pattern as a number, its lowest bit the first step
+		json_t* patterns = json_array();
+		for (int p = 0; p < NUM_PATTERNS; p++) {
+			json_t* lanes = json_array();
+			for (int k = 0; k < NUM_VOICES; k++) {
+				int bits = 0;
+				for (int i = 0; i < NUM_STEPS; i++)
+					bits |= seq.on[p][k][i] ? 1 << i : 0;
+				json_array_append_new(lanes, json_integer(bits));
+			}
+			json_array_append_new(patterns, lanes);
+		}
+		json_object_set_new(root, "patterns", patterns);
+		json_object_set_new(root, "pattern", json_integer(seq.pattern));
+		json_object_set_new(root, "waitForEnd", json_boolean(seq.waitForEnd));
+		json_object_set_new(root, "runMode", json_integer(runMode));
 		return root;
 	}
 
 	void dataFromJson(json_t* root) override {
+		json_t* patterns = json_object_get(root, "patterns");
+		for (int p = 0; p < NUM_PATTERNS && json_is_array(patterns); p++) {
+			json_t* lanes = json_array_get(patterns, p);
+			for (int k = 0; k < NUM_VOICES; k++) {
+				json_t* v = json_array_get(lanes, k);
+				if (!json_is_integer(v))
+					continue;
+				int bits = (int) json_integer_value(v);
+				for (int i = 0; i < NUM_STEPS; i++)
+					seq.on[p][k][i] = (bits >> i) & 1;
+			}
+		}
+		json_t* v;
+		if ((v = json_object_get(root, "pattern")) && json_is_integer(v))
+			seq.pattern = clamp((int) json_integer_value(v), 0, NUM_PATTERNS - 1);
+		if ((v = json_object_get(root, "waitForEnd")))
+			seq.waitForEnd = json_is_true(v);
+		if ((v = json_object_get(root, "runMode")) && json_is_integer(v))
+			runMode = clamp((int) json_integer_value(v), 0, 3);
+		seq.queued = -1;
+		seq.restart();
+
 		json_t* all = json_object_get(root, "loops");
 		if (!json_is_array(all))
 			return;
@@ -197,14 +297,89 @@ struct Hearm : Module {
 		}
 		// Stereo only when both mix outputs are used; either one alone carries the mix in mono.
 		bool stereo = outputs[MIX_OUTPUT].isConnected() && outputs[RIGHT_OUTPUT].isConnected();
-		if (resetTrigger.process(inputs[RESET_INPUT].getVoltage(), 0.1f, 1.f))
+		// ---- the sequencer: which pattern, then the transport, then the step
+		for (int p = 0; p < NUM_PATTERNS; p++)
+			if (patternButtons[p].process(params[PATTERN_PARAM + p].getValue() > 0.5f))
+				seq.choose(p);
+		if (prevTrigger.process(inputs[PREV_INPUT].getVoltage(), 0.1f, 1.f))
+			seq.previous();
+		if (nextTrigger.process(inputs[NEXT_INPUT].getVoltage(), 0.1f, 1.f))
+			seq.next();
+		if (inputs[PATTERN_INPUT].isConnected()) {
+			int p = patternFromVolts(inputs[PATTERN_INPUT].getVoltage());
+			if (p != seq.wanted())
+				seq.choose(p);
+		}
+		for (int b = 0; b < NUM_VOICES * NUM_STEPS; b++)
+			if (stepButtons[b].process(params[STEP_PARAM + b].getValue() > 0.5f))
+				seq.toggle(b / NUM_STEPS, b % NUM_STEPS);
+
+		// The RUN input, as on Endebyrdnes and Bevegelser.
+		if (inputs[RUN_INPUT].isConnected()) {
+			bool wasHigh = runTrigger.isHigh();
+			bool rose = runTrigger.process(inputs[RUN_INPUT].getVoltage(), 0.1f, 1.f);
+			bool high = runTrigger.isHigh();
+			if (runMode == RUN_GATE) {
+				if (high != wasHigh)
+					setRunning(high);
+			}
+			else if (runMode == RUN_START) {
+				if (rose)
+					setRunning(true);
+			}
+			else if (runMode == RUN_TRIGGER) {
+				if (rose)
+					setRunning(!isRunning());
+			}
+			else if (rose) {
+				// Automatic: stopped, start. Running with the clock ticking, stop.
+				// "Running" but the clock had stopped: this edge is the clock
+				// module starting again, so carry on.
+				bool restarting = inputs[CLOCK_INPUT].isConnected() && scaler.justStarted();
+				if (!isRunning())
+					setRunning(true);
+				else if (!restarting)
+					setRunning(false);
+			}
+		}
+		bool running = isRunning();
+		// The clock, divided or multiplied, is what steps the pattern. It is
+		// followed while stopped too, so a restart falls in with it.
+		bool step = scaler.process(args.sampleTime);
+		if (clockTrigger.process(inputs[CLOCK_INPUT].getVoltage(), 0.1f, 1.f))
+			step = scaler.clock(rate()) || step;
+		if (sinceStep < 100.f)
+			sinceStep += args.sampleTime;
+		// A clock module starting sends its first clock, its reset and its run
+		// together, in any order. Whichever way round, that first clock is step one.
+		if (running && !wasRunning && stepDropped
+		    && (sinceStep < 1e-3f || (!scaler.stalled() && scaler.stallEndAge < endeb::START_WINDOW && sinceStep <= scaler.stallEndAge + 1e-3f)))
+			step = true; // the step that came just before the start
+		if (resetTrigger.process(inputs[RESET_INPUT].getVoltage(), 0.1f, 1.f)) {
+			bool recent = sinceStep < 1e-3f; // a step within the last millisecond belongs after the reset
+			seq.restart();
+			scaler.reset();
 			for (int k = 0; k < NUM_VOICES; k++)
 				loops[k].restart();
+			if (recent)
+				step = scaler.begin(rate()) || step;
+		}
+		if (step) {
+			sinceStep = 0.f;
+			stepDropped = !running;
+		}
+		unsigned plays = running && step ? seq.clock() : 0u;
+		wasRunning = running;
+
+		// ---- the voices
 		float mono = 0.f, left = 0.f, right = 0.f, ducked = 1.f;
 		for (int k = 0; k < NUM_VOICES; k++) {
 			if (newButtons[k].process(params[NEW_PARAM + k].getValue() > 0.5f))
 				loops[k].scramble();
 			bool hit = triggers[k].process(inputs[TRIG_INPUT + k].getVoltage(), 0.1f, 1.f);
+			// the sequencer's step for this voice, unless its lane is muted
+			if (((plays >> k) & 1u) && !isMuted(k))
+				hit = true;
 			bool pressed = buttons[k].process(params[HIT_PARAM + k].getValue() > 0.5f);
 			// Every hit takes the next step of the voice's loop, which may leave it out. The button always sounds.
 			bool sounds = false;
@@ -259,7 +434,20 @@ struct Hearm : Module {
 			for (int k = 0; k < NUM_VOICES; k++) {
 				lights[HIT_LIGHT + k].setBrightnessSmooth(voices[k].env * voices[k].accent, 64.f * args.sampleTime);
 				lights[SOLO_LIGHT + k].setBrightness(solo[k] ? 1.f : 0.f);
+				// The steps of the pattern on show: bone where set (dimmer on a muted lane), red where it is playing.
+				bool muted = isMuted(k);
+				for (int i = 0; i < NUM_STEPS; i++) {
+					bool on = seq.on[seq.pattern][k][i], here = seq.step == i;
+					int id = STEP_LIGHT + 2 * (NUM_STEPS * k + i);
+					lights[id].setBrightness(on && !here ? (muted ? 0.3f : 0.85f) : 0.f);
+					lights[id + 1].setBrightness(here ? (on && !muted ? 1.f : 0.3f) : 0.f);
+				}
 			}
+			for (int p = 0; p < NUM_PATTERNS; p++) {
+				lights[PATTERN_LIGHT + 2 * p].setBrightness(p == seq.pattern ? 0.85f : 0.f);
+				lights[PATTERN_LIGHT + 2 * p + 1].setBrightness(p == seq.queued ? 0.7f : 0.f);
+			}
+			lights[RUN_LIGHT].setBrightness(running ? (isWaiting() ? 0.25f : 1.f) : 0.f); // dim while its clock is stopped
 		}
 	}
 };
@@ -281,18 +469,31 @@ struct TABoneLight : TBase {
 	TABoneLight() { this->addBaseColor(nvgRGB(0xf2, 0xee, 0xe2)); }
 };
 
-// Where things sit, in pixels (the panel is 540 by 380). Each voice is a
-// column 114 wide, three controls across: the first two columns of knobs are
-// its sound, the third is its random loop. The mix has the narrow column at
-// the right.
-const float PANEL_W = 540.f;
-const float COLUMN_X = 14.f, COLUMN_W = 114.f;
+// Two lights in one, for the sequencer's buttons: bone, then red.
+template <typename TBase = GrayModuleLightWidget>
+struct TAStepLight : TBase {
+	TAStepLight() {
+		this->addBaseColor(nvgRGB(0xf2, 0xee, 0xe2));
+		this->addBaseColor(nvgRGB(0xe0, 0x1c, 0x26));
+	}
+};
+
+// Where things sit, in pixels (the panel is 795 by 380). The sequencer is on
+// the left, 255 wide. Then each voice is a column 114 wide, three controls
+// across: the first two columns of knobs are its sound, the third is its
+// random loop. The mix has the narrow column at the right.
+const float PANEL_W = 795.f;
+const float SEQ_W = 255.f;
+const float STEP_X = 61.f, STEP_DX = 26.f;             // the eight step buttons of a lane
+const float SEQ_SLOT[4] = {74.f, 126.f, 178.f, 230.f}; // the sequencer's jacks, under each pair of steps
+const float LANE_NAME_X = 44.f;                        // lane names end here, left of their buttons
+const float COLUMN_X = 14.f + SEQ_W, COLUMN_W = 114.f;
 const float SLOT_DX[3] = {21.f, 57.f, 93.f};
 const float NAME_Y = 42.5f;
 const float KNOB_Y[5] = {70.f, 106.f, 142.f, 178.f, 214.f};
 const float ROW_TRIG = 258.f, ROW_CV = 295.f, ROW_IO = 348.f;
-const float MIX_X = 505.f, ROW_LEFT = 300.f; // the mix's two outputs are one above the other
-const float LOGO_Y = 196.f, ROW_RESET = 250.f;
+const float MIX_X = COLUMN_X + 4.f * COLUMN_W + 35.f, ROW_LEFT = 300.f; // the mix's two outputs are one above the other
+const float LOGO_Y = 205.f;
 const float PRINT_STRENGTH = 0.11f;          // how visible the background print is, 0 to 1
 const float PRINT_TOP = 35.f, PRINT_BOTTOM = 310.f; // it stands whole between these, behind the voices' controls
 
@@ -360,6 +561,36 @@ struct HearmLabels : TransparentWidget {
 		nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_BASELINE);
 		nvgText(vg, PANEL_W - 14.f, 21.f, "RASKELD MODULAR", NULL);
 
+		// ---- the sequencer
+		nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_BASELINE);
+		nvgFillColor(vg, bone);
+		nvgFontSize(vg, 8.5f);
+		nvgTextLetterSpacing(vg, 4.f);
+		nvgText(vg, 14.f + SEQ_W / 2.f + 2.f, NAME_Y, "SEQUENCE", NULL);
+		nvgFontSize(vg, 6.4f);
+		nvgTextLetterSpacing(vg, 1.5f);
+		nvgText(vg, STEP_X + 1.5f * STEP_DX + 0.75f, KNOB_Y[0] - 16.5f, "PATTERN", NULL);
+		nvgText(vg, SEQ_SLOT[2] + 0.75f, KNOB_Y[0] - 16.5f, "RUN", NULL);
+		// the clock rate as it stands with its CV added, in red like the loops' settings
+		std::string rateText = std::string("RATE ") + endeb::rateName(module ? module->rate() : endeb::RATE_STRAIGHT);
+		nvgFillColor(vg, blood);
+		nvgText(vg, SEQ_SLOT[3] + 0.75f, KNOB_Y[0] - 16.5f, rateText.c_str(), NULL);
+		nvgFillColor(vg, bone);
+		static const char* const transport[4] = {"CLOCK", "RESET", "RUN", "RATE"};
+		static const char* const choosing[3] = {"PREV", "NEXT", "PATTERN"};
+		for (int i = 0; i < 4; i++) {
+			nvgText(vg, SEQ_SLOT[i] + 0.75f, ROW_TRIG - 17.5f, transport[i], NULL);
+			if (i < 3)
+				nvgText(vg, SEQ_SLOT[i] + 0.75f, ROW_CV - 17.5f, choosing[i], NULL);
+			nvgText(vg, SEQ_SLOT[i] + 0.75f, ROW_IO - 17.5f, upper(voiceName(i)).c_str(), NULL);
+		}
+		// each lane's name to the left of its buttons, and MUTE to the left of the mute jacks
+		nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
+		for (int k = 0; k < NUM_VOICES; k++)
+			nvgText(vg, LANE_NAME_X, KNOB_Y[k + 1] + 0.5f, upper(voiceName(k)).c_str(), NULL);
+		nvgText(vg, LANE_NAME_X, ROW_IO + 0.5f, "MUTE", NULL);
+
+		// ---- the voices
 		nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_BASELINE);
 		for (int k = 0; k < NUM_VOICES; k++) {
 			const float x = columnX(k);
@@ -409,7 +640,6 @@ struct HearmLabels : TransparentWidget {
 		nvgText(vg, MIX_X + 0.75f, KNOB_Y[0] - 16.5f, "OVERLOAD", NULL);
 		nvgText(vg, MIX_X + 0.75f, KNOB_Y[1] - 16.5f, "DUCK", NULL);
 		nvgText(vg, MIX_X + 0.75f, KNOB_Y[2] - 16.5f, "RECOVER", NULL);
-		nvgText(vg, MIX_X + 0.75f, ROW_RESET - 17.5f, "RESET", NULL);
 		nvgFillColor(vg, ink);
 		nvgTextLetterSpacing(vg, 1.f);
 		nvgText(vg, MIX_X + 0.5f, ROW_LEFT - 17.5f, "L/MONO", NULL);
@@ -460,9 +690,47 @@ struct HearmWidget : ModuleWidget {
 		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(MIX_X, KNOB_Y[0]), module, Hearm::OVERLOAD_PARAM));
 		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(MIX_X, KNOB_Y[1]), module, Hearm::DUCK_PARAM));
 		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(MIX_X, KNOB_Y[2]), module, Hearm::RECOVER_PARAM));
-		addInput(createInputCentered<PJ301MPort>(Vec(MIX_X, ROW_RESET), module, Hearm::RESET_INPUT));
 		addOutput(createOutputCentered<PJ301MPort>(Vec(MIX_X, ROW_LEFT), module, Hearm::MIX_OUTPUT));
 		addOutput(createOutputCentered<PJ301MPort>(Vec(MIX_X, ROW_IO), module, Hearm::RIGHT_OUTPUT));
+
+		// The sequencer: the four patterns, RUN and RATE along the top; a lane of eight steps for each voice;
+		// then its jacks, with the mutes in the bottom row.
+		for (int p = 0; p < NUM_PATTERNS; p++)
+			addParam(createLightParamCentered<VCVLightBezel<TAStepLight<>>>(
+				Vec(STEP_X + STEP_DX * p, KNOB_Y[0]), module, Hearm::PATTERN_PARAM + p, Hearm::PATTERN_LIGHT + 2 * p));
+		addParam(createLightParamCentered<VCVLightLatch<MediumSimpleLight<TABloodLight<>>>>(
+			Vec(SEQ_SLOT[2], KNOB_Y[0]), module, Hearm::RUN_PARAM, Hearm::RUN_LIGHT));
+		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(SEQ_SLOT[3], KNOB_Y[0]), module, Hearm::RATE_PARAM));
+		for (int k = 0; k < NUM_VOICES; k++) {
+			for (int i = 0; i < NUM_STEPS; i++)
+				addParam(createLightParamCentered<VCVLightBezel<TAStepLight<>>>(
+					Vec(STEP_X + STEP_DX * i, KNOB_Y[k + 1]), module, Hearm::STEP_PARAM + NUM_STEPS * k + i,
+					Hearm::STEP_LIGHT + 2 * (NUM_STEPS * k + i)));
+			addInput(createInputCentered<PJ301MPort>(Vec(SEQ_SLOT[k], ROW_IO), module, Hearm::MUTE_INPUT + k));
+		}
+		static const int transport[4] = {Hearm::CLOCK_INPUT, Hearm::RESET_INPUT, Hearm::RUN_INPUT, Hearm::RATE_INPUT};
+		static const int choosing[3] = {Hearm::PREV_INPUT, Hearm::NEXT_INPUT, Hearm::PATTERN_INPUT};
+		for (int i = 0; i < 4; i++)
+			addInput(createInputCentered<PJ301MPort>(Vec(SEQ_SLOT[i], ROW_TRIG), module, transport[i]));
+		for (int i = 0; i < 3; i++)
+			addInput(createInputCentered<PJ301MPort>(Vec(SEQ_SLOT[i], ROW_CV), module, choosing[i]));
+	}
+
+	void appendContextMenu(Menu* menu) override {
+		Hearm* m = dynamic_cast<Hearm*>(module);
+		if (!m)
+			return;
+		menu->addChild(new MenuSeparator);
+		menu->addChild(createIndexSubmenuItem("RUN input", {"Automatic (start pulse, start/stop pulses or run gate)", "Trigger toggles run", "Gate: runs while high", "Start pulse: always starts"},
+			[=]() { return (size_t) m->runMode; },
+			[=](size_t i) { m->runMode = clamp((int) i, 0, 3); }));
+		menu->addChild(createIndexSubmenuItem("A newly chosen pattern starts", {"At the next step", "When the one playing ends"},
+			[=]() { return (size_t) (m->seq.waitForEnd ? 1 : 0); },
+			[=](size_t i) { m->seq.waitForEnd = i == 1; }));
+		menu->addChild(createIndexSubmenuItem("Copy this pattern to", {"Pattern 1", "Pattern 2", "Pattern 3", "Pattern 4"},
+			[=]() { return (size_t) m->seq.pattern; },
+			[=](size_t i) { m->seq.copy(m->seq.pattern, (int) i); }));
+		menu->addChild(createMenuItem("Clear this pattern", "", [=]() { m->seq.clear(m->seq.pattern); }));
 	}
 
 #ifdef MOVEMENTS_SELFTEST
@@ -741,6 +1009,169 @@ struct HearmWidget : ModuleWidget {
 		check(peak[HAT] > 0.8f * freeHat, "duck: a kick that was skipped pushes nothing down");
 		m->params[Hearm::SKIP_PARAM + KICK].setValue(0.f);
 		m->params[Hearm::DUCK_PARAM].setValue(0.f);
+
+		// ---- the sequencer. Its buttons are pressed as a hand would press them.
+		auto press = [&](int param) {
+			m->params[param].setValue(1.f);
+			run(4);
+			m->params[param].setValue(0.f);
+			run(4);
+		};
+		auto stepButton = [&](int k, int i) { press(Hearm::STEP_PARAM + NUM_STEPS * k + i); };
+		// Stops every voice where it is, so the next step is heard on its own.
+		auto hush = [&]() {
+			for (int k = 0; k < NUM_VOICES; k++)
+				m->voices[k].reset();
+		};
+		// One pulse into a jack, low first.
+		auto pulseInto = [&](int input, int after) {
+			m->inputs[input].channels = 1;
+			m->inputs[input].setVoltage(0.f);
+			run(8);
+			m->inputs[input].setVoltage(10.f);
+			float early[Hearm::OUTPUTS_LEN];
+			run(48);
+			for (int o = 0; o < OUTS; o++)
+				early[o] = peak[o];
+			m->inputs[input].setVoltage(0.f);
+			run(after);
+			for (int o = 0; o < OUTS; o++)
+				peak[o] = std::max(peak[o], early[o]);
+		};
+		auto tick = [&]() {
+			hush();
+			pulseInto(Hearm::CLOCK_INPUT, 2400);
+		};
+		silence();
+		stepButton(KICK, 0);
+		stepButton(SNARE, 1);
+		stepButton(KICK, 2);
+		stepButton(HAT, 2);
+		check(m->seq.on[0][KICK][0] && m->seq.on[0][SNARE][1] && m->seq.on[0][KICK][2] && m->seq.on[0][HAT][2] && !m->seq.on[0][KICK][1],
+		      "sequencer: pressing a step button sets that step in the pattern on show");
+		stepButton(KICK, 5);
+		stepButton(KICK, 5);
+		check(!m->seq.on[0][KICK][5], "sequencer: pressing it again takes the step off");
+		tick();
+		check(m->seq.step == 0 && peak[KICK] > 1.5f && peak[SNARE] == 0.f && peak[HAT] == 0.f, "sequencer: the first clock plays step one: the kick alone");
+		tick();
+		check(m->seq.step == 1 && peak[SNARE] > 1.5f && peak[KICK] == 0.f, "sequencer: the second plays the snare alone");
+		tick();
+		check(m->seq.step == 2 && peak[KICK] > 1.5f && peak[HAT] > 1.5f && peak[SNARE] == 0.f, "sequencer: the third plays kick and hat together");
+		tick();
+		check(m->seq.step == 3 && peak[NUM_VOICES] == 0.f, "sequencer: a step with nothing set is silent");
+		for (int i = 0; i < 4; i++)
+			tick();
+		tick();
+		check(m->seq.step == 0 && peak[KICK] > 1.5f, "sequencer: after eight steps it comes round to the first");
+
+		// RESET, and RUN.
+		tick();
+		pulseInto(Hearm::RESET_INPUT, 8);
+		tick();
+		check(m->seq.step == 0 && peak[KICK] > 1.5f, "sequencer: after RESET the next clock plays step one");
+		m->params[Hearm::RUN_PARAM].setValue(0.f);
+		tick();
+		check(m->seq.step == 0 && peak[NUM_VOICES] == 0.f, "sequencer: stopped, a clock plays nothing and the pattern stays where it is");
+		pulse(KICK, 2400);
+		check(peak[KICK] > 1.5f, "sequencer: stopped, the TRIG jacks still play");
+		m->params[Hearm::RUN_PARAM].setValue(1.f);
+		run(4800); // well clear of the clock that was dropped
+		tick();
+		check(m->seq.step == 1 && peak[SNARE] > 1.5f, "sequencer: running again, it carries on from where it stopped");
+		m->inputs[Hearm::RUN_INPUT].channels = 1;
+		m->runMode = Hearm::RUN_GATE;
+		m->inputs[Hearm::RUN_INPUT].setVoltage(0.f);
+		run(8);
+		m->inputs[Hearm::RUN_INPUT].setVoltage(10.f);
+		run(8);
+		bool gateOn = m->isRunning();
+		m->inputs[Hearm::RUN_INPUT].setVoltage(0.f);
+		run(8);
+		check(gateOn && !m->isRunning(), "sequencer: the RUN input as a gate starts and stops it");
+		m->runMode = Hearm::RUN_TRIGGER;
+		pulseInto(Hearm::RUN_INPUT, 8);
+		bool toggledOn = m->isRunning();
+		pulseInto(Hearm::RUN_INPUT, 8);
+		check(toggledOn && !m->isRunning(), "sequencer: the RUN input as a trigger toggles it");
+		m->runMode = Hearm::RUN_AUTO;
+		m->inputs[Hearm::RUN_INPUT].channels = 0;
+		m->params[Hearm::RUN_PARAM].setValue(1.f);
+		run(4800);
+
+		// MUTE.
+		pulseInto(Hearm::RESET_INPUT, 8);
+		m->inputs[Hearm::MUTE_INPUT + KICK].channels = 1;
+		m->inputs[Hearm::MUTE_INPUT + KICK].setVoltage(10.f);
+		tick();
+		check(m->seq.step == 0 && peak[KICK] == 0.f, "mute: with its MUTE high, the kick's step is left out");
+		tick();
+		tick();
+		check(peak[HAT] > 1.5f && peak[KICK] == 0.f, "mute: the other lanes play on");
+		pulse(KICK, 2400);
+		check(peak[KICK] > 1.5f, "mute: the kick's own TRIG jack still plays it");
+		m->inputs[Hearm::MUTE_INPUT + KICK].setVoltage(0.f);
+		m->inputs[Hearm::MUTE_INPUT + KICK].channels = 0;
+
+		// Patterns: by button, by NEXT and PREV, and by voltage.
+		press(Hearm::PATTERN_PARAM + 1);
+		check(m->seq.pattern == 1, "patterns: the second button chooses the second pattern");
+		stepButton(METAL, 0);
+		check(m->seq.on[1][METAL][0] && !m->seq.on[0][METAL][0], "patterns: steps pressed now go into it and not the first");
+		pulseInto(Hearm::RESET_INPUT, 8);
+		tick();
+		check(peak[METAL] > 1.5f && peak[KICK] == 0.f, "patterns: and it is the one that plays");
+		press(Hearm::PATTERN_PARAM + 0);
+		tick();
+		check(m->seq.step == 1 && peak[SNARE] > 1.5f, "patterns: back to the first, the very next step is its own");
+		pulseInto(Hearm::NEXT_INPUT, 8);
+		bool nextOne = m->seq.pattern == 1;
+		pulseInto(Hearm::PREV_INPUT, 8);
+		pulseInto(Hearm::PREV_INPUT, 8);
+		check(nextOne && m->seq.pattern == 3, "patterns: NEXT moves on one, PREV back one, round the ends");
+		m->inputs[Hearm::NEXT_INPUT].channels = 0;
+		m->inputs[Hearm::PREV_INPUT].channels = 0;
+		m->inputs[Hearm::PATTERN_INPUT].channels = 1;
+		m->inputs[Hearm::PATTERN_INPUT].setVoltage(6.f);
+		run(4);
+		bool third = m->seq.pattern == 2;
+		m->inputs[Hearm::PATTERN_INPUT].setVoltage(0.f);
+		run(4);
+		bool first = m->seq.pattern == 0;
+		press(Hearm::PATTERN_PARAM + 3);
+		check(third && first && m->seq.pattern == 0, "patterns: the PATTERN voltage picks one directly (6 V is the third), and decides while plugged in");
+		m->inputs[Hearm::PATTERN_INPUT].channels = 0;
+		m->seq.waitForEnd = true;
+		pulseInto(Hearm::RESET_INPUT, 8);
+		tick();
+		press(Hearm::PATTERN_PARAM + 1);
+		bool waiting = m->seq.pattern == 0 && m->seq.queued == 1;
+		for (int i = 0; i < 7; i++)
+			tick();
+		bool stillFirst = m->seq.pattern == 0;
+		tick();
+		check(waiting && stillFirst && m->seq.pattern == 1 && peak[METAL] > 1.5f, "patterns: set to wait, a new one starts when the one playing ends");
+		m->seq.waitForEnd = false;
+		press(Hearm::PATTERN_PARAM + 0);
+
+		// RATE: at divide by 2, two clocks are one step.
+		m->params[Hearm::RATE_PARAM].setValue(endeb::RATE_STRAIGHT - 1);
+		pulseInto(Hearm::RESET_INPUT, 8);
+		for (int i = 0; i < 6; i++)
+			tick();
+		check(m->seq.step == 2, string::f("RATE at divide by 2: six clocks play three steps (at step %d)", m->seq.step + 1));
+		m->params[Hearm::RATE_PARAM].setValue(endeb::RATE_STRAIGHT);
+
+		// The patterns going into a patch and coming back.
+		json_t* savedSeq = m->dataToJson();
+		m->seq.clearAll();
+		m->seq.pattern = 3;
+		m->dataFromJson(savedSeq);
+		json_decref(savedSeq);
+		check(m->seq.on[0][KICK][0] && m->seq.on[0][SNARE][1] && m->seq.on[0][HAT][2] && m->seq.on[1][METAL][0] && !m->seq.on[0][KICK][1] && m->seq.pattern == 0,
+		      "sequencer: the patterns and the one on show are saved with the patch and come back the same");
+		m->inputs[Hearm::CLOCK_INPUT].channels = 0;
+		m->inputs[Hearm::RESET_INPUT].channels = 0;
 
 		// Everything at once, flat out.
 		silence();

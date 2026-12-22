@@ -602,6 +602,122 @@ static void testDuck() {
 	check(r.process(1.f, 0.2f, SR) == 1.f, "duck: reset lets them straight back");
 }
 
+static void testSequencer() {
+	check(patternFromVolts(0.f) == 0 && patternFromVolts(2.4f) == 0 && patternFromVolts(2.6f) == 1 && patternFromVolts(5.1f) == 2
+		&& patternFromVolts(7.6f) == 3 && patternFromVolts(10.f) == 3, "patterns by voltage: 10 V in four equal parts");
+	check(patternFromVolts(-3.f) == 0 && patternFromVolts(40.f) == 3, "patterns by voltage: outside 0 to 10 V is held at the ends");
+
+	Sequencer q;
+	bool empty = true;
+	for (int i = 0; i < 2 * NUM_STEPS; i++)
+		empty = empty && q.clock() == 0u;
+	check(empty, "sequencer: a new one plays nothing");
+	q.restart();
+
+	// kick on 1 and 5, snare on 3, hat on every step, metal on 8
+	q.toggle(KICK, 0); q.toggle(KICK, 4); q.toggle(SNARE, 2); q.toggle(METAL, 7);
+	for (int i = 0; i < NUM_STEPS; i++) q.toggle(HAT, i);
+	const unsigned K = 1u << KICK, S = 1u << SNARE, H = 1u << HAT, M = 1u << METAL;
+	const unsigned expect[NUM_STEPS] = {K | H, H, S | H, H, K | H, H, H, H | M};
+	bool right = true, counts = true;
+	for (int i = 0; i < 3 * NUM_STEPS; i++) {
+		right = right && q.clock() == expect[i % NUM_STEPS];
+		counts = counts && q.step == i % NUM_STEPS;
+	}
+	check(right, "sequencer: each clock plays the lanes set on its step, and the pattern comes round");
+	check(counts, "sequencer: it counts eight steps");
+	q.clock(); q.clock(); q.clock();
+	q.restart();
+	check(q.clock() == (K | H) && q.step == 0, "sequencer: restarted, the next clock plays the first step");
+	q.toggle(KICK, 0);
+	q.restart();
+	check(q.clock() == H, "sequencer: a second press takes a step off again");
+	q.toggle(KICK, 0);
+	q.toggle(9, 0); q.toggle(KICK, -1); q.toggle(KICK, 8);
+	q.restart();
+	check(q.clock() == (K | H), "sequencer: a press outside the grid does nothing");
+
+	// Patterns. With nothing said, a change is heard from the very next step, in place.
+	check(q.pattern == 0 && q.wanted() == 0, "patterns: it starts on the first");
+	q.choose(1);
+	check(q.pattern == 1 && q.clock() == 0u && q.step == 1, "patterns: another one is empty until it is filled, and the count carries on");
+	q.toggle(METAL, 2);
+	check(q.clock() == M, "patterns: presses go into the pattern on show");
+	q.choose(0);
+	check(q.clock() == H && q.step == 3, "patterns: and the first is as it was left");
+	q.next();
+	check(q.pattern == 1, "patterns: next");
+	q.previous(); q.previous();
+	check(q.pattern == 3, "patterns: previous, round from the first to the last");
+	q.next();
+	check(q.pattern == 0, "patterns: and next, round from the last to the first");
+	q.choose(17);
+	check(q.pattern == 3, "patterns: one beyond the last is the last");
+	q.choose(-4);
+	check(q.pattern == 0, "patterns: one before the first is the first");
+
+	// Copy and clear.
+	q.copy(0, 2);
+	q.choose(2);
+	q.restart();
+	bool copied = true;
+	for (int i = 0; i < NUM_STEPS; i++) copied = copied && q.clock() == expect[i];
+	check(copied, "patterns: a copy plays as the one it was taken from");
+	q.toggle(KICK, 1);
+	q.choose(0);
+	q.restart();
+	q.clock();
+	check(q.clock() == H, "patterns: and changing the copy leaves the first alone");
+	q.clear(2);
+	q.choose(2);
+	bool cleared = true;
+	for (int i = 0; i < NUM_STEPS; i++) cleared = cleared && q.clock() == 0u;
+	q.choose(0);
+	q.restart();
+	check(cleared && q.clock() == (K | H), "patterns: clearing one empties it and no other");
+	q.copy(0, 0); q.copy(-1, 2); q.copy(0, 9); q.clear(9);
+	q.restart();
+	check(q.clock() == (K | H), "patterns: copying or clearing one that does not exist does nothing");
+
+	// Made to wait for the end of the pattern.
+	Sequencer w;
+	w.waitForEnd = true;
+	w.toggle(KICK, 0);
+	w.choose(1);
+	check(w.pattern == 1, "waiting: before the first step there is nothing to wait for");
+	w.toggle(SNARE, 0);
+	w.choose(0);
+	const unsigned K2 = 1u << KICK, S2 = 1u << SNARE;
+	check(w.clock() == K2, "waiting: the first step plays the pattern chosen");
+	w.choose(1);
+	check(w.pattern == 0 && w.queued == 1 && w.wanted() == 1, "waiting: chosen mid-pattern, the new one is held back");
+	bool held = true;
+	for (int i = 1; i < NUM_STEPS; i++) {
+		w.clock();
+		held = held && w.pattern == 0;
+	}
+	check(held && w.step == NUM_STEPS - 1, "waiting: the old one plays to its end");
+	check(w.clock() == S2 && w.pattern == 1 && w.queued == -1, "waiting: and the new one starts on the first step");
+	w.clock();
+	w.choose(2);
+	w.next();
+	check(w.queued == 3, "waiting: next counts on from the one held back");
+	w.choose(1);
+	check(w.queued == -1 && w.pattern == 1, "waiting: choosing the one already playing calls it off");
+	for (int i = 2; i < NUM_STEPS; i++) w.clock();
+	w.choose(0);
+	check(w.pattern == 0 && w.clock() == K2, "waiting: on the last step there is nothing left to wait for");
+	w.clock();
+	w.choose(1);
+	w.restart();
+	check(w.clock() == S2, "waiting: a restart brings the one held back in at once");
+	w.clock();
+	w.choose(0);
+	w.waitForEnd = false;
+	w.clock();
+	check(w.pattern == 0, "waiting: told to wait no longer, it changes at the next step");
+}
+
 static void testExtremes() {
 	Rng r;
 	r.seed(77u);
@@ -662,6 +778,7 @@ int main(int argc, char** argv) {
 	testPan();
 	testLoop();
 	testDuck();
+	testSequencer();
 	testExtremes();
 	if (argc > 1 && std::strcmp(argv[1], "-v") == 0)
 		loudness();

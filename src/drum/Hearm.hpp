@@ -4,7 +4,7 @@
 // Hearm's sound engine: four drum voices (kick, snare, hat, metal), each a
 // simple source followed by damage (an overdrive, then a sample-rate and
 // bit-depth reducer); a random loop per voice that varies it from hit to hit;
-// and the kick's ducking of the others. Plain C++11, no Rack code, so it can be tested on its
+// the kick's ducking of the others; and a step sequencer to play them. Plain C++11, no Rack code, so it can be tested on its
 // own (see test/test_hearm.cpp). Voltages follow Rack: 1 V/oct, audio around
 // +-5 V.
 #pragma once
@@ -154,6 +154,36 @@ struct Duck {
 	void hit(float accent); // a softer kick pushes less
 	// One sample: what to multiply the other voices by. `depth` 0 leaves them alone, 1 silences them at the hit.
 	float process(float depth, float seconds, float sampleRate);
+};
+
+// ---------------------------------------------------------------- the sequencer
+//
+// Four patterns of eight steps, a lane for each voice. One pattern plays at a
+// time; each clock moves it on a step and says which voices to hit.
+const int NUM_PATTERNS = 4, NUM_STEPS = 8;
+
+// A pattern chosen by voltage: 0 to 10 V in four equal parts, the first under 2.5 V.
+int patternFromVolts(float volts);
+
+struct Sequencer {
+	bool on[NUM_PATTERNS][NUM_VOICES][NUM_STEPS];
+	int pattern = 0;         // the one playing, which is also the one on show
+	int queued = -1;         // the one waiting for this one to end; -1 is none
+	int step = -1;           // the step last played; -1 before the first
+	bool waitForEnd = false; // a newly chosen pattern starts when this one ends, not at the next step
+
+	Sequencer() { clearAll(); }
+	void clearAll();
+	void clear(int p);
+	void copy(int from, int to);
+	void toggle(int lane, int s);     // in the pattern on show
+	void restart() { step = -1; }     // the next clock plays the first step
+	int wanted() const { return queued >= 0 ? queued : pattern; }
+	void choose(int p);
+	void next() { choose((wanted() + 1) % NUM_PATTERNS); }
+	void previous() { choose((wanted() + NUM_PATTERNS - 1) % NUM_PATTERNS); }
+	// A clock: moves on a step. Bit k of the answer is set when voice k plays.
+	unsigned clock();
 };
 
 // Where a voice sits between the two mix outputs: `pan` is -1 (left) to 1

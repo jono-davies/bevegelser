@@ -403,6 +403,64 @@ float Duck::process(float depth, float seconds, float sampleRate) {
 	return 1.f - clamp01(depth) * env;
 }
 
+// ---------------------------------------------------------------- the sequencer
+
+int patternFromVolts(float volts) {
+	int p = (int) std::floor(volts * NUM_PATTERNS / 10.f);
+	return p < 0 ? 0 : (p >= NUM_PATTERNS ? NUM_PATTERNS - 1 : p);
+}
+
+void Sequencer::clearAll() {
+	for (int p = 0; p < NUM_PATTERNS; p++)
+		clear(p);
+}
+
+void Sequencer::clear(int p) {
+	if (p < 0 || p >= NUM_PATTERNS)
+		return;
+	for (int k = 0; k < NUM_VOICES; k++)
+		for (int i = 0; i < NUM_STEPS; i++)
+			on[p][k][i] = false;
+}
+
+void Sequencer::copy(int from, int to) {
+	if (from < 0 || from >= NUM_PATTERNS || to < 0 || to >= NUM_PATTERNS || from == to)
+		return;
+	for (int k = 0; k < NUM_VOICES; k++)
+		for (int i = 0; i < NUM_STEPS; i++)
+			on[to][k][i] = on[from][k][i];
+}
+
+void Sequencer::toggle(int lane, int s) {
+	if (lane < 0 || lane >= NUM_VOICES || s < 0 || s >= NUM_STEPS)
+		return;
+	on[pattern][lane][s] = !on[pattern][lane][s];
+}
+
+void Sequencer::choose(int p) {
+	p = p < 0 ? 0 : (p >= NUM_PATTERNS ? NUM_PATTERNS - 1 : p);
+	// Mid-pattern it can be made to wait; before the first step or on the last there is nothing to wait for.
+	if (p != pattern && waitForEnd && step >= 0 && step < NUM_STEPS - 1) {
+		queued = p;
+		return;
+	}
+	pattern = p;
+	queued = -1;
+}
+
+unsigned Sequencer::clock() {
+	step = (step + 1) % NUM_STEPS;
+	if (queued >= 0 && (step == 0 || !waitForEnd)) {
+		pattern = queued;
+		queued = -1;
+	}
+	unsigned plays = 0;
+	for (int k = 0; k < NUM_VOICES; k++)
+		if (on[pattern][k][step])
+			plays |= 1u << k;
+	return plays;
+}
+
 // ---------------------------------------------------------------- mix
 
 void panGains(float pan, float& left, float& right) {

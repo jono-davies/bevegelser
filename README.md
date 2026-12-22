@@ -157,7 +157,7 @@ Other inputs: CLOCK (each pulse plays the next step, at the RATE) and RESET (the
 
 ## Hearm: industrial drums
 
-The plugin's fourth module is four drum voices side by side: a kick, a snare, a hat and a metal voice. (The name is Old English for harm.) Each is a simple source followed by damage, after the way industrial drum sounds were made: plain drum machine and sampler sounds, overdriven and played back at low sample rates.
+The plugin's fourth module is four drum voices side by side (a kick, a snare, a hat and a metal voice) with a step sequencer to play them on the left. (The name is Old English for harm.) Each is a simple source followed by damage, after the way industrial drum sounds were made: plain drum machine and sampler sounds, overdriven and played back at low sample rates.
 
 | Voice | What makes the sound | Its three own controls |
 |---|---|---|
@@ -188,13 +188,37 @@ Each voice also has a random loop, in the third column of its knobs, which makes
 | SKIP | The share of triggers left out. In a loop the same steps are left out each time round, and turning it up only takes more away. The HIT button always sounds |
 | NEW | Draws a whole new pattern for the voice |
 
-The loops count hits, not time, so a loop as long as the number of hits in a bar repeats with the bar. A trigger at RESET (in the mix column) sends every voice's loop back to its first step. The patterns are saved with the patch.
+The loops count hits, not time, so a loop as long as the number of hits in a bar repeats with the bar. A trigger at RESET (with the sequencer's jacks) sends every voice's loop back to its first step. The patterns are saved with the patch.
 
 Jacks, per voice: TRIG, ACC (0 to 10 V, read at each hit: how hard it lands, which sets both its loudness and how hard it meets the overdrive; full with nothing plugged in), CV for TUNE (1 V/oct), DECAY and the first of the voice's own controls (10 V covers the whole knob), and its own output, named after it at the bottom of its column (mono). The HIT button plays the voice by hand and lights with each hit.
 
 The mix carries every voice whose own output is not in use, so a voice can be taken out for separate treatment. Plug into L/MONO alone for the mix in mono; with R plugged in as well it is in stereo and the PAN knobs apply. OVERLOAD overdrives the whole mix, and the mix outputs lean towards a ceiling of 10 V instead of going past it.
 
 DUCK makes each kick push the other three voices down, in the mix and at their own outputs: at full they are silent at the moment of the kick. RECOVER is how long they take to come back (20 ms to 2 s). A softer kick (by ACC) pushes less, and a kick left out by SKIP pushes nothing. The push follows the kick's trigger, not its sound, so it still works with the kick's LEVEL at zero.
+
+### The sequencer
+
+On the left of the panel: four patterns of eight steps, with a lane of eight buttons for each voice. Press a button to set a step, and again to take it off. A set step is lit; the step playing is red.
+
+| Control | What it does |
+|---|---|
+| PATTERN (four buttons) | Chooses which pattern plays. The lanes show that pattern, and presses go into it |
+| RUN | Starts and stops the sequencer. It is dim while running with its clock stopped |
+| RATE | Divides or multiplies the clock, from one step every 16 clocks to 16 steps per clock. Its setting, with the CV added, is written above it |
+
+| Jack | What it does |
+|---|---|
+| CLOCK | Each pulse plays the next step, at the RATE. The sequencer has no clock of its own |
+| RESET | The next clock plays the first step; the random loops go back to their first steps too |
+| RUN | A clock module's run output: a start pulse, start and stop pulses, or a gate. The module's menu sets how it is read, as on Endebyrdnes and Bevegelser |
+| RATE | CV for the rate: 10 V is the knob's whole range |
+| PREV, NEXT | A trigger chooses the pattern before or after, round the ends |
+| PATTERN | Chooses a pattern by voltage: 0 to 10 V in four equal parts, so under 2.5 V is the first and 7.5 V or more the fourth. While plugged in, it decides |
+| MUTE (one per voice) | While high, the sequencer's steps for that voice are left out. Its lane dims. The voice's own TRIG jack and HIT button still play it |
+
+A newly chosen pattern takes over at the next step, carrying on from the same place in the bar; the module's menu can make it wait until the pattern playing ends, and then the waiting pattern's button is red. The menu also has Copy this pattern to and Clear this pattern. Rack's Randomize fills the pattern on show.
+
+The voices' TRIG jacks work alongside the sequencer, so triggers from elsewhere can be added to a pattern or used instead of it. Sequenced hits go through the random loops, SKIP and ACC like any other hit. The patterns are saved with the patch.
 
 ## Layout
 
