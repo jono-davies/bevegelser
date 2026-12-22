@@ -251,33 +251,43 @@ int main() {
 		check(notes(SCALE_HIRAJOSHI) == "02378" && notes(SCALE_DOUBLE_HARMONIC) == "014578b" && notes(SCALE_ENIGMATIC) == "01468ab" && notes(SCALE_DIMINISHED_HW) == "0134679a",
 		      "Hirajoshi, double harmonic, enigmatic and half-whole diminished have the right notes");
 	}
-	// ---- ratchet probability
+	// ---- ratchet probability: the chance that a step ratchets at all
 	{
 		Step steps[MAX_STEPS];
 		steps[0].active = true;
 		steps[0].ratchet = 4;
-		auto count = [&](float chance, int rounds) {
+		int ratcheted = 0, single = 0, other = 0;
+		auto play = [&](float chance, int rounds) {
 			steps[0].ratchetProb = chance;
+			ratcheted = single = other = 0;
 			Player p;
 			p.rng.seed(7);
-			int trigs = 0;
 			p.clock(steps, 1, MODE_FORWARD, 0, 0, 0.5f);
 			run(p, 0.1f);
 			for (int r = 0; r < rounds; r++) {
 				p.clock(steps, 1, MODE_FORWARD, 0, 0, 0.5f);
+				int trigs = 0;
 				bool t = false;
 				for (int i = 0; i < 4800; i++) {
 					if (p.trigger() && !t) trigs++;
 					t = p.trigger();
 					p.process(1.f / SR);
 				}
+				if (trigs == 4) ratcheted++;
+				else if (trigs == 1) single++;
+				else other++;
 			}
-			return trigs;
 		};
-		check(count(1.f, 100) == 400, "ratchet probability at full: every ratchet sounds");
-		check(count(0.f, 100) == 100, "at zero only the step's first hit sounds");
-		int half = count(0.5f, 400);
-		check(half > 400 + 520 && half < 400 + 680, "at half, about half of the later ratchets sound");
+		play(1.f, 100);
+		check(ratcheted == 100, "ratchet probability at full: the step always ratchets");
+		play(0.f, 100);
+		check(single == 100, "at zero it always sounds as a single note");
+		play(0.5f, 400);
+		check(other == 0 && ratcheted > 160 && ratcheted < 240, "at half, about half the time it ratchets in full and otherwise it is one note, never in between");
+		steps[0].ratchetProb = 0.f;
+		Player p;
+		p.clock(steps, 1, MODE_FORWARD, 0, 0, 1.f);
+		check(p.held && p.gate, "a ratchet that does not happen leaves an ordinary note, tied at full length");
 	}
 
 	std::printf("%d checks, %d failed\n", checks, failures);

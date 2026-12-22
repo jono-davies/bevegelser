@@ -157,6 +157,9 @@ void Player::clock(const Step* steps, int length, int mode, int scale, int root,
 	trigLeft = TRIGGER_SECONDS;
 	float share = gateLength * st.gate;
 	int hits = st.ratchet < 1 ? 1 : (st.ratchet > MAX_RATCHET ? MAX_RATCHET : st.ratchet);
+	// The ratchet has its own chance of happening; when it does not, the step is one plain note.
+	if (hits > 1 && st.ratchetProb < 1.f && rng.uniform() >= st.ratchetProb)
+		hits = 1;
 	if (hits > 1) {
 		// Ratchets: the step is cut into equal slots and sounds in each. Every
 		// one gets its own trigger and a gate that drops before the next; at
@@ -172,7 +175,6 @@ void Player::clock(const Step* steps, int length, int mode, int scale, int root,
 		ratchetGap = slot;
 		ratchetWait = slot;
 		ratchetsLeft = hits - 1;
-		ratchetChance = st.ratchetProb;
 		held = false;
 		gateLeft = g;
 		gate = true;
@@ -203,13 +205,10 @@ void Player::process(float dt) {
 		if (ratchetWait <= 0.f) {
 			ratchetWait += ratchetGap;
 			ratchetsLeft--;
-			// each ratchet after the first has its own chance of sounding
-			if (ratchetChance >= 1.f || rng.uniform() < ratchetChance) {
-				trigLeft = TRIGGER_SECONDS;
-				gate = true;
-				held = ratchetsLeft == 0 && ratchetFull;
-				gateLeft = held ? 0.f : ratchetGate;
-			}
+			trigLeft = TRIGGER_SECONDS;
+			gate = true;
+			held = ratchetsLeft == 0 && ratchetFull;
+			gateLeft = held ? 0.f : ratchetGate;
 		}
 	}
 	if (gate && !held) {

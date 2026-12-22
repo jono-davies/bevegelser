@@ -271,6 +271,12 @@ struct DragSurface : OpaqueWidget {
 	}
 };
 
+// The colour of ratchets that are only a chance: a muted red, darker the less likely.
+NVGcolor maybeColour(float chance) {
+	float t = clamp(chance, 0.f, 1.f);
+	return nvgRGB((int) (0x6a + t * (0xc8 - 0x6a)), (int) (0x1c + t * (0x3a - 0x1c)), (int) (0x1e + t * (0x3c - 0x1e)));
+}
+
 // One of a step's 0-to-1 settings, for a slider in the step's menu.
 struct StepQuantity : Quantity {
 	Endebyrdnes* module = NULL;
@@ -446,16 +452,19 @@ struct GridDisplay : DragSurface {
 			int note;
 			float prob = 1.f;
 			int hits = 1;
+			float chance = 1.f; // of the ratchet happening
 			if (module) {
 				active = module->steps[c].active;
 				note = module->steps[c].note;
 				prob = module->steps[c].prob;
 				hits = clamp(module->steps[c].ratchet, 1, MAX_RATCHET);
+				chance = module->steps[c].ratchetProb;
 			}
 			else {
 				active = DEMO_NOTES[c] >= 0;
 				note = DEMO_NOTES[c];
 				hits = DEMO_RATCHETS[c];
+				chance = c == 10 ? 0.5f : 1.f;
 			}
 			if (!active)
 				continue;
@@ -468,19 +477,28 @@ struct GridDisplay : DragSurface {
 			if (rel >= 0 && rel < 12) {
 				float y = (11 - rel) * ROW_H + 2.5f;
 				// a ratcheted step is drawn cut into as many pieces as it sounds
-				nvgBeginPath(vg);
+				// The first piece is the note that always sounds; when the ratchet is
+				// only a chance, the rest are drawn in red, deeper the less likely.
 				float gap = hits > 4 ? 1.f : 1.5f, piece = (w - gap * (hits - 1)) / hits;
-				for (int k = 0; k < hits; k++)
-					nvgRoundedRect(vg, x + k * (piece + gap), y, piece, ROW_H - 4.f, hits > 1 ? 1.f : 2.f);
-				if (prob < 1.f) {
-					// a step that may not play is drawn hollow
-					nvgStrokeColor(vg, col);
-					nvgStrokeWidth(vg, hits > 1 ? 1.f : 1.5f);
-					nvgStroke(vg);
-				}
-				else {
-					nvgFillColor(vg, col);
-					nvgFill(vg);
+				for (int pass = 0; pass < 2; pass++) {
+					if (pass == 1 && hits == 1)
+						break;
+					NVGcolor pc = col;
+					if (pass == 1 && chance < 1.f && c < length)
+						pc = maybeColour(chance);
+					nvgBeginPath(vg);
+					for (int k = pass; k < (pass == 0 ? 1 : hits); k++)
+						nvgRoundedRect(vg, x + k * (piece + gap), y, piece, ROW_H - 4.f, hits > 1 ? 1.f : 2.f);
+					if (prob < 1.f) {
+						// a step that may not play is drawn hollow
+						nvgStrokeColor(vg, pc);
+						nvgStrokeWidth(vg, hits > 1 ? 1.f : 1.5f);
+						nvgStroke(vg);
+					}
+					else {
+						nvgFillColor(vg, pc);
+						nvgFill(vg);
+					}
 				}
 				if (!inScale(note, scale, root) && hits == 1) {
 					// not in the scale: a mark showing which way it will be pulled
@@ -588,6 +606,16 @@ struct LaneDisplay : DragSurface {
 			nvgBeginPath(vg);
 			if (hits > 0) {
 				float each = full / MAX_RATCHET;
+				float chance = module->steps[c].ratchetProb;
+				if (hits > 1 && chance < 1.f && c < length) {
+					// the blocks that are only a chance, in the same red as on the grid
+					for (int k = 1; k < hits; k++)
+						nvgRect(vg, x, 2.f + full - (k + 1) * each + 0.5f, w, each - 1.f);
+					nvgFillColor(vg, maybeColour(chance));
+					nvgFill(vg);
+					nvgBeginPath(vg);
+					hits = 1;
+				}
 				for (int k = 0; k < hits; k++)
 					nvgRect(vg, x, 2.f + full - (k + 1) * each + 0.5f, w, each - 1.f);
 			}

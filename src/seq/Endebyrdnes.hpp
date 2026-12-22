@@ -22,7 +22,7 @@ struct Step {
 	float gate = 1.f;   // 0 to 1: this step's share of the GATE knob's length
 	float prob = 1.f;   // 0 to 1: chance that it plays
 	int ratchet = 1;    // 1 to MAX_RATCHET: how many times it sounds, evenly spaced, within its step
-	float ratchetProb = 1.f; // 0 to 1: chance that each ratchet after the first sounds
+	float ratchetProb = 1.f; // 0 to 1: chance that the step ratchets at all; otherwise it sounds once
 };
 
 enum Mode { MODE_FORWARD, MODE_REVERSE, MODE_PINGPONG, MODE_RANDOM, MODE_WALK, NUM_MODES };
@@ -74,7 +74,6 @@ struct Player {
 	int ratchetsLeft = 0;
 	float ratchetWait = 0.f, ratchetGap = 0.f, ratchetGate = 0.f;
 	bool ratchetFull = false; // the last one holds until the next clock
-	float ratchetChance = 1.f;
 
 	void reset();                           // start again from the first step at the next clock
 	void stop();                            // drop the gate now
