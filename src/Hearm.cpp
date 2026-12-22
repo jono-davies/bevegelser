@@ -620,7 +620,7 @@ const float SEQ_W = 255.f;
 const float STEP_X = 61.f, STEP_DX = 26.f;             // the eight step buttons of a lane
 const float SEQ_SLOT[4] = {74.f, 126.f, 178.f, 230.f}; // the sequencer's jacks, under each pair of steps
 const float LANE_NAME_X = 44.f;                        // lane names end here, left of their buttons
-const float SEQ_TOP[3] = {168.f, 204.f, 244.f};        // RUN, RATE and SWING, to the right of the pattern buttons
+const float SEQ_TOP[3] = {165.f, 203.f, 243.f};        // RUN and SWING over the fifth and eighth steps, RATE midway
 const float COLUMN_X = 14.f + SEQ_W, COLUMN_W = 114.f;
 const float SLOT_DX[3] = {21.f, 57.f, 93.f};
 const float NAME_Y = 42.5f;
@@ -630,9 +630,9 @@ const float FAULT_W = 60.f, FAULT_X = COLUMN_X + 4.f * COLUMN_W + FAULT_W / 2.f;
 const float MIX_X = COLUMN_X + 4.f * COLUMN_W + FAULT_W + 50.f, ROW_LEFT = 300.f; // the mix's two outputs are one above the other
 const float MIX_DX = 23.f;                                             // its knobs sit this far either side of its middle
 const float LOGO_Y = 197.f;
-const float METER_TOP = 166.f, METER_W = 16.f, METER_SEGMENT = 4.f, METER_PITCH = 6.f; // the sag meter, under the faults' knobs
-const int METER_SEGMENTS = 8;
-const float FAULT_LIGHT_Y = 224.f;
+// The faults' column, a row each like the voices': SAG, its supply's meter, REFILL, MISFIRE, DROPOUT.
+const float METER_W = 16.f, METER_SEGMENT = 3.f, METER_PITCH = 4.f; // the meter is the size of a knob
+const int METER_SEGMENTS = 6;
 const float PRINT_STRENGTH = 0.11f;          // how visible the background print is, 0 to 1
 const float PRINT_TOP = 35.f, PRINT_BOTTOM = 310.f; // it stands whole between these, behind the voices' controls
 
@@ -806,11 +806,11 @@ struct HearmLabels : TransparentWidget {
 		nvgText(vg, FAULT_X + 2.f, NAME_Y, "FAULT", NULL);
 		nvgFontSize(vg, 6.4f);
 		nvgTextLetterSpacing(vg, 1.5f);
-		static const char* const faults[3] = {"SAG", "MISFIRE", "DROPOUT"};
-		for (int i = 0; i < 3; i++)
+		static const char* const faults[5] = {"SAG", "SUPPLY", "REFILL", "MISFIRE", "DROPOUT"};
+		for (int i = 0; i < 5; i++)
 			nvgText(vg, FAULT_X + 0.75f, KNOB_Y[i] - 16.5f, faults[i], NULL);
 		nvgText(vg, FAULT_X + 0.75f, ROW_TRIG - 17.5f, "AMOUNT", NULL);
-		nvgText(vg, FAULT_X + 0.75f, ROW_CV - 17.5f, "REFILL", NULL);
+		nvgText(vg, FAULT_X + 0.75f, ROW_CV - 17.5f, "ACTIVE", NULL);
 
 		nvgFontSize(vg, 8.5f);
 		nvgTextLetterSpacing(vg, 4.f);
@@ -871,19 +871,20 @@ struct HearmWidget : ModuleWidget {
 			addInput(createInputCentered<PJ301MPort>(Vec(x + SLOT_DX[2], ROW_CV), module, Hearm::A_INPUT + k));
 			addOutput(createOutputCentered<PJ301MPort>(Vec(x + COLUMN_W / 2.f, ROW_IO), module, Hearm::VOICE_OUTPUT + k));
 		}
-		// The faults, with a light that shows when one is at work.
+		// The faults: the sag with its meter and REFILL under it, then the other two; below, the jack that
+		// scales all three and a light that shows when one is at work.
 		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(FAULT_X, KNOB_Y[0]), module, Hearm::SAG_PARAM));
-		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(FAULT_X, KNOB_Y[1]), module, Hearm::MISFIRE_PARAM));
-		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(FAULT_X, KNOB_Y[2]), module, Hearm::DROPOUT_PARAM));
 		SagMeter* meter = new SagMeter;
 		meter->module = module;
 		meter->box.size = Vec(METER_W, METER_PITCH * (METER_SEGMENTS - 1) + METER_SEGMENT);
-		meter->box.pos = Vec(FAULT_X - METER_W / 2.f, METER_TOP);
+		meter->box.pos = Vec(FAULT_X - METER_W / 2.f, KNOB_Y[1] - meter->box.size.y / 2.f);
 		addChild(meter);
-		addChild(createLightCentered<SmallLight<TABloodLight<>>>(Vec(FAULT_X, FAULT_LIGHT_Y), module, Hearm::FAULT_LIGHT));
 		addParam(createLightParamCentered<VCVLightLatch<MediumSimpleLight<TABoneLight<>>>>(
-			Vec(FAULT_X, ROW_CV), module, Hearm::REFILL_PARAM, Hearm::REFILL_LIGHT));
+			Vec(FAULT_X, KNOB_Y[2]), module, Hearm::REFILL_PARAM, Hearm::REFILL_LIGHT));
+		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(FAULT_X, KNOB_Y[3]), module, Hearm::MISFIRE_PARAM));
+		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(FAULT_X, KNOB_Y[4]), module, Hearm::DROPOUT_PARAM));
 		addInput(createInputCentered<PJ301MPort>(Vec(FAULT_X, ROW_TRIG), module, Hearm::FAULT_INPUT));
+		addChild(createLightCentered<MediumLight<TABloodLight<>>>(Vec(FAULT_X, ROW_CV), module, Hearm::FAULT_LIGHT));
 		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(MIX_X - MIX_DX, KNOB_Y[0]), module, Hearm::DUCK_PARAM));
 		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(MIX_X + MIX_DX, KNOB_Y[0]), module, Hearm::RECOVER_PARAM));
 		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(MIX_X - MIX_DX, KNOB_Y[1]), module, Hearm::FILTER_PARAM));

@@ -200,14 +200,15 @@ DUCK makes each kick push the other three voices down, in the mix and at their o
 
 ### Faults
 
-Three ways for the machine to go wrong, each with a knob that does nothing at zero. They act on the voices, so they are heard at the voices' own outputs as well as in the mix. The meter under the knobs is the sag's supply as the voices feel it: every segment lit is full, it empties from the top, and the last two segments are red. The light below the meter shows when any fault is at work.
+Three ways for the machine to go wrong, each with a knob that does nothing at zero. They act on the voices, so they are heard at the voices' own outputs as well as in the mix. The column reads from the top: SAG with its SUPPLY meter and REFILL under it, then MISFIRE and DROPOUT, then the AMOUNT jack and the ACTIVE light, which shows when any fault is at work.
 
 | Control | What it does |
 |---|---|
 | SAG | Every hit draws on a supply the four voices share (the kick most, the hat least), and the supply fills again in about a second. While it is low the voices play lower, shorter and quieter, so a busy pattern starves itself and a sparse one stays healthy. At full, an empty supply is an octave down |
+| SUPPLY (meter) | The sag's supply as the voices feel it: every segment lit is full, it empties from the top, and the last two segments are red |
+| REFILL | With this on, the sag's supply is full again at the start of every bar (the sequencer's eight steps; in a chain, each of the four patterns), so every bar starts the same. The first step's own hits then draw on it as usual. Off, it fills only with time |
 | MISFIRE | The share of triggers that go wrong, each in one of three ways: late (by 5 to 45 ms), twice (a second, softer hit 20 to 70 ms behind), or weak. It never repeats, unlike SKIP. The HIT buttons always play true |
 | DROPOUT | A bad contact on each voice's output: it cuts out for a moment and comes back, crackling as it goes and as it catches. Further round is more often and for longer; at full a voice is out about half the time |
-| REFILL | With this on, the sag's supply is full again at the start of every bar (the sequencer's eight steps; in a chain, each of the four patterns), so every bar starts the same. The first step's own hits then draw on it as usual. Off, it fills only with time |
 | AMOUNT (jack) | While plugged in, 0 to 10 V scales the three knobs together, so a gate turns the faults on and off and an envelope or LFO fades them in. At 0 V nothing goes wrong |
 
 ### The sequencer
