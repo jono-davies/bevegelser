@@ -62,6 +62,8 @@ int stepNote(const Step& step, int pass);
 // False if it is the step's own note or there is no room.
 bool toggleAcc(Step& step, int note);
 void removeAcc(Step& step, int note);
+// Moves a step's note and its accumulator notes onto the scale, dropping any that land on another.
+void snapStep(Step& step, int scale, int root);
 
 struct Rng {
 	uint32_t s = 0x2545f491u;

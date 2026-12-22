@@ -430,6 +430,22 @@ int main() {
 		check(pattern(2, 4) == "1111", "ratchet probability still applies on the passes that would ratchet");
 	}
 
+	// ---- moving notes onto a scale
+	{
+		Step st;
+		st.note = 49; // C#
+		toggleAcc(st, 51); toggleAcc(st, 52); toggleAcc(st, 54); toggleAcc(st, 48);
+		snapStep(st, SCALE_MAJOR, 0);
+		// C# to C; D# to D; E stays; F# to F; C lands on the step's own note and goes
+		check(st.note == 48 && st.accCount == 3 && stepNote(st, 1) == 50 && stepNote(st, 2) == 52 && stepNote(st, 3) == 53,
+		      "a step moved onto a scale: its note and accumulator notes move, and one that lands on another is dropped");
+		Step same = st;
+		snapStep(same, SCALE_MAJOR, 0);
+		check(same.note == st.note && same.accCount == st.accCount, "notes already in the scale stay where they are");
+		snapStep(st, SCALE_CHROMATIC, 0);
+		check(st.note == 48 && st.accCount == 3, "chromatic moves nothing");
+	}
+
 	std::printf("%d checks, %d failed\n", checks, failures);
 	return failures ? 1 : 0;
 }

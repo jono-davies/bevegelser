@@ -117,6 +117,21 @@ void removeAcc(Step& step, int note) {
 		}
 }
 
+void snapStep(Step& step, int scale, int root) {
+	step.note = snapToScale(step.note, scale, root);
+	int n = step.accCount < 0 ? 0 : (step.accCount > MAX_ACC ? MAX_ACC : step.accCount);
+	int kept = 0;
+	for (int i = 0; i < n; i++) {
+		int note = snapToScale(step.acc[i], scale, root);
+		bool taken = note == step.note;
+		for (int j = 0; j < kept; j++)
+			taken = taken || step.acc[j] == note;
+		if (!taken)
+			step.acc[kept++] = note;
+	}
+	step.accCount = kept;
+}
+
 bool toggleAcc(Step& step, int note) {
 	if (note == step.note)
 		return false;

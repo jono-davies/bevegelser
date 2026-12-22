@@ -29,6 +29,7 @@ struct Endebyrdnes : Module {
 	bool stepDropped = false; // that step was not played, because it was stopped
 	dsp::SchmittTrigger clockTrigger, resetTrigger, runTrigger;
 	bool wasRunning = true;
+	int lastScale = -1, lastRoot = -1;
 
 	Endebyrdnes() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
@@ -118,7 +119,18 @@ struct Endebyrdnes : Module {
 		}
 	}
 
+	// Changing the scale or root moves every note onto it, for good.
+	void snapAll() {
+		for (Step& s : steps)
+			snapStep(s, scale(), root());
+	}
+
 	void process(const ProcessArgs& args) override {
+		if (scale() != lastScale || root() != lastRoot) {
+			lastScale = scale();
+			lastRoot = root();
+			snapAll();
+		}
 		if (inputs[RUN_INPUT].isConnected()) {
 			bool wasHigh = runTrigger.isHigh();
 			bool rose = runTrigger.process(inputs[RUN_INPUT].getVoltage(), 0.1f, 1.f);
@@ -467,7 +479,8 @@ struct GridDisplay : DragSurface {
 	}
 	void press(Vec pos, int button) override {
 		Step& s = module->steps[column(pos)];
-		int note = noteAt(pos);
+		// a square outside the scale stands for the nearest note in it
+		int note = snapToScale(noteAt(pos), module->scale(), module->root());
 		if (button == GLFW_MOUSE_BUTTON_RIGHT) {
 			// On another square of a column that has a note: that square joins
 			// (or leaves) the step's accumulator. On the note itself, or in an
@@ -500,7 +513,7 @@ struct GridDisplay : DragSurface {
 		}
 		else {
 			s.active = true;
-			s.note = noteAt(pos);
+			s.note = snapToScale(noteAt(pos), module->scale(), module->root());
 			removeAcc(s, s.note);
 		}
 	}
@@ -646,18 +659,6 @@ struct GridDisplay : DragSurface {
 						nvgFillColor(vg, pc);
 						nvgFill(vg);
 					}
-				}
-				if (!inScale(note, scale, root) && hits == 1) {
-					// not in the scale: a mark showing which way it will be pulled
-					int to = snapToScale(note, scale, root);
-					nvgBeginPath(vg);
-					float cx = x + w / 2.f, cy = y + (ROW_H - 4.f) / 2.f, d = to < note ? 2.5f : -2.5f;
-					nvgMoveTo(vg, cx - 3.f, cy - d);
-					nvgLineTo(vg, cx + 3.f, cy - d);
-					nvgLineTo(vg, cx, cy + d);
-					nvgClosePath(vg);
-					nvgFillColor(vg, prob < 1.f ? col : INK);
-					nvgFill(vg);
 				}
 			}
 			else {
@@ -1149,6 +1150,19 @@ struct EndebyrdnesWidget : ModuleWidget {
 		m->fromJson(saved);
 		json_decref(saved);
 		check(m->steps[3].active && m->steps[3].note == NOTE_C4 + 12 && !m->steps[2].active && m->length() == 4, "saved and loaded, the pattern comes back");
+		check(m->steps[1].note == NOTE_C4, "choosing a scale moved the C#4 on the grid to C4 for good");
+		m->params[Endebyrdnes::SCALE_PARAM].setValue(SCALE_CHROMATIC);
+		m->process(args);
+		check(m->steps[1].note == NOTE_C4, "and going back to chromatic does not move it back");
+		m->steps[1].note = NOTE_C4 + 2;
+		toggleAcc(m->steps[1], NOTE_C4 + 6);
+		m->params[Endebyrdnes::ROOT_PARAM].setValue(1.f);
+		m->params[Endebyrdnes::SCALE_PARAM].setValue(SCALE_MAJOR);
+		m->process(args);
+		check(m->steps[1].note == NOTE_C4 + 1 && m->steps[1].acc[0] == NOTE_C4 + 6, "a change of root moves notes too: D to C# in C# major, and F# stays");
+		m->steps[1].accCount = 0;
+		m->params[Endebyrdnes::ROOT_PARAM].setValue(0.f);
+		m->process(args);
 		// ratchets: step 1 sounds three times
 		m->params[Endebyrdnes::RUN_PARAM].setValue(1.f);
 		m->steps[0].ratchet = 3;
