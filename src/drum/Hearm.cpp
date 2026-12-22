@@ -1,0 +1,320 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Jonathan Davies (Raskeld Modular)
+#include "Hearm.hpp"
+#include <algorithm>
+
+namespace hearm {
+
+namespace {
+
+const float PI = 3.14159265358979f;
+const float TWO_PI = 6.28318530717959f;
+const float ATTACK_SECONDS = 0.001f;
+const float SILENT = 1e-4f; // -80 dB: the hit is over
+
+// The six squares of the hat, as multiples of the lowest (the TR-808 cymbal's tuning).
+const float HAT_RATIO[6] = {1.f, 1.4827f, 1.8003f, 2.5460f, 2.6303f, 3.8967f};
+// The snare's second drum mode, and the metal voice's second pair.
+const float SNARE_MODE = 1.59f;
+const float METAL_PAIR = 1.483f;
+
+float clamp01(float x) { return x < 0.f ? 0.f : (x > 1.f ? 1.f : x); }
+
+// The factor that takes a level down by 60 dB over `seconds`.
+float fallPerSample(float seconds, float sampleRate) {
+	return std::exp(-6.9078f / (std::max(seconds, 1e-4f) * sampleRate));
+}
+
+float wrap(float phase) {
+	return phase - std::floor(phase);
+}
+
+// Smooths the corners of a square so it does not alias.
+float blep(float t, float dt) {
+	if (t < dt) {
+		t /= dt;
+		return t + t - t * t - 1.f;
+	}
+	if (t > 1.f - dt) {
+		t = (t - 1.f) / dt;
+		return t * t + t + t + 1.f;
+	}
+	return 0.f;
+}
+
+float square(float phase, float dt) {
+	if (dt >= 0.5f)
+		return 0.f;
+	return (phase < 0.5f ? 1.f : -1.f) + blep(phase, dt) - blep(wrap(phase + 0.5f), dt);
+}
+
+} // namespace
+
+const char* voiceName(int kind) {
+	static const char* const names[NUM_VOICES] = {"Kick", "Snare", "Hat", "Metal"};
+	return kind >= 0 && kind < NUM_VOICES ? names[kind] : "";
+}
+
+const char* controlName(int kind, int control) {
+	static const char* const names[NUM_VOICES][3] = {
+		{"Bend", "Snap", "Shape"},
+		{"Noise", "Tone", "Clap"},
+		{"Warp", "Filter", "Reso"},
+		{"Ratio", "FM", "Ring"},
+	};
+	return kind >= 0 && kind < NUM_VOICES && control >= 0 && control < 3 ? names[kind][control] : "";
+}
+
+float baseHz(int kind) {
+	static const float hz[NUM_VOICES] = {50.f, 180.f, 205.3f, 330.f};
+	return kind >= 0 && kind < NUM_VOICES ? hz[kind] : 0.f;
+}
+
+float decaySeconds(int kind, float decay) {
+	static const float lo[NUM_VOICES] = {0.05f, 0.03f, 0.015f, 0.03f};
+	static const float hi[NUM_VOICES] = {4.f, 3.f, 3.f, 6.f};
+	if (kind < 0 || kind >= NUM_VOICES)
+		return 0.f;
+	return lo[kind] * std::pow(hi[kind] / lo[kind], clamp01(decay));
+}
+
+float kickBendOctaves(float bend) { return 5.f * clamp01(bend); }
+float kickSnapSeconds(float snap) { return 0.008f * std::pow(100.f, clamp01(snap)); }
+float snareToneHz(float tone) { return 300.f * std::pow(32.f, clamp01(tone)); }
+float hatFilterHz(float filter) { return 200.f * std::pow(60.f, clamp01(filter)); }
+float metalRatio(float ratio) { return 0.5f * std::pow(16.f, clamp01(ratio)); }
+float rustRate(float rust) { return 32000.f * std::pow(2.f, -6.5f * clamp01(rust)); }
+float rustBits(float rust) { return 14.f - 9.f * clamp01(rust); }
+float levelVolts(float level) {
+	level = clamp01(level);
+	return 8.f * level * level;
+}
+
+// ---------------------------------------------------------------- filter
+
+void Svf::set(float hz, float q, float sampleRate) {
+	if (hz == setHz && q == setQ && sampleRate == setRate)
+		return;
+	setHz = hz;
+	setQ = q;
+	setRate = sampleRate;
+	float f = std::min(std::max(hz, 10.f), 0.45f * sampleRate);
+	g = std::tan(PI * f / sampleRate);
+	k = 1.f / std::max(q, 0.3f);
+	a1 = 1.f / (1.f + g * (g + k));
+	a2 = g * a1;
+	a3 = g * a2;
+}
+
+void Svf::process(float x) {
+	float v3 = x - ic2;
+	float v1 = a1 * ic1 + a2 * v3;
+	float v2 = ic2 + a2 * ic1 + a3 * v3;
+	ic1 = 2.f * v1 - ic1;
+	ic2 = 2.f * v2 - ic2;
+	low = v2;
+	band = v1;
+	high = x - k * v1 - v2;
+}
+
+// ---------------------------------------------------------------- damage
+
+float Damage::overdrive(float x, float drive) {
+	if (drive <= 0.f)
+		return x;
+	drive = clamp01(drive);
+	// Lopsided, like an input stage pushed past what it was built for: one
+	// side flattens sooner than the other.
+	float gain = 1.f + 30.f * drive * drive;
+	float lean = std::tanh(0.2f * drive);
+	float shaped = (std::tanh(gain * x + 0.2f * drive) - lean) / (1.f + lean);
+	float wet = std::min(1.f, drive * 8.f); // the first eighth of the knob fades it in
+	return x + wet * (shaped - x);
+}
+
+float Damage::process(float x, float drive, float rust, float sampleRate) {
+	x = overdrive(x, drive);
+	if (rust <= 0.f) {
+		phase = 1.f;
+		hold = x;
+		return x;
+	}
+	// A sampler played far below its rate: each value is held with nothing
+	// smoothing the steps, and kept to a few bits.
+	phase += rustRate(rust) / sampleRate;
+	if (phase >= 1.f) {
+		phase -= std::floor(phase);
+		float steps = std::pow(2.f, rustBits(rust) - 1.f);
+		hold = std::floor(x * steps + 0.5f) / steps;
+	}
+	return hold;
+}
+
+// ---------------------------------------------------------------- voice
+
+void Voice::reset() {
+	env = bodyEnv = bend = 0.f;
+	rising = false;
+	accent = 1.f;
+	age = 0.f;
+	clapGap = 0.f;
+	for (float& p : phase)
+		p = 0.f;
+	held = holdPhase = 0.f;
+	filter.reset();
+	filter2.reset();
+	damage.reset();
+}
+
+void Voice::trigger(float acc, const Settings& s) {
+	accent = clamp01(acc);
+	rising = true;
+	age = 0.f;
+	bend = 1.f;
+	bodyEnv = 1.f;
+	// Every hit starts its oscillators from the same place, so hits match.
+	if (kind == KICK || kind == SNARE || kind == METAL)
+		for (float& p : phase)
+			p = 0.f;
+	clapGap = 0.f;
+	if (kind == SNARE && s.c > 0.02f)
+		clapGap = 0.004f + 0.022f * clamp01(s.c);
+}
+
+float Voice::source(const Settings& s, float sampleRate) {
+	const float dt = 1.f / sampleRate;
+	const float tune = std::pow(2.f, s.tune);
+	switch (kind) {
+		case KICK: {
+			bend *= fallPerSample(kickSnapSeconds(s.b), sampleRate);
+			float hz = baseHz(KICK) * tune * std::pow(2.f, kickBendOctaves(s.a) * bend);
+			phase[0] = wrap(phase[0] + std::min(hz * dt, 0.5f));
+			float x = std::sin(TWO_PI * phase[0]);
+			float c = clamp01(s.c);
+			if (c > 0.f) {
+				float gain = 1.f + 30.f * c * c;
+				x = std::tanh(gain * x) / std::tanh(gain);
+			}
+			return x * env;
+		}
+		case SNARE: {
+			float a = clamp01(s.a), c = clamp01(s.c);
+			// The body: two drum modes with a short drop in pitch, gone sooner than the noise.
+			bend *= fallPerSample(0.03f, sampleRate);
+			bodyEnv *= fallPerSample(0.6f * decaySeconds(SNARE, s.decay), sampleRate);
+			float hz = baseHz(SNARE) * tune * std::pow(2.f, 0.6f * bend);
+			phase[0] = wrap(phase[0] + std::min(hz * dt, 0.5f));
+			phase[1] = wrap(phase[1] + std::min(hz * SNARE_MODE * dt, 0.5f));
+			float body = (0.65f * std::sin(TWO_PI * phase[0]) + 0.35f * std::sin(TWO_PI * phase[1])) * bodyEnv;
+			// The noise: a band around TONE, with some of what lies above it.
+			filter.set(snareToneHz(s.b), 0.8f, sampleRate);
+			filter2.set(snareToneHz(s.b), 0.8f, sampleRate);
+			filter.process(rng.bipolar());
+			filter2.process(filter.band);
+			float noise = 2.6f * filter2.band;
+			// CLAP: three short bursts before the hit proper.
+			if (clapGap > 0.f && age < 3.f * clapGap)
+				noise *= std::exp(-std::fmod(age, clapGap) / (0.3f * clapGap));
+			// The noise follows the hit's envelope; the body has its own, and shares only the attack.
+			return (1.f - a) * (1.f - 0.8f * c) * body * (rising ? env : 1.f) + a * noise * env;
+		}
+		case HAT: {
+			float a = clamp01(s.a);
+			float low = baseHz(HAT) * tune;
+			float cluster = 0.f;
+			for (int i = 0; i < 6; i++) {
+				float step = low * HAT_RATIO[i] * dt;
+				phase[i] = wrap(phase[i] + std::min(step, 0.5f));
+				cluster += square(phase[i], step);
+			}
+			cluster *= 0.33f;
+			// Noise that is only renewed so many times a second: tuned low, it turns coarse and pitched.
+			holdPhase += 60.f * low * dt;
+			if (holdPhase >= 1.f) {
+				holdPhase -= std::floor(holdPhase);
+				held = rng.bipolar();
+			}
+			float x = std::cos(0.5f * PI * a) * held + std::sin(0.5f * PI * a) * cluster;
+			float q = 0.6f + 14.f * clamp01(s.c) * clamp01(s.c);
+			filter.set(hatFilterHz(s.b), q, sampleRate);
+			filter.process(x);
+			// Resonance rings louder than what feeds it; hold it to a sane size.
+			return std::tanh(1.6f * filter.high) * env;
+		}
+		case METAL: {
+			float hz = baseHz(METAL) * tune;
+			float ratio = metalRatio(s.a);
+			float fm = clamp01(s.b), ring = clamp01(s.c);
+			// The second oscillator bends the first most at the strike, less as it dies away.
+			float index = 9.f * fm * fm * (0.25f + 0.75f * env);
+			float out = 0.f;
+			for (int pair = 0; pair < 2; pair++) {
+				float carrier = hz * (pair ? METAL_PAIR : 1.f);
+				float modulator = carrier * ratio * (pair ? 1.07f : 1.f);
+				float* p = &phase[2 * pair];
+				p[0] = wrap(p[0] + std::min(carrier * dt, 0.5f));
+				p[1] = wrap(p[1] + std::min(modulator * dt, 0.5f));
+				float b = std::sin(TWO_PI * p[1]);
+				float a = std::sin(TWO_PI * p[0] + index * b);
+				out += (pair ? 0.6f : 1.f) * ((1.f - ring) * a + ring * a * b);
+			}
+			return out * (1.f / 1.6f) * env;
+		}
+	}
+	return 0.f;
+}
+
+float Voice::process(const Settings& s, float sampleRate) {
+	if (!sounding()) {
+		damage.reset();
+		return 0.f;
+	}
+	const float dt = 1.f / sampleRate;
+	if (rising) {
+		env += dt / ATTACK_SECONDS;
+		if (env >= 1.f) {
+			env = 1.f;
+			rising = false;
+		}
+	}
+	else if (!(kind == SNARE && clapGap > 0.f && age < 3.f * clapGap)) { // a clap holds until its bursts are done
+		if (s.decay != setDecay || sampleRate != setRate) {
+			setDecay = s.decay;
+			setRate = sampleRate;
+			fall = fallPerSample(decaySeconds(kind, s.decay), sampleRate);
+		}
+		env *= fall;
+		if (env < SILENT) {
+			env = 0.f;
+			filter.reset();
+			filter2.reset();
+			damage.reset();
+			return 0.f;
+		}
+	}
+	// Half of the accent (in dB) lands before the damage and half after, so a
+	// soft hit is both cleaner and quieter, however hard the voice is driven.
+	float half = std::sqrt(accent);
+	float x = source(s, sampleRate) * half;
+	age += dt;
+	x = damage.process(x, s.drive, s.rust, sampleRate);
+	return levelVolts(s.level) * half * x;
+}
+
+// ---------------------------------------------------------------- mix
+
+float overload(float volts, float amount) {
+	amount = clamp01(amount);
+	if (amount > 0.f) {
+		float gain = 1.f + 14.f * amount * amount;
+		float crushed = 6.f * std::tanh(gain * volts / 6.f);
+		volts += amount * (crushed - volts);
+	}
+	// Straight up to 7 V, then leaning towards a ceiling of 10 V.
+	float size = std::fabs(volts);
+	if (size > 7.f)
+		volts = (volts < 0.f ? -1.f : 1.f) * (7.f + 3.f * std::tanh((size - 7.f) / 3.f));
+	return volts;
+}
+
+} // namespace hearm

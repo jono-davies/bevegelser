@@ -1,0 +1,418 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Jonathan Davies (Raskeld Modular)
+// Tests for Hearm's sound engine (src/drum). `test_hearm -v` also prints how loud each voice is.
+#include "../src/drum/Hearm.hpp"
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <vector>
+using namespace hearm;
+
+static int checks = 0, failures = 0;
+static void check(bool ok, const std::string& what) {
+	checks++;
+	if (!ok) {
+		failures++;
+		std::printf("FAIL  %s\n", what.c_str());
+	}
+}
+static bool near(float a, float b, float tol) { return std::fabs(a - b) <= tol; }
+
+static const float SR = 48000.f;
+
+static Voice make(int kind, uint32_t seed = 1234u) {
+	Voice v;
+	v.kind = kind;
+	v.rng.seed(seed);
+	return v;
+}
+// One hit, from the trigger.
+static std::vector<float> hit(int kind, const Settings& s, float seconds, float sr = SR, float accent = 1.f, uint32_t seed = 1234u) {
+	Voice v = make(kind, seed);
+	v.trigger(accent, s);
+	std::vector<float> out((size_t) (seconds * sr));
+	for (float& x : out)
+		x = v.process(s, sr);
+	return out;
+}
+static float rms(const std::vector<float>& x, float fromS = 0.f, float toS = 1e9f, float sr = SR) {
+	size_t from = std::min(x.size(), (size_t) (fromS * sr)), to = std::min(x.size(), (size_t) std::min(toS * sr, 4e9f));
+	double s = 0;
+	for (size_t i = from; i < to; i++) s += (double) x[i] * x[i];
+	return to > from ? (float) std::sqrt(s / (to - from)) : 0.f;
+}
+static float peak(const std::vector<float>& x) {
+	float p = 0;
+	for (float v : x) p = std::max(p, std::fabs(v));
+	return p;
+}
+static bool finite(const std::vector<float>& x) {
+	for (float v : x) if (!std::isfinite(v)) return false;
+	return true;
+}
+// Seconds until the sound has gone for good (the last sample that is not zero).
+static float lasts(const std::vector<float>& x, float sr = SR) {
+	size_t last = 0;
+	for (size_t i = 0; i < x.size(); i++) if (x[i] != 0.f) last = i + 1;
+	return last / sr;
+}
+// Upward zero crossings per second over a stretch: the pitch of a simple wave.
+static float crossings(const std::vector<float>& x, float fromS, float toS, float sr = SR) {
+	size_t from = (size_t) (fromS * sr), to = std::min(x.size(), (size_t) (toS * sr));
+	int n = 0;
+	for (size_t i = from + 1; i < to; i++) if (x[i - 1] < 0.f && x[i] >= 0.f) n++;
+	return n / (toS - fromS);
+}
+// How much of a sound lies above a frequency (crudely: after a one-pole high-pass).
+static float brightness(const std::vector<float>& x, float hz, float sr = SR) {
+	float a = 1.f - std::exp(-6.2832f * hz / sr), lp = 0;
+	double hi = 0, all = 0;
+	for (float v : x) { lp += a * (v - lp); hi += (double) (v - lp) * (v - lp); all += (double) v * v; }
+	return all > 0 ? (float) std::sqrt(hi / all) : 0.f;
+}
+// How many times a second the value changes.
+static float changes(const std::vector<float>& x, float fromS, float toS, float sr = SR) {
+	size_t from = (size_t) (fromS * sr), to = std::min(x.size(), (size_t) (toS * sr));
+	int n = 0;
+	for (size_t i = from + 1; i < to; i++) if (x[i] != x[i - 1]) n++;
+	return n / (toS - fromS);
+}
+static float difference(const std::vector<float>& a, const std::vector<float>& b) {
+	double s = 0;
+	size_t n = std::min(a.size(), b.size());
+	for (size_t i = 0; i < n; i++) s += (double) (a[i] - b[i]) * (a[i] - b[i]);
+	return n ? (float) std::sqrt(s / n) : 0.f;
+}
+
+static void testNamesAndRanges() {
+	for (int k = 0; k < NUM_VOICES; k++) {
+		check(std::strlen(voiceName(k)) > 0, "every voice has a name");
+		for (int c = 0; c < 3; c++)
+			check(std::strlen(controlName(k, c)) > 0, "every control has a name");
+		check(decaySeconds(k, 1.f) > 20.f * decaySeconds(k, 0.f), "DECAY spans a wide range");
+		check(decaySeconds(k, 0.5f) > decaySeconds(k, 0.4f), "DECAY rises with the knob");
+		check(baseHz(k) > 20.f, "every voice has a base pitch");
+	}
+	check(std::strlen(voiceName(-1)) == 0 && std::strlen(controlName(9, 0)) == 0, "names outside the range are empty");
+	check(kickBendOctaves(0.f) == 0.f && near(kickBendOctaves(1.f), 5.f, 1e-5f), "BEND runs 0 to 5 octaves");
+	check(near(metalRatio(0.25f), 1.f, 1e-4f) && near(metalRatio(1.f), 8.f, 1e-3f), "RATIO runs 0.5 to 8");
+	check(near(rustRate(0.f), 32000.f, 1.f) && rustRate(1.f) < 400.f && rustRate(1.f) > 300.f, "RUST runs from 32 kHz to a few hundred Hz");
+	check(near(rustBits(0.f), 14.f, 1e-5f) && near(rustBits(1.f), 5.f, 1e-5f), "RUST runs from 14 bits to 5");
+	check(levelVolts(0.f) == 0.f && near(levelVolts(0.8f), 5.12f, 1e-3f) && near(levelVolts(2.f), 8.f, 1e-4f), "LEVEL: 0.8 is about 5 V, full is 8 V");
+}
+
+static void testEveryVoice() {
+	for (int k = 0; k < NUM_VOICES; k++) {
+		std::string name = voiceName(k);
+		Settings s;
+		Voice idle = make(k);
+		bool silent = true;
+		for (int i = 0; i < 4800; i++) silent = silent && idle.process(s, SR) == 0.f;
+		check(silent && !idle.sounding(), name + ": silent until it is hit");
+
+		std::vector<float> out = hit(k, s, 3.f);
+		check(finite(out), name + ": finite");
+		check(peak(out) > 1.5f && peak(out) < 7.f, name + ": a hit at rest peaks between 1.5 and 7 V");
+		float want = decaySeconds(k, s.decay);
+		// It is cut off at -80 dB, a third again as long as the -60 dB time.
+		check(lasts(out) > 1.1f * want && lasts(out) < 1.5f * want, name + ": it lasts as long as DECAY says and then is exactly silent");
+		check(rms(out, 0.f, 0.02f) > 4.f * rms(out, 0.9f * want, 0.9f * want + 0.02f), name + ": it dies away");
+
+		Settings shortS = s, longS = s;
+		shortS.decay = 0.2f;
+		longS.decay = 0.8f;
+		check(lasts(hit(k, longS, 6.f)) > 3.f * lasts(hit(k, shortS, 6.f)), name + ": more DECAY lasts longer");
+
+		check(difference(out, hit(k, s, 3.f)) == 0.f, name + ": the same seed gives the same hit");
+		std::vector<float> soft = hit(k, s, 3.f, SR, 0.5f);
+		check(near(peak(soft), 0.5f * peak(out), 0.02f * peak(out)), name + ": half the accent is half as loud when clean");
+		check(peak(hit(k, s, 1.f, SR, 0.f)) == 0.f, name + ": no accent is silence");
+		Settings mute = s;
+		mute.level = 0.f;
+		check(peak(hit(k, mute, 1.f)) == 0.f, name + ": LEVEL at zero is silence");
+
+		// The same length at other sample rates.
+		float at44 = lasts(hit(k, s, 3.f, 44100.f), 44100.f), at96 = lasts(hit(k, s, 3.f, 96000.f), 96000.f);
+		check(near(at44, lasts(out), 0.03f * lasts(out)) && near(at96, lasts(out), 0.03f * lasts(out)), name + ": as long at 44.1 and 96 kHz");
+
+		// Hit again while it sounds.
+		Voice v = make(k);
+		bool ok = true;
+		float most = 0.f;
+		for (int n = 0; n < 40; n++) {
+			v.trigger(1.f, s);
+			for (int i = 0; i < 700; i++) {
+				float x = v.process(s, SR);
+				ok = ok && std::isfinite(x) && v.env <= 1.f;
+				most = std::max(most, std::fabs(x));
+			}
+		}
+		check(ok && most < 7.f, name + ": rapid hits stay in bounds");
+		v.reset();
+		check(!v.sounding() && v.process(s, SR) == 0.f, name + ": reset silences it");
+	}
+}
+
+static void testKick() {
+	Settings s;
+	s.decay = 0.7f;
+	s.a = 0.f; // no bend: a steady pitch
+	std::vector<float> flat = hit(KICK, s, 1.f);
+	check(near(crossings(flat, 0.1f, 0.6f), 50.f, 2.f), "kick: 50 Hz at rest");
+	s.tune = 1.f;
+	check(near(crossings(hit(KICK, s, 1.f), 0.1f, 0.6f), 100.f, 3.f), "kick: 1 V on TUNE doubles the pitch");
+	s.tune = 0.f;
+	check(near(crossings(hit(KICK, s, 1.f, 96000.f), 0.1f, 0.6f, 96000.f), 50.f, 2.f), "kick: the same pitch at 96 kHz");
+	s.a = 0.6f;
+	s.b = 0.5f;
+	std::vector<float> bent = hit(KICK, s, 1.f);
+	check(crossings(bent, 0.f, 0.03f) > 2.f * crossings(bent, 0.4f, 0.6f), "kick: BEND starts the pitch high");
+	check(near(crossings(bent, 0.4f, 0.6f), 50.f, 5.f), "kick: and it settles on the tuned pitch");
+	Settings quick = s, slow = s;
+	quick.b = 0.1f;
+	slow.b = 0.9f;
+	check(crossings(hit(KICK, slow, 1.f), 0.05f, 0.15f) > 1.5f * crossings(hit(KICK, quick, 1.f), 0.05f, 0.15f), "kick: more SNAP keeps the pitch up for longer");
+	s.a = 0.f;
+	Settings sq = s;
+	sq.c = 1.f;
+	std::vector<float> squared = hit(KICK, sq, 1.f);
+	check(rms(squared, 0.01f, 0.05f) > 1.25f * rms(flat, 0.01f, 0.05f) && near(peak(squared), peak(flat), 0.05f * peak(flat)),
+	      "kick: SHAPE squares the wave (louder on average, the same peak)");
+	check(brightness(squared, 400.f) > 2.f * brightness(flat, 400.f), "kick: and brightens it");
+}
+
+static void testSnare() {
+	Settings s;
+	Settings body = s, noise = s;
+	body.a = 0.f;
+	noise.a = 1.f;
+	std::vector<float> b = hit(SNARE, body, 1.f), n = hit(SNARE, noise, 1.f);
+	check(brightness(n, 1500.f) > 3.f * brightness(b, 1500.f), "snare: NOISE turns the drum body into noise");
+	check(crossings(b, 0.05f, 0.1f) > 150.f && crossings(b, 0.05f, 0.1f) < 320.f, "snare: the body sits around its tuned pitch");
+	Settings up = body;
+	up.tune = 1.f;
+	check(crossings(hit(SNARE, up, 1.f), 0.05f, 0.1f) > 1.6f * crossings(b, 0.05f, 0.1f), "snare: TUNE moves the body");
+	Settings dark = noise, bright = noise;
+	dark.b = 0.1f;
+	bright.b = 0.9f;
+	check(brightness(hit(SNARE, bright, 1.f), 3000.f) > 2.f * brightness(hit(SNARE, dark, 1.f), 3000.f), "snare: TONE moves the noise up");
+	check(rms(b, 0.25f, 0.3f) / rms(b, 0.f, 0.05f) < 0.5f * rms(n, 0.25f, 0.3f) / rms(n, 0.f, 0.05f), "snare: the body dies away sooner than the noise");
+	check(difference(n, hit(SNARE, noise, 1.f, SR, 1.f, 99u)) > 0.1f, "snare: another seed gives other noise");
+
+	Settings clap = noise;
+	clap.c = 1.f;
+	std::vector<float> c = hit(SNARE, clap, 1.f);
+	float gap = 0.026f;
+	bool bursts = true;
+	for (int i = 1; i <= 2; i++) // quiet before each later burst, loud at its start
+		bursts = bursts && rms(c, (i - 0.3f) * gap, (i - 0.02f) * gap) < 0.45f * rms(c, i * gap + 0.001f, (i + 0.25f) * gap);
+	check(bursts, "snare: CLAP splits the attack into bursts");
+	check(near(lasts(c), lasts(n) + 3.f * gap, 0.02f), "snare: the decay follows the bursts");
+	Settings none = noise;
+	none.c = 0.f;
+	check(difference(n, hit(SNARE, none, 1.f)) == 0.f, "snare: CLAP at zero is a single hit");
+}
+
+static void testHat() {
+	Settings s;
+	s.decay = 0.7f;
+	Settings low = s, high = s;
+	low.b = 0.2f;
+	high.b = 0.95f;
+	check(brightness(hit(HAT, high, 0.5f), 5000.f) > 1.5f * brightness(hit(HAT, low, 0.5f), 5000.f), "hat: FILTER takes the low end away");
+	check(rms(hit(HAT, high, 0.5f)) < rms(hit(HAT, low, 0.5f)), "hat: and so leaves less sound");
+	Settings noise = s, cluster = s;
+	noise.a = 0.f;
+	cluster.a = 1.f;
+	std::vector<float> c1 = hit(HAT, cluster, 0.5f), c2 = hit(HAT, cluster, 0.5f, SR, 1.f, 99u);
+	check(difference(c1, c2) < 1e-5f, "hat: WARP at full is all squares (no noise, so the seed does not matter)");
+	check(difference(hit(HAT, noise, 0.5f), hit(HAT, noise, 0.5f, SR, 1.f, 99u)) > 0.1f, "hat: WARP at zero is all noise");
+	Settings coarse = noise, fine = noise;
+	coarse.tune = -2.f;
+	fine.tune = 1.f;
+	coarse.b = fine.b = 0.f;
+	check(brightness(hit(HAT, fine, 0.5f), 6000.f) > 1.5f * brightness(hit(HAT, coarse, 0.5f), 6000.f), "hat: TUNE down makes the noise coarser");
+	Settings ring = s;
+	ring.c = 1.f;
+	ring.b = 0.6f;
+	Settings plain = ring;
+	plain.c = 0.f;
+	check(rms(hit(HAT, ring, 0.5f)) > 1.2f * rms(hit(HAT, plain, 0.5f)), "hat: RESO rings");
+	check(peak(hit(HAT, ring, 0.5f)) < 6.f, "hat: and stays in bounds");
+}
+
+static void testMetal() {
+	Settings s;
+	s.decay = 0.7f;
+	s.b = 0.f;
+	s.c = 0.f;
+	std::vector<float> plain = hit(METAL, s, 1.f);
+	// Two sines, 330 and 489 Hz: crossings land between the two.
+	float f = crossings(plain, 0.05f, 0.5f);
+	check(f > 300.f && f < 520.f, "metal: with no FM or ring it is two plain tones");
+	Settings fm = s;
+	fm.b = 0.8f;
+	std::vector<float> bent = hit(METAL, fm, 1.f);
+	check(brightness(bent, 2000.f) > 3.f * brightness(plain, 2000.f), "metal: FM adds a clang of overtones");
+	check(brightness(std::vector<float>(bent.begin(), bent.begin() + 2400), 2000.f) >
+	      brightness(std::vector<float>(bent.begin() + 24000, bent.begin() + 26400), 2000.f), "metal: brightest at the strike");
+	Settings other = fm;
+	other.a = 0.9f;
+	check(difference(bent, hit(METAL, other, 1.f)) > 0.3f, "metal: RATIO changes the clang");
+	Settings ring = s;
+	ring.c = 1.f;
+	std::vector<float> rung = hit(METAL, ring, 1.f);
+	check(difference(plain, rung) > 0.3f && brightness(rung, 800.f) > 1.5f * brightness(plain, 800.f), "metal: RING replaces the tones with their sums and differences");
+	Settings up = s;
+	up.tune = 1.f;
+	check(near(crossings(hit(METAL, up, 1.f), 0.05f, 0.5f), 2.f * f, 0.1f * f), "metal: TUNE moves it all");
+}
+
+static void testDamage() {
+	check(Damage::overdrive(0.37f, 0.f) == 0.37f && Damage::overdrive(-0.9f, 0.f) == -0.9f, "DRIVE at zero changes nothing");
+	bool bounded = true, rising = true, still = true;
+	for (float d = 0.05f; d <= 1.f; d += 0.05f) {
+		still = still && std::fabs(Damage::overdrive(0.f, d)) < 1e-6f;
+		float last = -10.f;
+		for (float x = -2.f; x <= 2.f; x += 0.01f) {
+			float y = Damage::overdrive(x, d);
+			bounded = bounded && std::fabs(y) <= 2.f && (d < 0.125f || std::fabs(y) <= 1.f);
+			rising = rising && y >= last - 1e-5f;
+			last = y;
+		}
+	}
+	check(still, "DRIVE leaves silence silent");
+	check(bounded && rising, "DRIVE is bounded and never folds back");
+	check(Damage::overdrive(0.05f, 1.f) > 10.f * 0.05f, "full DRIVE lifts a quiet signal a long way");
+	check(std::fabs(Damage::overdrive(0.5f, 1.f)) != std::fabs(Damage::overdrive(-0.5f, 1.f)), "DRIVE is lopsided");
+
+	Damage clean;
+	bool same = true;
+	for (int i = 0; i < 1000; i++) {
+		float x = std::sin(i * 0.1f);
+		same = same && clean.process(x, 0.f, 0.f, SR) == x;
+	}
+	check(same, "RUST at zero changes nothing");
+
+	for (float r : {0.3f, 0.6f, 1.f}) {
+		Damage d;
+		std::vector<float> out(48000);
+		for (size_t i = 0; i < out.size(); i++)
+			out[i] = d.process(std::sin(i * 0.731f) * 0.9f, 0.f, r, SR);
+		float want = rustRate(r);
+		check(near(changes(out, 0.f, 1.f), want, 0.05f * want), "RUST holds the sound to its sample rate");
+		float steps = std::pow(2.f, rustBits(r) - 1.f);
+		bool stepped = true;
+		for (float v : out) stepped = stepped && std::fabs(v * steps - std::floor(v * steps + 0.5f)) < 1e-3f;
+		check(stepped, "RUST keeps only so many bits");
+	}
+	// The same at another engine rate.
+	Damage d;
+	std::vector<float> out(96000);
+	for (size_t i = 0; i < out.size(); i++)
+		out[i] = d.process(std::sin(i * 0.731f) * 0.9f, 0.f, 0.6f, 96000.f);
+	check(near(changes(out, 0.f, 1.f, 96000.f), rustRate(0.6f), 0.05f * rustRate(0.6f)), "RUST's rate does not depend on the engine's");
+
+	// On a voice.
+	Settings s;
+	s.decay = 0.7f;
+	std::vector<float> plain = hit(KICK, s, 2.f);
+	Settings driven = s;
+	driven.drive = 0.8f;
+	std::vector<float> dr = hit(KICK, driven, 2.f);
+	check(rms(dr, 0.3f, 0.5f) > 3.f * rms(plain, 0.3f, 0.5f), "kick: DRIVE holds the tail up");
+	check(peak(dr) < 1.3f * peak(plain), "kick: without making the hit much louder");
+	check(near(lasts(dr), lasts(plain), 0.02f), "kick: and it still ends when DECAY says");
+	Settings rusty = s;
+	rusty.rust = 0.7f;
+	std::vector<float> ru = hit(KICK, rusty, 2.f);
+	check(changes(ru, 0.f, 0.3f) < 1.05f * rustRate(0.7f), "kick: RUST steps the output");
+	check(brightness(ru, 3000.f) > 2.f * brightness(plain, 3000.f), "kick: which adds a hard edge above");
+	check(lasts(hit(KICK, rusty, 3.f, SR, 0.2f)) <= lasts(ru), "kick: a quiet hit falls under the last bit and stops early");
+	float softClean = peak(hit(KICK, s, 2.f, SR, 0.3f)) / peak(plain), softDriven = peak(hit(KICK, driven, 2.f, SR, 0.3f)) / peak(dr);
+	check(near(softClean, 0.3f, 0.01f) && softDriven > 0.4f && softDriven < 0.7f, "kick: a soft hit stays softer when driven, though less so than clean");
+}
+
+static void testOverload() {
+	check(overload(0.f, 0.f) == 0.f && overload(5.f, 0.f) == 5.f && overload(-6.9f, 0.f) == -6.9f, "mix: straight below 7 V with OVERLOAD off");
+	bool bounded = true, rising = true, odd = true;
+	for (float amount : {0.f, 0.3f, 0.7f, 1.f}) {
+		float last = -100.f;
+		for (float v = -60.f; v <= 60.f; v += 0.05f) {
+			float y = overload(v, amount);
+			bounded = bounded && std::fabs(y) <= 10.f;
+			rising = rising && y >= last - 1e-4f;
+			odd = odd && near(y, -overload(-v, amount), 1e-4f);
+			last = y;
+		}
+	}
+	check(bounded, "mix: never beyond 10 V");
+	check(rising && odd, "mix: never folds back, and treats both sides alike");
+	check(overload(1.f, 1.f) > 3.f, "mix: full OVERLOAD lifts quiet sound a long way");
+	check(overload(1.f, 0.5f) > overload(1.f, 0.2f), "mix: more OVERLOAD, more lift");
+}
+
+static void testExtremes() {
+	Rng r;
+	r.seed(77u);
+	bool ok = true;
+	float most = 0.f;
+	for (int n = 0; n < 400; n++) {
+		int k = n % NUM_VOICES;
+		float sr = (n % 3 == 0) ? 44100.f : ((n % 3 == 1) ? 48000.f : 192000.f);
+		Settings s;
+		s.tune = 4.f * r.bipolar();
+		s.decay = 0.5f + 0.5f * r.bipolar();
+		s.a = 0.5f + 0.5f * r.bipolar();
+		s.b = 0.5f + 0.5f * r.bipolar();
+		s.c = 0.5f + 0.5f * r.bipolar();
+		s.drive = 0.5f + 0.5f * r.bipolar();
+		s.rust = 0.5f + 0.5f * r.bipolar();
+		s.level = 1.f;
+		if (n % 7 == 0) { s.tune = 9.f; s.a = s.b = s.c = 1.5f; } // beyond the panel's range, as CV can push it
+		if (n % 11 == 0) { s.tune = -9.f; s.a = s.b = s.c = -0.5f; }
+		Voice v = make(k, 1000u + n);
+		v.trigger(1.f, s);
+		for (int i = 0; i < 6000; i++) {
+			float x = v.process(s, sr);
+			ok = ok && std::isfinite(x);
+			most = std::max(most, std::fabs(x));
+			if (i == 3000) v.trigger(0.7f, s);
+		}
+	}
+	check(ok, "any settings, any engine rate: finite");
+	check(most < 20.f, "any settings: within 20 V");
+}
+
+static void loudness() {
+	std::printf("\n%-6s %-22s %7s %7s\n", "voice", "settings", "peak V", "RMS V");
+	for (int k = 0; k < NUM_VOICES; k++) {
+		for (int variant = 0; variant < 5; variant++) {
+			Settings s;
+			const char* what = "at rest";
+			if (variant == 1) { s.a = 0.f; what = "first control at 0"; }
+			if (variant == 2) { s.a = 1.f; what = "first control at 1"; }
+			if (variant == 3) { s.b = 1.f; s.c = 1.f; what = "second and third at 1"; }
+			if (variant == 4) { s.drive = 1.f; what = "full drive"; }
+			std::vector<float> out = hit(k, s, 1.f);
+			std::printf("%-6s %-22s %7.2f %7.2f\n", voiceName(k), what, peak(out), rms(out, 0.f, 0.1f));
+		}
+	}
+}
+
+int main(int argc, char** argv) {
+	testNamesAndRanges();
+	testEveryVoice();
+	testKick();
+	testSnare();
+	testHat();
+	testMetal();
+	testDamage();
+	testOverload();
+	testExtremes();
+	if (argc > 1 && std::strcmp(argv[1], "-v") == 0)
+		loudness();
+	std::printf("%d checks, %d failed\n", checks, failures);
+	return failures ? 1 : 0;
+}

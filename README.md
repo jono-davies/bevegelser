@@ -155,6 +155,31 @@ The RUN input works as on Bevegelser and takes a clock module's run output as it
 
 Other inputs: CLOCK (each pulse plays the next step, at the RATE) and RESET (the next step played is the first, and the clock division starts again). Outputs: V/OCT, GATE, TRIG and VEL (0 to 10 V). Edits can be undone with Rack's undo. The module's menu has Clear sequence and Reset every step's settings; Rack's Randomize makes a pattern in the scale and octave on show.
 
+## Hearm: industrial drums
+
+The plugin's fourth module is four drum voices side by side: a kick, a snare, a hat and a metal voice. (The name is Old English for harm.) Each is a simple source followed by damage, after the way industrial drum sounds were made: plain drum machine and sampler sounds, overdriven and played back at low sample rates.
+
+| Voice | What makes the sound | Its three own controls |
+|---|---|---|
+| KICK | A sine oscillator whose pitch drops after the hit | BEND: how far it drops (up to five octaves). SNAP: how long the drop takes. SHAPE: sine to square |
+| SNARE | A drum body (two tuned modes) and band-passed noise | NOISE: body to noise. TONE: where the noise sits. CLAP: splits the attack into three bursts |
+| HAT | Noise that is renewed only so many times a second, and a cluster of six squares, through a resonant high-pass filter | WARP: noise to squares. FILTER: the cutoff. RESO: its resonance |
+| METAL | Two pairs of sine oscillators, the second of each pair bending and ring-modulating the first | RATIO: the second oscillator's multiple of the first (0.5 to 8). FM: how hard it bends the first, most at the strike. RING: ring modulation |
+
+Every voice also has:
+
+| Control | What it does |
+|---|---|
+| TUNE | Two octaves either way. On the hat, tuning down makes the noise coarse and pitched |
+| DECAY | How long the hit rings, from a tick to several seconds |
+| DRIVE | A lopsided overdrive after the envelope, so the tail cleans up as it dies away |
+| RUST | Holds the sound to a low sample rate (32 kHz down to about 350 Hz) and a few bits (14 down to 5), with nothing smoothing the steps |
+| LEVEL | The voice's loudness, in the mix and at its own output |
+
+Jacks, per voice: TRIG, ACC (0 to 10 V, read at each hit: how hard it lands, which sets both its loudness and how hard it meets the overdrive; full with nothing plugged in), CV for TUNE (1 V/oct), DECAY and the first of the voice's own controls (10 V covers the whole knob), and OUT. The HIT button plays the voice by hand and lights with each hit.
+
+MIX carries every voice whose own OUT is not in use, so a voice can be taken out for separate treatment. OVERLOAD overdrives the whole mix, and the mix output leans towards a ceiling of 10 V instead of going past it.
+
 ## Layout
 
 | Path | Contents |
@@ -169,7 +194,9 @@ Other inputs: CLOCK (each pulse plays the next step, at the RATE) and RESET (the
 | `src/Guthan.cpp` | The Guthan module: panel, jacks, polyphony |
 | `src/seq/` | Endebyrdnes's sequencer. No Rack dependencies; unit-tested in `test/test_endebyrdnes.cpp` |
 | `src/Endebyrdnes.cpp` | The Endebyrdnes module: grid, lanes, panel |
-| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg` | Panel artwork (shapes only; lettering is drawn in code) |
+| `src/drum/` | Hearm's sound engine. No Rack dependencies; unit-tested in `test/test_hearm.cpp` |
+| `src/Hearm.cpp` | The Hearm module: panel and jacks |
+| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/Hearm.svg` | Panel artwork (shapes only; lettering is drawn in code) |
 | `res/bevegelser-tree.png` | The linoprint behind Bevegelser's lanes (by Jonathan Davies), prepared and drawn the same way |
 | `res/endebyrdnes-landscape.png` | The linoprint behind Endebyrdnes's grid (by Jonathan Davies), prepared and drawn the same way |
 | `res/guthan-figure.png` | The linoprint behind Guthan's panel (by Jonathan Davies), pale on transparent, drawn faintly in code |

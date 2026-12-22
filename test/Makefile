@@ -8,7 +8,7 @@ BUILD := build
 ENGINE_SRC := ../src/core/Compiled.cpp ../src/core/Engine.cpp
 ENGINE_HDR := $(wildcard ../src/core/*.hpp) check.hpp
 
-all: engine json guthan endebyrdnes
+all: engine json guthan endebyrdnes hearm
 
 engine: $(BUILD)/test_engine
 	./$(BUILD)/test_engine
@@ -39,7 +39,14 @@ $(BUILD)/test_endebyrdnes: test_endebyrdnes.cpp ../src/seq/Endebyrdnes.cpp ../sr
 	@mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) -o $@ test_endebyrdnes.cpp ../src/seq/Endebyrdnes.cpp
 
+hearm: $(BUILD)/test_hearm
+	./$(BUILD)/test_hearm
+
+$(BUILD)/test_hearm: test_hearm.cpp ../src/drum/Hearm.cpp ../src/drum/Hearm.hpp
+	@mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) -o $@ test_hearm.cpp ../src/drum/Hearm.cpp
+
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all engine json guthan endebyrdnes clean
+.PHONY: all engine json guthan endebyrdnes hearm clean

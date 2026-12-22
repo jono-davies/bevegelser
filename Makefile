@@ -9,8 +9,8 @@ CFLAGS +=
 CXXFLAGS +=
 LDFLAGS +=
 
-# `make SELFTEST=1` builds in the scripted UI self-test (see src/SelfTest.cpp), and has Guthan and
-# Endebyrdnes drive their own process() once and log the result to the Rack user folder. Not for release.
+# `make SELFTEST=1` builds in the scripted UI self-test (see src/SelfTest.cpp), and has Guthan,
+# Endebyrdnes and Hearm drive their own process() once and log the result to the Rack user folder. Not for release.
 ifdef SELFTEST
 	FLAGS += -DMOVEMENTS_SELFTEST
 endif
@@ -19,6 +19,7 @@ SOURCES += $(wildcard src/*.cpp)
 SOURCES += $(wildcard src/core/*.cpp)
 SOURCES += $(wildcard src/voice/*.cpp)
 SOURCES += $(wildcard src/seq/*.cpp)
+SOURCES += $(wildcard src/drum/*.cpp)
 
 DISTRIBUTABLES += res
 DISTRIBUTABLES += $(wildcard LICENSE*)
