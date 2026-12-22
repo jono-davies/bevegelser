@@ -78,6 +78,59 @@ int snapToScale(int note, int scale, int root) {
 	return note;
 }
 
+int stepNote(const Step& step, int pass) {
+	int n = step.accCount < 0 ? 0 : (step.accCount > MAX_ACC ? MAX_ACC : step.accCount);
+	int k = ((pass % (n + 1)) + (n + 1)) % (n + 1);
+	if (k == 0)
+		return step.note;
+	// the kth in order: above the step's note from the nearest up, then below it from the nearest down
+	int last = step.note;
+	bool above = true;
+	for (int i = 0; i < k; i++) {
+		int best = 0;
+		bool found = false;
+		if (above) {
+			for (int j = 0; j < n; j++)
+				if (step.acc[j] > last && (!found || step.acc[j] < best)) { best = step.acc[j]; found = true; }
+			if (!found) {
+				above = false;
+				last = step.note;
+			}
+		}
+		if (!above)
+			for (int j = 0; j < n; j++)
+				if (step.acc[j] < last && (!found || step.acc[j] > best)) { best = step.acc[j]; found = true; }
+		if (!found)
+			return step.note;
+		last = best;
+	}
+	return last;
+}
+
+void removeAcc(Step& step, int note) {
+	for (int i = 0; i < step.accCount; i++)
+		if (step.acc[i] == note) {
+			for (int j = i; j + 1 < step.accCount; j++)
+				step.acc[j] = step.acc[j + 1];
+			step.accCount--;
+			i--;
+		}
+}
+
+bool toggleAcc(Step& step, int note) {
+	if (note == step.note)
+		return false;
+	for (int i = 0; i < step.accCount; i++)
+		if (step.acc[i] == note) {
+			removeAcc(step, note);
+			return true;
+		}
+	if (step.accCount >= MAX_ACC)
+		return false;
+	step.acc[step.accCount++] = note;
+	return true;
+}
+
 static const int RATIOS[NUM_RATES] = {-16, -8, -6, -4, -3, -2, 1, 2, 3, 4, 6, 8, 16};
 int rateRatio(int rate) { return RATIOS[rate < 0 ? 0 : (rate >= NUM_RATES ? NUM_RATES - 1 : rate)]; }
 const char* rateName(int rate) {
@@ -147,6 +200,8 @@ void Player::reset() {
 	restart = true;
 	pingDir = 1;
 	current = -1; // nothing has played yet: the display shows no playhead until the next clock
+	for (int i = 0; i < MAX_STEPS; i++)
+		passes[i] = 0; // accumulators and every-Nth ratchets start again
 }
 
 void Player::stop() {
@@ -210,6 +265,9 @@ void Player::clock(const Step* steps, int length, int mode, int scale, int root,
 	restart = false;
 	ratchetsLeft = 0; // a clock that comes early cuts the last step's ratchets short
 	const Step& st = steps[current];
+	int pass = passes[current]++; // counted whether or not the step sounds, so patterns keep their length
+	if (passes[current] >= 12252240)
+		passes[current] = 0; // divisible by every cycle length there can be (1 to 17), so nothing jumps
 	bool plays = st.active && (st.prob >= 1.f || rng.uniform() < st.prob);
 	if (!plays) {
 		// A rest: a gate that was holding until this clock ends here.
@@ -217,13 +275,16 @@ void Player::clock(const Step* steps, int length, int mode, int scale, int root,
 			stop();
 		return;
 	}
-	pitch = noteVolts(snapToScale(st.note, scale, root));
+	pitch = noteVolts(snapToScale(stepNote(st, pass), scale, root));
 	vel = 10.f * (st.vel < 0.f ? 0.f : (st.vel > 1.f ? 1.f : st.vel));
 	trigLeft = TRIGGER_SECONDS;
 	float share = gateLength * st.gate;
 	int hits = st.ratchet < 1 ? 1 : (st.ratchet > MAX_RATCHET ? MAX_RATCHET : st.ratchet);
 	// The ratchet has its own chance of happening; when it does not, the step is one plain note.
 	if (hits > 1 && st.ratchetProb < 1.f && rng.uniform() >= st.ratchetProb)
+		hits = 1;
+	// Ratchets on every Nth pass only: the passes before it are plain notes.
+	if (hits > 1 && st.ratchetEvery > 1 && pass % st.ratchetEvery != st.ratchetEvery - 1)
 		hits = 1;
 	if (hits > 1) {
 		// Ratchets: the step is cut into equal slots and sounds in each. Every

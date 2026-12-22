@@ -75,8 +75,10 @@ struct Endebyrdnes : Module {
 	int scale() { return clamp((int) std::round(params[SCALE_PARAM].getValue()), 0, NUM_SCALES - 1); }
 
 	void clearSequence() {
-		for (Step& s : steps)
+		for (Step& s : steps) {
 			s.active = false;
+			s.accCount = 0;
+		}
 	}
 	void resetStepProperties() {
 		for (Step& s : steps) {
@@ -86,6 +88,7 @@ struct Endebyrdnes : Module {
 			s.prob = fresh.prob;
 			s.ratchet = fresh.ratchet;
 			s.ratchetProb = fresh.ratchetProb;
+			s.ratchetEvery = fresh.ratchetEvery;
 		}
 	}
 
@@ -110,6 +113,8 @@ struct Endebyrdnes : Module {
 			s.prob = 1.f;
 			s.ratchet = 1;
 			s.ratchetProb = 1.f;
+			s.ratchetEvery = 1;
+			s.accCount = 0;
 		}
 	}
 
@@ -191,6 +196,11 @@ struct Endebyrdnes : Module {
 			json_object_set_new(j, "prob", json_real(s.prob));
 			json_object_set_new(j, "ratchet", json_integer(s.ratchet));
 			json_object_set_new(j, "ratchetProb", json_real(s.ratchetProb));
+			json_object_set_new(j, "ratchetEvery", json_integer(s.ratchetEvery));
+			json_t* acc = json_array();
+			for (int k = 0; k < s.accCount && k < MAX_ACC; k++)
+				json_array_append_new(acc, json_integer(s.acc[k]));
+			json_object_set_new(j, "acc", acc);
 			json_array_append_new(arr, j);
 		}
 		json_object_set_new(root, "steps", arr);
@@ -222,6 +232,14 @@ struct Endebyrdnes : Module {
 					s.ratchet = clamp((int) json_integer_value(v), 1, MAX_RATCHET);
 				if ((v = json_object_get(j, "ratchetProb")) && json_is_number(v))
 					s.ratchetProb = clamp((float) json_number_value(v), 0.f, 1.f);
+				if ((v = json_object_get(j, "ratchetEvery")) && json_is_integer(v))
+					s.ratchetEvery = clamp((int) json_integer_value(v), 1, MAX_EVERY);
+				if ((v = json_object_get(j, "acc")) && json_is_array(v))
+					for (size_t k = 0; k < json_array_size(v); k++) {
+						json_t* n = json_array_get(v, k);
+						if (json_is_integer(n))
+							toggleAcc(s, clamp((int) json_integer_value(n), 0, (MAX_OCTAVE + 1) * 12 - 1));
+					}
 				steps[i] = s;
 			}
 		}
@@ -411,6 +429,13 @@ void openStepMenu(Endebyrdnes* module, int step) {
 	menu->addChild(createIndexSubmenuItem("Ratchet", hits,
 		[=]() { return (size_t) (module->steps[step].ratchet - 1); },
 		[=](size_t i) { module->steps[step].ratchet = clamp((int) i + 1, 1, MAX_RATCHET); }));
+	static const int everies[] = {1, 2, 3, 4, 6, 8, 12, 16};
+	menu->addChild(createSubmenuItem("Ratchet on", module->steps[step].ratchetEvery <= 1 ? "every pass" : string::f("every %d passes", module->steps[step].ratchetEvery), [=](ui::Menu* sub) {
+		for (int n : everies)
+			sub->addChild(createCheckMenuItem(n == 1 ? "Every pass" : string::f("Every %d passes (the last of each %d)", n, n), "",
+				[=]() { return module->steps[step].ratchetEvery == n; },
+				[=]() { module->steps[step].ratchetEvery = n; }));
+	}));
 	menu->addChild(new StepSlider(module, step, 3));
 	for (int field = 0; field < 3; field++)
 		menu->addChild(new StepSlider(module, step, field));
@@ -422,8 +447,13 @@ void openStepMenu(Endebyrdnes* module, int step) {
 		s.prob = fresh.prob;
 		s.ratchet = fresh.ratchet;
 		s.ratchetProb = fresh.ratchetProb;
+		s.ratchetEvery = fresh.ratchetEvery;
 	}));
-	menu->addChild(createMenuItem("Remove note", "", [=]() { module->steps[step].active = false; }, !module->steps[step].active));
+	menu->addChild(createMenuItem("Clear accumulator notes", string::f("%d", module->steps[step].accCount), [=]() { module->steps[step].accCount = 0; }, module->steps[step].accCount == 0));
+	menu->addChild(createMenuItem("Remove note", "", [=]() {
+		module->steps[step].active = false;
+		module->steps[step].accCount = 0;
+	}, !module->steps[step].active));
 }
 
 struct GridDisplay : DragSurface {
@@ -439,27 +469,39 @@ struct GridDisplay : DragSurface {
 		Step& s = module->steps[column(pos)];
 		int note = noteAt(pos);
 		if (button == GLFW_MOUSE_BUTTON_RIGHT) {
-			openStepMenu(module, column(pos));
+			// On another square of a column that has a note: that square joins
+			// (or leaves) the step's accumulator. On the note itself, or in an
+			// empty column: the step's menu.
+			if (s.active && note != s.note)
+				toggleAcc(s, note);
+			else
+				openStepMenu(module, column(pos));
 			return;
 		}
 		// Clicking a note removes it; clicking anywhere else puts the step's note there.
 		erasing = s.active && s.note == note;
-		if (erasing)
+		if (erasing) {
 			s.active = false;
+			s.accCount = 0;
+		}
 		else {
 			s.active = true;
 			s.note = note;
+			removeAcc(s, note);
 		}
 	}
 	void drag(Vec pos) override {
 		if (pos.x < 0.f || pos.x >= box.size.x)
 			return;
 		Step& s = module->steps[column(pos)];
-		if (erasing)
+		if (erasing) {
 			s.active = false;
+			s.accCount = 0;
+		}
 		else {
 			s.active = true;
 			s.note = noteAt(pos);
+			removeAcc(s, s.note);
 		}
 	}
 
@@ -544,7 +586,36 @@ struct GridDisplay : DragSurface {
 			}
 			if (!active)
 				continue;
-			bool now = c == playing && running;
+			// Accumulator notes: smaller and dimmer than the step's own note. The one
+			// due on the next pass is bright, and the one sounding is red.
+			bool playedOwn = true;
+			{
+				Step demo;
+				if (c == 8) {
+					demo.note = DEMO_NOTES[c];
+					toggleAcc(demo, 51);
+					toggleAcc(demo, 55);
+				}
+				const Step& st = module ? module->steps[c] : demo;
+				int n = 1 + clamp(st.accCount, 0, MAX_ACC);
+				int passes = module ? module->player.passes[c] : 0;
+				int played = ((passes - 1) % n + n) % n, next = passes % n;
+				bool sounding = c == playing && running;
+				playedOwn = played == 0;
+				for (int k = 1; k < n; k++) {
+					int r = stepNote(st, k) - octave * 12;
+					if (r < 0 || r >= 12)
+						continue;
+					NVGcolor ac = (sounding && k == played) ? BLOOD : ((k == next && !sounding) ? BONE : nvgRGB(0x7a, 0x76, 0x6c));
+					if (c >= length)
+						ac = nvgRGB(0x3a, 0x38, 0x32);
+					nvgBeginPath(vg);
+					nvgRoundedRect(vg, c * COL_W + 6.5f, (11 - r) * ROW_H + 4.5f, COL_W - 12.f, ROW_H - 8.f, 1.5f);
+					nvgFillColor(vg, ac);
+					nvgFill(vg);
+				}
+			}
+			bool now = c == playing && running && playedOwn;
 			NVGcolor col = now ? BLOOD : BONE;
 			if (c >= length)
 				col = nvgRGB(0x4a, 0x48, 0x42); // past the end of the sequence

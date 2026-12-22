@@ -15,6 +15,8 @@ const int MIN_OCTAVE = 0, MAX_OCTAVE = 8;
 const float TRIGGER_SECONDS = 0.001f;
 const int MAX_RATCHET = 8;
 const float START_WINDOW = 0.15f;
+const int MAX_ACC = 16;   // accumulator notes a step can have besides its own
+const int MAX_EVERY = 16;
 
 struct Step {
 	bool active = false;
@@ -24,6 +26,11 @@ struct Step {
 	float prob = 1.f;   // 0 to 1: chance that it plays
 	int ratchet = 1;    // 1 to MAX_RATCHET: how many times it sounds, evenly spaced, within its step
 	float ratchetProb = 1.f; // 0 to 1: chance that the step ratchets at all; otherwise it sounds once
+	int ratchetEvery = 1;    // 1: ratchets every pass; N: only on every Nth pass of the sequence over this step
+	// Accumulator: further notes for this step. Each pass plays the next one,
+	// and after the last it is back to `note`. See stepNote() for the order.
+	int acc[MAX_ACC] = {};
+	int accCount = 0;
 };
 
 enum Mode { MODE_FORWARD, MODE_REVERSE, MODE_PINGPONG, MODE_RANDOM, MODE_WALK, NUM_MODES };
@@ -47,6 +54,14 @@ bool inScale(int note, int scale, int root);
 // The nearest note of the scale; half-way between two, the lower.
 int snapToScale(int note, int scale, int root);
 inline float noteVolts(int note) { return (note - NOTE_C4) / 12.f; }
+
+// The note a step plays on its `pass`th pass (from 0): its own note first, then
+// its accumulator notes above it going up, then those below it going down.
+int stepNote(const Step& step, int pass);
+// Adds `note` to a step's accumulator, or takes it out if it is there.
+// False if it is the step's own note or there is no room.
+bool toggleAcc(Step& step, int note);
+void removeAcc(Step& step, int note);
 
 struct Rng {
 	uint32_t s = 0x2545f491u;
@@ -85,6 +100,7 @@ struct Player {
 	int current = -1;         // the step last played; -1 before the first
 	int pingDir = 1;
 	bool restart = true;      // the next clock plays the first step
+	int passes[MAX_STEPS] = {}; // how many times each step has come round since the last reset
 	Rng rng;
 	// outputs
 	float pitch = 0.f;        // volts, held from the last note that played

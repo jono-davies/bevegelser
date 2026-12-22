@@ -346,6 +346,90 @@ int main() {
 		check(!s.justStarted(), "150 ms on it is ticking steadily again");
 	}
 
+	// ---- accumulators
+	{
+		Step st;
+		st.note = 50;
+		check(stepNote(st, 0) == 50 && stepNote(st, 5) == 50, "a step with no accumulator notes always plays its own");
+		check(toggleAcc(st, 55) && toggleAcc(st, 52) && toggleAcc(st, 57) && !toggleAcc(st, 50) && st.accCount == 3, "notes are added to a step's accumulator; its own note cannot be");
+		std::string s;
+		for (int p = 0; p < 9; p++) s += (char) ('A' + stepNote(st, p) - 50);
+		check(s == "ACFHACFHA", "each pass plays the next note up, whatever order they were chosen in, then back to the step's own");
+		Step down;
+		down.note = 60;
+		toggleAcc(down, 53); toggleAcc(down, 58); toggleAcc(down, 55);
+		s.clear();
+		for (int p = 0; p < 5; p++) s += (char) ('A' + 60 - stepNote(down, p));
+		check(s == "ACFHA", "notes chosen below go downwards");
+		toggleAcc(st, 48); toggleAcc(st, 45);
+		s.clear();
+		for (int p = 0; p < 7; p++) s += (char) ('A' + stepNote(st, p) - 45);
+		check(s == "FHKMDAF", "with notes both sides: up through those above, then down through those below, then back");
+		check(toggleAcc(st, 52) && st.accCount == 4 && stepNote(st, 1) == 55, "choosing a note again takes it out");
+		Step full;
+		bool room = true;
+		for (int i = 1; i <= MAX_ACC; i++) room = room && toggleAcc(full, NOTE_C4 + i);
+		check(room && !toggleAcc(full, NOTE_C4 + 40) && full.accCount == MAX_ACC, "a step holds 16 accumulator notes and no more");
+
+		Step steps[MAX_STEPS];
+		steps[0].active = steps[1].active = true;
+		steps[0].note = 48;
+		toggleAcc(steps[0], 50); toggleAcc(steps[0], 52);
+		steps[1].note = 60;
+		Player p;
+		s.clear();
+		for (int i = 0; i < 8; i++) {
+			p.clock(steps, 2, MODE_FORWARD, SCALE_CHROMATIC, 0, 0.5f);
+			s += (char) ('a' + (int) std::round(p.pitch * 12.f));
+		}
+		check(s == "amcmemam", "played: step one climbs a note each time round while step two stays put");
+		p.reset();
+		p.clock(steps, 2, MODE_FORWARD, SCALE_CHROMATIC, 0, 0.5f);
+		check(near(p.pitch, 0.f), "a reset puts the accumulators back to the first note");
+		steps[0].prob = 0.f;
+		p.reset();
+		for (int i = 0; i < 4; i++) p.clock(steps, 2, MODE_FORWARD, SCALE_CHROMATIC, 0, 0.5f);
+		steps[0].prob = 1.f;
+		p.clock(steps, 2, MODE_FORWARD, SCALE_CHROMATIC, 0, 0.5f);
+		check(near(p.pitch, 4.f / 12.f), "a pass on which the step does not sound still counts");
+		p.reset();
+		p.clock(steps, 2, MODE_FORWARD, SCALE_MAJOR, 1, 0.5f);
+		p.clock(steps, 2, MODE_FORWARD, SCALE_MAJOR, 1, 0.5f);
+		p.clock(steps, 2, MODE_FORWARD, SCALE_MAJOR, 1, 0.5f);
+		check(near(p.pitch, 1.f / 12.f), "accumulator notes are held to the scale like any other (D in C# major plays C#)");
+	}
+	// ---- ratchets on every Nth pass
+	{
+		Step steps[MAX_STEPS];
+		steps[0].active = true;
+		steps[0].ratchet = 3;
+		auto pattern = [&](int every, int rounds) {
+			steps[0].ratchetEvery = every;
+			Player p;
+			std::string s;
+			p.clock(steps, 1, MODE_FORWARD, 0, 0, 0.5f);
+			run(p, 0.1f);
+			p.reset();
+			for (int r = 0; r < rounds; r++) {
+				p.clock(steps, 1, MODE_FORWARD, 0, 0, 0.5f);
+				int trigs = 0;
+				bool t = false;
+				for (int i = 0; i < 4800; i++) {
+					if (p.trigger() && !t) trigs++;
+					t = p.trigger();
+					p.process(1.f / SR);
+				}
+				s += (char) ('0' + trigs);
+			}
+			return s;
+		};
+		check(pattern(1, 4) == "3333", "ratchet every pass");
+		check(pattern(2, 6) == "131313", "every 2nd pass: plain, then ratcheted");
+		check(pattern(4, 8) == "11131113", "every 4th pass");
+		steps[0].ratchetProb = 0.f;
+		check(pattern(2, 4) == "1111", "ratchet probability still applies on the passes that would ratchet");
+	}
+
 	std::printf("%d checks, %d failed\n", checks, failures);
 	return failures ? 1 : 0;
 }
