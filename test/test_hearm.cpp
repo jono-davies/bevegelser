@@ -852,6 +852,100 @@ static void testChain() {
 	check(c.pattern == 3, "chain: switching it off twice changes nothing");
 }
 
+// Runs a clock of `period` samples into a Swing for `steps` steps, as the module does, and
+// returns the sample at which each step played.
+static std::vector<int> swung(Swing& w, float amount, int period, int steps, int from = 0) {
+	std::vector<int> at;
+	const float dt = 1.f / SR;
+	int index = from;
+	for (int i = 0; i < period * steps + period; i++) {
+		if (w.process(dt)) { at.push_back(i); index++; }
+		if (i % period == 0 && i < period * steps) {
+			if (w.flush()) { at.push_back(i); index++; }
+			w.mark();
+			if (!w.hold(index % 2 == 1, amount)) { at.push_back(i); index++; }
+		}
+	}
+	return at;
+}
+
+static void testSwing() {
+	check(near(swingPercent(0.f), 50.f, 1e-5f) && near(swingPercent(1.f), 75.f, 1e-5f) && near(swingPercent(0.64f), 66.f, 1e-4f), "swing: the knob runs from 50% to 75%, a triplet feel at about two thirds");
+	const int P = 4800;
+	Swing even;
+	std::vector<int> a = swung(even, 0.f, P, 8);
+	bool straight = a.size() == 8;
+	for (size_t i = 0; i < a.size(); i++) straight = straight && a[i] == (int) i * P;
+	check(straight, "swing: at none, every step plays on its clock");
+
+	// By the second clock it has the time between two, so even the first pair swings.
+	Swing full;
+	std::vector<int> b = swung(full, 1.f, P, 8);
+	bool held = b.size() == 8, onTime = b.size() == 8;
+	for (size_t i = 0; i < b.size(); i++) {
+		if (i % 2 == 1) held = held && std::abs(b[i] - ((int) i * P + P / 2)) <= 2;
+		else onTime = onTime && b[i] == (int) i * P;
+	}
+	check(held, "swing: at full, the second step of each pair comes half a step late");
+	check(onTime, "swing: and the first of each pair stays on its clock");
+
+	Swing triplet;
+	std::vector<int> c = swung(triplet, 0.64f, P, 8);
+	bool third = c.size() == 8;
+	for (size_t i = 3; i < c.size(); i += 2) third = third && std::abs(c[i] - ((int) i * P + (int) (0.32f * P))) <= 2;
+	check(third, "swing: at 66%, it comes about a third of a step late");
+
+	// It follows the clock's speed.
+	std::vector<int> d = swung(full, 1.f, 1200, 8);
+	bool follows = d.size() == 8;
+	for (size_t i = 3; i < d.size(); i += 2) follows = follows && std::abs(d[i] - ((int) i * 1200 + 600)) <= 2;
+	check(follows, "swing: at a faster clock the delay is shorter to match");
+
+	// The clock stops for a long while and comes back: the old time is kept, so the first held step is not seconds late.
+	Swing gap;
+	swung(gap, 1.f, P, 4);
+	for (int i = 0; i < 20 * P; i++) gap.process(1.f / SR);
+	std::vector<int> e = swung(gap, 1.f, P, 4);
+	check(e.size() == 4 && std::abs(e[1] - (P + P / 2)) <= 2, "swing: after the clock has stopped and come back, it swings by the time it knew");
+	// A clock that really has slowed is taken up one step later.
+	Swing slow;
+	swung(slow, 1.f, 1200, 4);
+	std::vector<int> f = swung(slow, 1.f, P, 6);
+	check(f.size() == 6 && std::abs(f[5] - (5 * P + P / 2)) <= 2, "swing: a clock that has really slowed is followed within a couple of steps");
+
+	// A held step the clock catches up with plays at once, not on top of the next but one.
+	Swing caught;
+	swung(caught, 1.f, P, 4); // knows a long step time
+	std::vector<int> g = swung(caught, 1.f, 600, 4, 1); // then a much faster clock, starting on a second step
+	bool ordered = g.size() >= 4;
+	for (size_t i = 1; i < g.size(); i++) ordered = ordered && g[i] >= g[i - 1];
+	check(ordered && g.size() == 4, "swing: every step still plays, in order, when the clock outruns a held one");
+
+	// The same clock counted twice does not upset the time it keeps.
+	Swing twice;
+	twice.mark();
+	for (int i = 0; i < 4800; i++) twice.process(1.f / SR);
+	twice.mark();
+	for (int i = 0; i < 20; i++) twice.process(1.f / SR);
+	twice.mark();
+	check(near(twice.period, 0.1f, 1e-3f), "swing: a clock counted twice within a millisecond is one clock");
+
+	Swing h;
+	h.mark();
+	for (int i = 0; i < 100; i++) h.process(0.001f);
+	h.mark();
+	check(h.hold(true, 1.f) && h.pending, "swing: a second step is held");
+	h.drop();
+	bool never = true;
+	for (int i = 0; i < 200; i++) never = never && !h.process(0.001f);
+	check(never && !h.flush(), "swing: a held step that is dropped never plays");
+	check(!h.hold(false, 1.f) && !h.hold(true, 0.f), "swing: a first step, or no swing, is never held");
+	h.reset();
+	check(h.period == 0.f && !h.hold(true, 1.f), "swing: reset forgets the clock's time");
+	h.mark();
+	check(!h.hold(true, 1.f), "swing: with only one clock so far there is no time to swing by");
+}
+
 static void testExtremes() {
 	Rng r;
 	r.seed(77u);
@@ -915,6 +1009,7 @@ int main(int argc, char** argv) {
 	testDuck();
 	testSequencer();
 	testChain();
+	testSwing();
 	testExtremes();
 	if (argc > 1 && std::strcmp(argv[1], "-v") == 0)
 		loudness();

@@ -26,6 +26,7 @@ struct Hearm : Module {
 		RUN_PARAM, RATE_PARAM, ENUMS(PATTERN_PARAM, NUM_PATTERNS), ENUMS(STEP_PARAM, NUM_VOICES * NUM_STEPS),
 		CHAIN_PARAM,
 		FILTER_PARAM, WIDTH_PARAM, // the mix's band-pass
+		SWING_PARAM,
 		PARAMS_LEN
 	};
 	enum InputId {
@@ -74,6 +75,7 @@ struct Hearm : Module {
 
 	// The sequencer. Its clock, run and reset are read as Endebyrdnes reads them.
 	Sequencer seq;
+	Swing swing;
 	endeb::ClockScaler scaler;
 	enum RunMode { RUN_AUTO, RUN_TRIGGER, RUN_GATE, RUN_START };
 	int runMode = RUN_AUTO;
@@ -163,6 +165,9 @@ struct Hearm : Module {
 		configSwitch(CHAIN_PARAM, 0.f, 1.f, 0.f, "Chain", {"Off: one pattern plays, chosen by hand", "On: the four play in turn, as one of 32 steps"})->description =
 			"In a chain the pattern buttons choose which eight steps are on show";
 		getParamQuantity(CHAIN_PARAM)->randomizeEnabled = false;
+		configParam(SWING_PARAM, 0.f, 1.f, 0.f, "Swing", "%", 0.f, 25.f, 50.f)->description =
+			"Holds back every second step of the sequencer. 50% is even, about 66% is a triplet feel, 75% is half a step late";
+		getParamQuantity(SWING_PARAM)->randomizeEnabled = false;
 		for (int p = 0; p < NUM_PATTERNS; p++)
 			configButton(PATTERN_PARAM + p, string::f("Pattern %d", p + 1));
 		for (int k = 0; k < NUM_VOICES; k++) {
@@ -192,6 +197,7 @@ struct Hearm : Module {
 		bandLeft.reset();
 		bandRight.reset();
 		seq = Sequencer();
+		swing.reset();
 		scaler = endeb::ClockScaler();
 		runMode = RUN_AUTO;
 	}
@@ -383,16 +389,29 @@ struct Hearm : Module {
 			bool recent = sinceStep < 1e-3f; // a step within the last millisecond belongs after the reset
 			seq.restart();
 			scaler.reset();
+			swing.drop();
 			for (int k = 0; k < NUM_VOICES; k++)
 				loops[k].restart();
 			if (recent)
 				step = scaler.begin(rate()) || step;
 		}
+		// Swing: the second step of each pair is held back a share of the time between
+		// the clock's steps, and played when that time has passed.
+		unsigned plays = 0u;
+		bool due = swing.process(args.sampleTime);
+		if (!running)
+			swing.drop();
+		else if (due)
+			plays |= seq.clock();
 		if (step) {
 			sinceStep = 0.f;
 			stepDropped = !running;
+			if (running && swing.flush())
+				plays |= seq.clock(); // the clock has caught up with a step still held
+			swing.mark();
+			if (running && !swing.hold((seq.step + 1) % 2 == 1, params[SWING_PARAM].getValue()))
+				plays |= seq.clock();
 		}
-		unsigned plays = running && step ? seq.clock() : 0u;
 		wasRunning = running;
 
 		// ---- the voices
@@ -538,6 +557,7 @@ const float SEQ_W = 255.f;
 const float STEP_X = 61.f, STEP_DX = 26.f;             // the eight step buttons of a lane
 const float SEQ_SLOT[4] = {74.f, 126.f, 178.f, 230.f}; // the sequencer's jacks, under each pair of steps
 const float LANE_NAME_X = 44.f;                        // lane names end here, left of their buttons
+const float SEQ_TOP[3] = {168.f, 204.f, 244.f};        // RUN, RATE and SWING, to the right of the pattern buttons
 const float COLUMN_X = 14.f + SEQ_W, COLUMN_W = 114.f;
 const float SLOT_DX[3] = {21.f, 57.f, 93.f};
 const float NAME_Y = 42.5f;
@@ -622,11 +642,12 @@ struct HearmLabels : TransparentWidget {
 		nvgFontSize(vg, 6.4f);
 		nvgTextLetterSpacing(vg, 1.5f);
 		nvgText(vg, STEP_X + 1.5f * STEP_DX + 0.75f, KNOB_Y[0] - 16.5f, "PATTERN", NULL);
-		nvgText(vg, SEQ_SLOT[2] + 0.75f, KNOB_Y[0] - 16.5f, "RUN", NULL);
+		nvgText(vg, SEQ_TOP[0] + 0.75f, KNOB_Y[0] - 16.5f, "RUN", NULL);
+		nvgText(vg, SEQ_TOP[2] + 0.75f, KNOB_Y[0] - 16.5f, "SWING", NULL);
 		// the clock rate as it stands with its CV added, in red like the loops' settings
 		std::string rateText = std::string("RATE ") + endeb::rateName(module ? module->rate() : endeb::RATE_STRAIGHT);
 		nvgFillColor(vg, blood);
-		nvgText(vg, SEQ_SLOT[3] + 0.75f, KNOB_Y[0] - 16.5f, rateText.c_str(), NULL);
+		nvgText(vg, SEQ_TOP[1] + 0.75f, KNOB_Y[0] - 16.5f, rateText.c_str(), NULL);
 		nvgFillColor(vg, bone);
 		static const char* const transport[4] = {"CLOCK", "RESET", "RUN", "RATE"};
 		static const char* const choosing[3] = {"PREV", "NEXT", "PATTERN"};
@@ -757,8 +778,9 @@ struct HearmWidget : ModuleWidget {
 			addParam(createLightParamCentered<PatternButton>(
 				Vec(STEP_X + STEP_DX * p, KNOB_Y[0]), module, Hearm::PATTERN_PARAM + p, Hearm::PATTERN_LIGHT + 2 * p));
 		addParam(createLightParamCentered<VCVLightLatch<MediumSimpleLight<TABloodLight<>>>>(
-			Vec(SEQ_SLOT[2], KNOB_Y[0]), module, Hearm::RUN_PARAM, Hearm::RUN_LIGHT));
-		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(SEQ_SLOT[3], KNOB_Y[0]), module, Hearm::RATE_PARAM));
+			Vec(SEQ_TOP[0], KNOB_Y[0]), module, Hearm::RUN_PARAM, Hearm::RUN_LIGHT));
+		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(SEQ_TOP[1], KNOB_Y[0]), module, Hearm::RATE_PARAM));
+		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(SEQ_TOP[2], KNOB_Y[0]), module, Hearm::SWING_PARAM));
 		for (int k = 0; k < NUM_VOICES; k++) {
 			for (int i = 0; i < NUM_STEPS; i++)
 				addParam(createLightParamCentered<VCVLightBezel<TAStepLight<>>>(
@@ -1262,6 +1284,53 @@ struct HearmWidget : ModuleWidget {
 			tick();
 		check(m->seq.step == 2, string::f("RATE at divide by 2: six clocks play three steps (at step %d)", m->seq.step + 1));
 		m->params[Hearm::RATE_PARAM].setValue(endeb::RATE_STRAIGHT);
+
+		// SWING: a clock every 4800 samples, and the sample at which each step is taken.
+		auto stepTimes = [&](int* taken, int steps) {
+			int count = 0, last = m->seq.step;
+			for (int i = 0; i < 4800 * steps + 4800 && count < steps; i++) {
+				m->inputs[Hearm::CLOCK_INPUT].setVoltage(i % 4800 < 480 && i < 4800 * steps ? 10.f : 0.f);
+				m->process(args);
+				args.frame++;
+				if (m->seq.step != last) {
+					last = m->seq.step;
+					taken[count++] = i;
+				}
+			}
+			return count;
+		};
+		int taken[8];
+		m->params[Hearm::SWING_PARAM].setValue(1.f);
+		pulseInto(Hearm::RESET_INPUT, 8);
+		m->swing.reset();
+		bool firsts = stepTimes(taken, 8) == 8, seconds = firsts;
+		for (int i = 0; i < 8 && firsts; i++) {
+			if (i % 2 == 0)
+				firsts = firsts && taken[i] == 4800 * i;
+			else
+				seconds = seconds && std::abs(taken[i] - (4800 * i + 2400)) <= 2;
+		}
+		check(firsts, "swing: the first step of each pair plays on its clock");
+		check(seconds, string::f("swing: at full, the second of each pair plays half a step late (step two at sample %d, for a clock at 4800)", taken[1]));
+		m->params[Hearm::SWING_PARAM].setValue(0.f);
+		pulseInto(Hearm::RESET_INPUT, 8);
+		check(stepTimes(taken, 4) == 4 && taken[1] == 4800 && taken[3] == 3 * 4800, "swing: at none, every step plays on its clock");
+		m->params[Hearm::SWING_PARAM].setValue(1.f);
+		pulseInto(Hearm::RESET_INPUT, 8);
+		for (int i = 0; i < 4900; i++) { // two clocks: 100 samples after the second, its step is being held
+			m->inputs[Hearm::CLOCK_INPUT].setVoltage(i % 4800 < 480 ? 10.f : 0.f);
+			m->process(args);
+			args.frame++;
+		}
+		bool holding = m->seq.step == 0 && m->swing.pending;
+		m->params[Hearm::RUN_PARAM].setValue(0.f);
+		m->inputs[Hearm::CLOCK_INPUT].setVoltage(0.f);
+		run(4800);
+		check(holding && m->seq.step == 0 && !m->swing.pending, "swing: stopping drops a step that was being held");
+		m->params[Hearm::RUN_PARAM].setValue(1.f);
+		m->params[Hearm::SWING_PARAM].setValue(0.f);
+		run(4800);
+		pulseInto(Hearm::RESET_INPUT, 8);
 
 		// The patterns going into a patch and coming back.
 		json_t* savedSeq = m->dataToJson();

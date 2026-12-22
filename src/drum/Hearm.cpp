@@ -508,6 +508,57 @@ unsigned Sequencer::clock() {
 	return plays;
 }
 
+float swingPercent(float amount) { return 50.f + 25.f * clamp01(amount); }
+
+void Swing::mark() {
+	if (!seen) {
+		seen = true;
+		since = 0.f;
+		return;
+	}
+	// A step within a millisecond of the last is the same clock pulse counted
+	// again (a clock module starting sends clock, reset and run together).
+	if (since < 1e-3f)
+		return;
+	// A wait far longer than the last one is the clock having stopped, not a
+	// new tempo: keep the old time for now. If it really is slower, the next
+	// wait says so.
+	if (period > 0.f && !afterGap && since > 2.5f * period)
+		afterGap = true;
+	else {
+		period = since;
+		afterGap = false;
+	}
+	since = 0.f;
+}
+
+bool Swing::hold(bool second, float amount) {
+	amount = clamp01(amount);
+	if (!second || amount <= 0.f || period <= 0.f)
+		return false;
+	pending = true;
+	wait = 0.5f * amount * period;
+	return true;
+}
+
+bool Swing::flush() {
+	bool was = pending;
+	pending = false;
+	return was;
+}
+
+bool Swing::process(float dt) {
+	if (since < 100.f)
+		since += dt;
+	if (!pending)
+		return false;
+	wait -= dt;
+	if (wait > 0.f)
+		return false;
+	pending = false;
+	return true;
+}
+
 // ---------------------------------------------------------------- mix
 
 void panGains(float pan, float& left, float& right) {

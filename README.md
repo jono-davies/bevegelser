@@ -208,6 +208,7 @@ On the left of the panel: four patterns of eight steps, with a lane of eight but
 | CHAIN | On, the four patterns play one after another as a single pattern of 32 steps, and RESET goes back to the first step of the first. The pattern buttons then choose which eight steps are on show for pressing (the one playing is red), and PREV, NEXT and PATTERN are not read. Switched off, the pattern on show is the one that plays |
 | RUN | Starts and stops the sequencer. It is dim while running with its clock stopped |
 | RATE | Divides or multiplies the clock, from one step every 16 clocks to 16 steps per clock. Its setting, with the CV added, is written above it |
+| SWING | Holds back every second step (2, 4, 6 and 8), counted as drum machines count it: 50% is even, about 66% is a triplet feel, 75% is half a step late. The delay is a share of the time between the clock's steps, so it follows the tempo and the RATE. Triggers at the TRIG jacks are not swung |
 
 | Jack | What it does |
 |---|---|

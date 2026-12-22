@@ -194,6 +194,32 @@ struct Sequencer {
 	unsigned clock();
 };
 
+// Swing holds back every second step of the sequencer. It times the clock's
+// steps as they come, and a step it holds is played a share of that time late.
+// `amount` 0 to 1: at 0 the steps fall evenly; at 1 the second of each pair
+// comes half a step late, three quarters of the way through the pair.
+float swingPercent(float amount); // where the second step of a pair falls, as drum machines count it: 50 to 75
+
+struct Swing {
+	float since = 0.f;      // seconds since the clock's last step
+	float period = 0.f;     // seconds between its last two; 0 until two have come
+	bool seen = false;      // a step has come, so there is something to time the next one from
+	bool afterGap = false;  // the last wait was far longer than the one before: the clock had stopped
+	bool pending = false;   // a step is being held
+	float wait = 0.f;       // seconds until it plays
+
+	void reset() { since = period = wait = 0.f; seen = afterGap = pending = false; }
+	void drop() { pending = false; } // forget a held step (stopped, or reset)
+	// The clock calls for a step: note the time, whether or not the step will be played.
+	void mark();
+	// After mark(): should this step wait? `second` says it is the second of its pair. True means it is now held.
+	bool hold(bool second, float amount);
+	// A held step the clock has caught up with: true if there was one, and it should play now.
+	bool flush();
+	// Every sample: true when a held step's time has come.
+	bool process(float dt);
+};
+
 // Where a voice sits between the two mix outputs: `pan` is -1 (left) to 1
 // (right). In the middle it is as loud on each side as it is in mono, and the
 // two sides' power always adds up to the same.
