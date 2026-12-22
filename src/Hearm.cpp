@@ -16,11 +16,16 @@ struct Hearm : Module {
 		ENUMS(HIT_PARAM, NUM_VOICES),
 		OVERLOAD_PARAM,
 		ENUMS(PAN_PARAM, NUM_VOICES), ENUMS(SOLO_PARAM, NUM_VOICES),
+		// the random loop: how far it pushes, what it pushes, how long it is, how often it skips, and a new pattern
+		ENUMS(RANDOM_PARAM, NUM_VOICES), ENUMS(TARGET_PARAM, NUM_VOICES), ENUMS(LOOP_PARAM, NUM_VOICES),
+		ENUMS(SKIP_PARAM, NUM_VOICES), ENUMS(NEW_PARAM, NUM_VOICES),
+		DUCK_PARAM, RECOVER_PARAM,
 		PARAMS_LEN
 	};
 	enum InputId {
 		ENUMS(TRIG_INPUT, NUM_VOICES), ENUMS(ACCENT_INPUT, NUM_VOICES),
 		ENUMS(TUNE_INPUT, NUM_VOICES), ENUMS(DECAY_INPUT, NUM_VOICES), ENUMS(A_INPUT, NUM_VOICES),
+		RESET_INPUT,
 		INPUTS_LEN
 	};
 	enum OutputId { ENUMS(VOICE_OUTPUT, NUM_VOICES), MIX_OUTPUT, RIGHT_OUTPUT, OUTPUTS_LEN }; // MIX_OUTPUT is left, or mono
@@ -38,9 +43,13 @@ struct Hearm : Module {
 	// Spread a little, as a kit is seen from the front: the hat to the right, the metal opposite it.
 	static constexpr float PAN_REST[NUM_VOICES] = {0.f, 0.1f, 0.35f, -0.35f};
 
+	static const int LOOP_REST = 7; // eight steps
+
 	Voice voices[NUM_VOICES];
-	dsp::SchmittTrigger triggers[NUM_VOICES];
-	dsp::BooleanTrigger buttons[NUM_VOICES];
+	Loop loops[NUM_VOICES];
+	Duck duck;
+	dsp::SchmittTrigger triggers[NUM_VOICES], resetTrigger;
+	dsp::BooleanTrigger buttons[NUM_VOICES], newButtons[NUM_VOICES];
 	int lightDivider = 0;
 
 	Hearm() {
@@ -84,15 +93,87 @@ struct Hearm : Module {
 			configOutput(VOICE_OUTPUT + k, name + " alone, mono (plugging in takes it out of the mix)");
 			voices[k].kind = k;
 			voices[k].rng.seed(random::u32());
+
+			configParam(RANDOM_PARAM + k, 0.f, 1.f, 0.f, name + " random", "%", 0.f, 100.f)->description =
+				"How far each hit's step of the random loop pushes the setting chosen below it, up or down";
+			std::vector<std::string> targets;
+			for (int t = 0; t < NUM_TARGETS; t++)
+				targets.push_back(targetName(k, t));
+			configSwitch(TARGET_PARAM + k, 0.f, NUM_TARGETS - 1, TO_TUNE, name + " random pushes", targets);
+			std::vector<std::string> lengths;
+			for (int i = 0; i < NUM_LOOP_LENGTHS; i++)
+				lengths.push_back(i == 0 ? "Free: every hit is new" : string::f("%d steps", loopLength(i)));
+			configSwitch(LOOP_PARAM + k, 0.f, NUM_LOOP_LENGTHS - 1, LOOP_REST, name + " loop", lengths)->description =
+				"How many hits before the random pushes and skips come round again. Shortening it throws away the steps "
+				"beyond the new end, so lengthening it again brings new ones";
+			configParam(SKIP_PARAM + k, 0.f, 1.f, 0.f, name + " skip", "%", 0.f, 100.f)->description =
+				"The share of triggers left out. In a loop the same steps are left out each time round. The HIT button always sounds";
+			configButton(NEW_PARAM + k, "A new random pattern for the " + string::lowercase(name));
+			loops[k].seed(random::u32());
 		}
 		configParam(OVERLOAD_PARAM, 0.f, 1.f, 0.f, "Overload", "%", 0.f, 100.f)->description = "Overdrives the whole mix";
+		configParam(DUCK_PARAM, 0.f, 1.f, 0.f, "Duck", "%", 0.f, 100.f)->description =
+			"How far each kick pushes the other three voices down, in the mix and at their own outputs";
+		configParam(RECOVER_PARAM, 0.f, 1.f, 0.5f, "Duck recovery", " ms", 100.f, 20.f)->description =
+			"How long the others take to come back up after a kick";
+		configInput(RESET_INPUT, "Reset: every voice's random loop starts again from its first step");
 		configOutput(MIX_OUTPUT, "Mix, left; or the mix in mono when R is not used");
 		configOutput(RIGHT_OUTPUT, "Mix, right; or the mix in mono when L is not used");
 	}
 
 	void onReset() override {
-		for (int k = 0; k < NUM_VOICES; k++)
+		for (int k = 0; k < NUM_VOICES; k++) {
 			voices[k].reset();
+			loops[k].restart();
+			loops[k].held = 0.f;
+		}
+		duck.reset();
+	}
+
+	void onRandomize(const RandomizeEvent& e) override {
+		Module::onRandomize(e);
+		for (int k = 0; k < NUM_VOICES; k++)
+			loops[k].scramble();
+	}
+
+	// The random patterns are kept with the patch, so a loop that was liked comes back as it was.
+	json_t* dataToJson() override {
+		json_t* root = json_object();
+		json_t* all = json_array();
+		for (int k = 0; k < NUM_VOICES; k++) {
+			json_t* values = json_array();
+			json_t* chances = json_array();
+			for (int i = 0; i < Loop::MAX_STEPS; i++) {
+				json_array_append_new(values, json_real(loops[k].value[i]));
+				json_array_append_new(chances, json_real(loops[k].chance[i]));
+			}
+			json_t* one = json_object();
+			json_object_set_new(one, "value", values);
+			json_object_set_new(one, "chance", chances);
+			json_array_append_new(all, one);
+		}
+		json_object_set_new(root, "loops", all);
+		return root;
+	}
+
+	void dataFromJson(json_t* root) override {
+		json_t* all = json_object_get(root, "loops");
+		if (!json_is_array(all))
+			return;
+		for (int k = 0; k < NUM_VOICES; k++) {
+			json_t* one = json_array_get(all, k);
+			json_t* values = json_object_get(one, "value");
+			json_t* chances = json_object_get(one, "chance");
+			for (int i = 0; i < Loop::MAX_STEPS; i++) {
+				json_t* v = json_array_get(values, i);
+				json_t* c = json_array_get(chances, i);
+				if (json_is_number(v))
+					loops[k].value[i] = clamp((float) json_number_value(v), -1.f, 1.f);
+				if (json_is_number(c))
+					loops[k].chance[i] = clamp((float) json_number_value(c), 0.f, 1.f);
+			}
+			loops[k].restart();
+		}
 	}
 
 	Settings settings(int k) {
@@ -116,19 +197,39 @@ struct Hearm : Module {
 		}
 		// Stereo only when both mix outputs are used; either one alone carries the mix in mono.
 		bool stereo = outputs[MIX_OUTPUT].isConnected() && outputs[RIGHT_OUTPUT].isConnected();
-		float mono = 0.f, left = 0.f, right = 0.f;
+		if (resetTrigger.process(inputs[RESET_INPUT].getVoltage(), 0.1f, 1.f))
+			for (int k = 0; k < NUM_VOICES; k++)
+				loops[k].restart();
+		float mono = 0.f, left = 0.f, right = 0.f, ducked = 1.f;
 		for (int k = 0; k < NUM_VOICES; k++) {
-			Settings s = settings(k);
+			if (newButtons[k].process(params[NEW_PARAM + k].getValue() > 0.5f))
+				loops[k].scramble();
 			bool hit = triggers[k].process(inputs[TRIG_INPUT + k].getVoltage(), 0.1f, 1.f);
 			bool pressed = buttons[k].process(params[HIT_PARAM + k].getValue() > 0.5f);
+			// Every hit takes the next step of the voice's loop, which may leave it out. The button always sounds.
+			bool sounds = false;
 			if (hit || pressed) {
+				int steps = loopLength((int) std::round(params[LOOP_PARAM + k].getValue()));
+				sounds = loops[k].hit(steps, pressed ? 0.f : params[SKIP_PARAM + k].getValue());
+			}
+			// The loop's push stays as the last hit left it until the next hit that sounds.
+			Settings s = pushed(settings(k), (int) std::round(params[TARGET_PARAM + k].getValue()),
+			                    params[RANDOM_PARAM + k].getValue(), loops[k].held);
+			if (sounds) {
 				float accent = 1.f;
 				if (inputs[ACCENT_INPUT + k].isConnected())
 					accent = clamp(inputs[ACCENT_INPUT + k].getVoltage() * 0.1f, 0.f, 1.f);
 				voices[k].trigger(accent, s);
+				if (k == KICK)
+					duck.hit(accent);
 			}
-			// A voice silenced by another's solo still plays on underneath, so it comes back mid-hit.
 			float v = voices[k].process(s, args.sampleRate);
+			// Each kick pushes the other three down. The kick comes first, so they follow it in the same sample.
+			if (k == KICK)
+				ducked = duck.process(params[DUCK_PARAM].getValue(), duckSeconds(params[RECOVER_PARAM].getValue()), args.sampleRate);
+			else
+				v *= ducked;
+			// A voice silenced by another's solo still plays on underneath, so it comes back mid-hit.
 			if (anySolo && !solo[k])
 				v = 0.f;
 			outputs[VOICE_OUTPUT + k].setVoltage(v);
@@ -164,6 +265,7 @@ struct Hearm : Module {
 };
 
 constexpr float Hearm::PAN_REST[NUM_VOICES];
+const int Hearm::LOOP_REST;
 
 // ---------------------------------------------------------------- widget
 
@@ -179,15 +281,18 @@ struct TABoneLight : TBase {
 	TABoneLight() { this->addBaseColor(nvgRGB(0xf2, 0xee, 0xe2)); }
 };
 
-// Where things sit, in pixels (the panel is 420 by 380). Each voice is a
-// column 84 wide; the mix has the narrow column at the right.
-const float COLUMN_X = 14.f, COLUMN_W = 84.f;
-const float KNOB_DX[2] = {24.f, 60.f};
-const float JACK_DX[3] = {15.f, 42.f, 69.f};
+// Where things sit, in pixels (the panel is 540 by 380). Each voice is a
+// column 114 wide, three controls across: the first two columns of knobs are
+// its sound, the third is its random loop. The mix has the narrow column at
+// the right.
+const float PANEL_W = 540.f;
+const float COLUMN_X = 14.f, COLUMN_W = 114.f;
+const float SLOT_DX[3] = {21.f, 57.f, 93.f};
 const float NAME_Y = 42.5f;
 const float KNOB_Y[5] = {70.f, 106.f, 142.f, 178.f, 214.f};
 const float ROW_TRIG = 258.f, ROW_CV = 295.f, ROW_IO = 348.f;
-const float MIX_X = 378.f, ROW_LEFT = 300.f; // the mix's two outputs are one above the other
+const float MIX_X = 505.f, ROW_LEFT = 300.f; // the mix's two outputs are one above the other
+const float LOGO_Y = 196.f, ROW_RESET = 250.f;
 const float PRINT_STRENGTH = 0.11f;          // how visible the background print is, 0 to 1
 const float PRINT_TOP = 35.f, PRINT_BOTTOM = 310.f; // it stands whole between these, behind the voices' controls
 
@@ -200,6 +305,8 @@ std::string upper(std::string s) {
 }
 
 struct HearmLabels : TransparentWidget {
+	Hearm* module = nullptr;
+
 	void draw(const DrawArgs& args) override {
 		NVGcontext* vg = args.vg;
 		std::shared_ptr<window::Font> font = APP->window->loadFont(asset::system("res/fonts/DejaVuSans.ttf"));
@@ -210,6 +317,7 @@ struct HearmLabels : TransparentWidget {
 		const NVGcolor bone = nvgRGB(0xd8, 0xd3, 0xc6);
 		const NVGcolor ash = nvgRGB(0x7a, 0x76, 0x6c);
 		const NVGcolor ink = nvgRGB(0x0b, 0x0b, 0x0b);
+		const NVGcolor blood = nvgRGB(0xe0, 0x1c, 0x26);
 
 		// The linoprint, whole, behind the four voices' controls: pale on the black and very faint.
 		std::shared_ptr<window::Image> print = APP->window->loadImage(asset::plugin(pluginInstance, "res/hearm-bird.png"));
@@ -232,7 +340,7 @@ struct HearmLabels : TransparentWidget {
 			nvgImageSize(vg, logo->handle, &iw, &ih);
 			if (iw > 0 && ih > 0) {
 				const float w = 42.f, h = w * ih / iw;
-				const float x = MIX_X - w / 2.f, y = 170.f - h / 2.f;
+				const float x = MIX_X - w / 2.f, y = LOGO_Y - h / 2.f;
 				nvgBeginPath(vg);
 				nvgRect(vg, x, y, w, h);
 				nvgFillPaint(vg, nvgImagePattern(vg, x, y, w, h, 0.f, logo->handle, 0.92f));
@@ -250,7 +358,7 @@ struct HearmLabels : TransparentWidget {
 		nvgFillColor(vg, ash);
 		nvgText(vg, end + 8.f, 21.f, "DRUMS", NULL);
 		nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_BASELINE);
-		nvgText(vg, 406.f, 21.f, "RASKELD MODULAR", NULL);
+		nvgText(vg, PANEL_W - 14.f, 21.f, "RASKELD MODULAR", NULL);
 
 		nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_BASELINE);
 		for (int k = 0; k < NUM_VOICES; k++) {
@@ -263,24 +371,31 @@ struct HearmLabels : TransparentWidget {
 
 			nvgFontSize(vg, 6.4f);
 			nvgTextLetterSpacing(vg, 1.5f);
-			const std::string knobs[10] = {"TUNE", "DECAY", upper(controlName(k, 0)), upper(controlName(k, 1)),
-			                               upper(controlName(k, 2)), "DRIVE", "RUST", "LEVEL", "PAN", "SOLO"};
-			for (int i = 0; i < 10; i++)
-				nvgText(vg, x + KNOB_DX[i % 2] + 0.75f, KNOB_Y[i / 2] - 16.5f, knobs[i].c_str(), NULL);
+			// What the loop pushes and how long it is are written under RANDOM as they stand, in red.
+			int target = TO_TUNE, steps = loopLength(Hearm::LOOP_REST);
+			if (module) {
+				target = (int) std::round(module->params[Hearm::TARGET_PARAM + k].getValue());
+				steps = loopLength((int) std::round(module->params[Hearm::LOOP_PARAM + k].getValue()));
+			}
+			const std::string knobs[15] = {"TUNE", "DECAY", "RANDOM",
+			                               upper(controlName(k, 0)), upper(controlName(k, 1)), upper(targetName(k, target)),
+			                               upper(controlName(k, 2)), "DRIVE", steps > 0 ? string::f("LOOP %d", steps) : std::string("FREE"),
+			                               "RUST", "LEVEL", "SKIP",
+			                               "PAN", "SOLO", "NEW"};
+			for (int i = 0; i < 15; i++) {
+				nvgFillColor(vg, i == 5 || i == 8 ? blood : bone);
+				nvgText(vg, x + SLOT_DX[i % 3] + 0.75f, KNOB_Y[i / 3] - 16.5f, knobs[i].c_str(), NULL);
+			}
 
-			// the jacks sit closer together, so their names are smaller
-			nvgFontSize(vg, 5.8f);
-			nvgTextLetterSpacing(vg, 1.f);
 			const std::string top[3] = {"TRIG", "HIT", "ACC"};
 			const std::string cv[3] = {"TUNE", "DECAY", upper(controlName(k, 0))};
 			for (int i = 0; i < 3; i++) {
 				nvgFillColor(vg, i == 1 ? ash : bone);
-				nvgText(vg, x + JACK_DX[i] + 0.5f, ROW_TRIG - 17.5f, top[i].c_str(), NULL);
+				nvgText(vg, x + SLOT_DX[i] + 0.75f, ROW_TRIG - 17.5f, top[i].c_str(), NULL);
 				nvgFillColor(vg, bone);
-				nvgText(vg, x + JACK_DX[i] + 0.5f, ROW_CV - 17.5f, cv[i].c_str(), NULL);
+				nvgText(vg, x + SLOT_DX[i] + 0.75f, ROW_CV - 17.5f, cv[i].c_str(), NULL);
 			}
 			// the voice's own output, on its bone plate
-			nvgFontSize(vg, 6.4f);
 			nvgFillColor(vg, ink);
 			nvgText(vg, x + COLUMN_W / 2.f + 0.5f, ROW_IO - 17.5f, upper(voiceName(k)).c_str(), NULL);
 		}
@@ -292,6 +407,9 @@ struct HearmLabels : TransparentWidget {
 		nvgFontSize(vg, 6.4f);
 		nvgTextLetterSpacing(vg, 1.5f);
 		nvgText(vg, MIX_X + 0.75f, KNOB_Y[0] - 16.5f, "OVERLOAD", NULL);
+		nvgText(vg, MIX_X + 0.75f, KNOB_Y[1] - 16.5f, "DUCK", NULL);
+		nvgText(vg, MIX_X + 0.75f, KNOB_Y[2] - 16.5f, "RECOVER", NULL);
+		nvgText(vg, MIX_X + 0.75f, ROW_RESET - 17.5f, "RESET", NULL);
 		nvgFillColor(vg, ink);
 		nvgTextLetterSpacing(vg, 1.f);
 		nvgText(vg, MIX_X + 0.5f, ROW_LEFT - 17.5f, "L/MONO", NULL);
@@ -314,26 +432,35 @@ struct HearmWidget : ModuleWidget {
 
 		HearmLabels* labels = new HearmLabels;
 		labels->box.size = box.size;
+		labels->module = module;
 		addChild(labels);
 
-		static const int knobs[9] = {Hearm::TUNE_PARAM, Hearm::DECAY_PARAM, Hearm::A_PARAM, Hearm::B_PARAM,
-		                             Hearm::C_PARAM, Hearm::DRIVE_PARAM, Hearm::RUST_PARAM, Hearm::LEVEL_PARAM, Hearm::PAN_PARAM};
+		// Row by row, three across; the last row's second and third places are the SOLO latch and the NEW button.
+		static const int knobs[13] = {Hearm::TUNE_PARAM, Hearm::DECAY_PARAM, Hearm::RANDOM_PARAM,
+		                              Hearm::A_PARAM, Hearm::B_PARAM, Hearm::TARGET_PARAM,
+		                              Hearm::C_PARAM, Hearm::DRIVE_PARAM, Hearm::LOOP_PARAM,
+		                              Hearm::RUST_PARAM, Hearm::LEVEL_PARAM, Hearm::SKIP_PARAM,
+		                              Hearm::PAN_PARAM};
 		for (int k = 0; k < NUM_VOICES; k++) {
 			const float x = columnX(k);
-			for (int i = 0; i < 9; i++)
-				addParam(createParamCentered<RoundSmallBlackKnob>(Vec(x + KNOB_DX[i % 2], KNOB_Y[i / 2]), module, knobs[i] + k));
+			for (int i = 0; i < 13; i++)
+				addParam(createParamCentered<RoundSmallBlackKnob>(Vec(x + SLOT_DX[i % 3], KNOB_Y[i / 3]), module, knobs[i] + k));
 			addParam(createLightParamCentered<VCVLightLatch<MediumSimpleLight<TABoneLight<>>>>(
-				Vec(x + KNOB_DX[1], KNOB_Y[4]), module, Hearm::SOLO_PARAM + k, Hearm::SOLO_LIGHT + k));
-			addInput(createInputCentered<PJ301MPort>(Vec(x + JACK_DX[0], ROW_TRIG), module, Hearm::TRIG_INPUT + k));
+				Vec(x + SLOT_DX[1], KNOB_Y[4]), module, Hearm::SOLO_PARAM + k, Hearm::SOLO_LIGHT + k));
+			addParam(createParamCentered<VCVButton>(Vec(x + SLOT_DX[2], KNOB_Y[4]), module, Hearm::NEW_PARAM + k));
+			addInput(createInputCentered<PJ301MPort>(Vec(x + SLOT_DX[0], ROW_TRIG), module, Hearm::TRIG_INPUT + k));
 			addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<TABloodLight<>>>>(
-				Vec(x + JACK_DX[1], ROW_TRIG), module, Hearm::HIT_PARAM + k, Hearm::HIT_LIGHT + k));
-			addInput(createInputCentered<PJ301MPort>(Vec(x + JACK_DX[2], ROW_TRIG), module, Hearm::ACCENT_INPUT + k));
-			addInput(createInputCentered<PJ301MPort>(Vec(x + JACK_DX[0], ROW_CV), module, Hearm::TUNE_INPUT + k));
-			addInput(createInputCentered<PJ301MPort>(Vec(x + JACK_DX[1], ROW_CV), module, Hearm::DECAY_INPUT + k));
-			addInput(createInputCentered<PJ301MPort>(Vec(x + JACK_DX[2], ROW_CV), module, Hearm::A_INPUT + k));
+				Vec(x + SLOT_DX[1], ROW_TRIG), module, Hearm::HIT_PARAM + k, Hearm::HIT_LIGHT + k));
+			addInput(createInputCentered<PJ301MPort>(Vec(x + SLOT_DX[2], ROW_TRIG), module, Hearm::ACCENT_INPUT + k));
+			addInput(createInputCentered<PJ301MPort>(Vec(x + SLOT_DX[0], ROW_CV), module, Hearm::TUNE_INPUT + k));
+			addInput(createInputCentered<PJ301MPort>(Vec(x + SLOT_DX[1], ROW_CV), module, Hearm::DECAY_INPUT + k));
+			addInput(createInputCentered<PJ301MPort>(Vec(x + SLOT_DX[2], ROW_CV), module, Hearm::A_INPUT + k));
 			addOutput(createOutputCentered<PJ301MPort>(Vec(x + COLUMN_W / 2.f, ROW_IO), module, Hearm::VOICE_OUTPUT + k));
 		}
 		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(MIX_X, KNOB_Y[0]), module, Hearm::OVERLOAD_PARAM));
+		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(MIX_X, KNOB_Y[1]), module, Hearm::DUCK_PARAM));
+		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(MIX_X, KNOB_Y[2]), module, Hearm::RECOVER_PARAM));
+		addInput(createInputCentered<PJ301MPort>(Vec(MIX_X, ROW_RESET), module, Hearm::RESET_INPUT));
 		addOutput(createOutputCentered<PJ301MPort>(Vec(MIX_X, ROW_LEFT), module, Hearm::MIX_OUTPUT));
 		addOutput(createOutputCentered<PJ301MPort>(Vec(MIX_X, ROW_IO), module, Hearm::RIGHT_OUTPUT));
 	}
@@ -453,14 +580,14 @@ struct HearmWidget : ModuleWidget {
 		silence();
 		pulse(HAT, 4800);
 		check(peak[Hearm::RIGHT_OUTPUT] == peak[Hearm::MIX_OUTPUT] && peak[Hearm::MIX_OUTPUT] > 1.5f, "with neither or one mix output in use, both carry the mix in mono");
-		float monoHat = peak[Hearm::MIX_OUTPUT];
 		m->outputs[Hearm::MIX_OUTPUT].channels = 1;
 		m->outputs[Hearm::RIGHT_OUTPUT].channels = 1;
 		silence();
 		pulse(HAT, 4800);
 		float ratio = peak[Hearm::RIGHT_OUTPUT] / std::max(peak[Hearm::MIX_OUTPUT], 1e-6f);
 		check(ratio > 1.6f && ratio < 2.f, string::f("stereo: the hat sits to the right as a new module is set (R is %.2f times L)", ratio));
-		check(peak[Hearm::MIX_OUTPUT] < monoHat && peak[Hearm::RIGHT_OUTPUT] > monoHat, "stereo: quieter than mono on the left, louder on the right");
+		// against the same hit at the hat's own output, since no two hits of noise peak alike
+		check(peak[Hearm::MIX_OUTPUT] < peak[HAT] && peak[Hearm::RIGHT_OUTPUT] > peak[HAT], "stereo: quieter than mono on the left, louder on the right");
 		silence();
 		pulse(KICK, 4800);
 		check(std::fabs(peak[Hearm::RIGHT_OUTPUT] - peak[Hearm::MIX_OUTPUT]) < 1e-4f && peak[Hearm::MIX_OUTPUT] > 1.5f, "stereo: the kick is in the middle");
@@ -498,6 +625,122 @@ struct HearmWidget : ModuleWidget {
 		check(peak[NUM_VOICES] > 2.f * quiet && peak[NUM_VOICES] <= 10.f, string::f("OVERLOAD lifts a quiet mix (%.2f V to %.2f V)", quiet, peak[NUM_VOICES]));
 		m->params[Hearm::OVERLOAD_PARAM].setValue(0.f);
 		m->params[Hearm::LEVEL_PARAM + HAT].setValue(0.8f);
+
+		// The random loop. Its steps are set by hand here so the outcome is known.
+		auto loopOf = [&](int k, int choice, float v0, float v1, float c0, float c1) {
+			m->params[Hearm::LOOP_PARAM + k].setValue((float) choice);
+			m->loops[k].value[0] = v0;
+			m->loops[k].value[1] = v1;
+			m->loops[k].chance[0] = c0;
+			m->loops[k].chance[1] = c1;
+		};
+		silence();
+		pulse(KICK, 9600);
+		float plain = peak[KICK];
+		m->params[Hearm::TARGET_PARAM + KICK].setValue((float) TO_LEVEL);
+		m->params[Hearm::RANDOM_PARAM + KICK].setValue(0.5f);
+		loopOf(KICK, 1, -1.f, 0.4f, 0.9f, 0.9f); // two steps: level 0.3, then level 1
+		silence();
+		pulse(KICK, 9600);
+		float stepOne = peak[KICK];
+		pulse(KICK, 9600);
+		float stepTwo = peak[KICK];
+		pulse(KICK, 9600);
+		check(stepOne < 0.3f * plain && stepTwo > 1.2f * plain, string::f("loop: RANDOM on LEVEL makes one step quiet and the next loud (%.2f V, %.2f V; %.2f V untouched)", stepOne, stepTwo, plain));
+		check(std::fabs(peak[KICK] - stepOne) < 0.02f * stepOne, "loop: two steps long, the third hit is the first again");
+		// RESET: after one hit the next would be the loud step; a reset makes it the quiet one again.
+		silence();
+		pulse(KICK, 9600);
+		m->inputs[Hearm::RESET_INPUT].channels = 1;
+		m->inputs[Hearm::RESET_INPUT].setVoltage(0.f);
+		run(8);
+		m->inputs[Hearm::RESET_INPUT].setVoltage(10.f);
+		run(8);
+		m->inputs[Hearm::RESET_INPUT].setVoltage(0.f);
+		pulse(KICK, 9600);
+		check(std::fabs(peak[KICK] - stepOne) < 0.02f * stepOne, "loop: RESET sends it back to its first step");
+		m->inputs[Hearm::RESET_INPUT].channels = 0;
+		m->params[Hearm::RANDOM_PARAM + KICK].setValue(0.f);
+		silence();
+		pulse(KICK, 9600);
+		check(std::fabs(peak[KICK] - plain) < 1e-4f, "loop: with RANDOM back at 0 the hit is as it was");
+		m->paramQuantities[Hearm::TARGET_PARAM + KICK]->reset();
+
+		// SKIP: the first step's chance is under the knob, the second's is over it.
+		loopOf(SNARE, 1, 0.f, 0.f, 0.2f, 0.8f);
+		m->params[Hearm::SKIP_PARAM + SNARE].setValue(0.5f);
+		silence();
+		pulse(SNARE, 4800);
+		float skippedStep = peak[SNARE];
+		pulse(SNARE, 24000); // long enough for it to ring out before the next
+		float playedStep = peak[SNARE];
+		pulse(SNARE, 4800);
+		check(skippedStep == 0.f && playedStep > 1.5f && peak[SNARE] == 0.f, "skip: the same step of the loop is left out each time round");
+		m->params[Hearm::SKIP_PARAM + SNARE].setValue(1.f);
+		silence();
+		pulse(SNARE, 4800);
+		float allSkipped = peak[SNARE];
+		m->params[Hearm::HIT_PARAM + SNARE].setValue(1.f);
+		run(4800);
+		m->params[Hearm::HIT_PARAM + SNARE].setValue(0.f);
+		check(allSkipped == 0.f && peak[SNARE] > 1.5f, "skip: at full every trigger is left out, and the HIT button still sounds");
+		m->params[Hearm::SKIP_PARAM + SNARE].setValue(0.f);
+
+		// NEW, and the patterns going into a patch and coming back.
+		float old[Loop::MAX_STEPS];
+		for (int i = 0; i < Loop::MAX_STEPS; i++)
+			old[i] = m->loops[HAT].value[i];
+		m->params[Hearm::NEW_PARAM + HAT].setValue(1.f);
+		run(8);
+		m->params[Hearm::NEW_PARAM + HAT].setValue(0.f);
+		run(8);
+		int changed = 0;
+		for (int i = 0; i < Loop::MAX_STEPS; i++)
+			changed += m->loops[HAT].value[i] != old[i];
+		check(changed == Loop::MAX_STEPS, "loop: NEW draws a whole new pattern");
+		json_t* saved = m->dataToJson();
+		float kept[NUM_VOICES][Loop::MAX_STEPS], keptChance[NUM_VOICES][Loop::MAX_STEPS];
+		for (int k = 0; k < NUM_VOICES; k++)
+			for (int i = 0; i < Loop::MAX_STEPS; i++) {
+				kept[k][i] = m->loops[k].value[i];
+				keptChance[k][i] = m->loops[k].chance[i];
+				m->loops[k].value[i] = 0.f;
+				m->loops[k].chance[i] = 0.f;
+			}
+		m->dataFromJson(saved);
+		json_decref(saved);
+		bool restored = true;
+		for (int k = 0; k < NUM_VOICES; k++)
+			for (int i = 0; i < Loop::MAX_STEPS; i++)
+				restored = restored && std::fabs(m->loops[k].value[i] - kept[k][i]) < 1e-6f && std::fabs(m->loops[k].chance[i] - keptChance[k][i]) < 1e-6f;
+		check(restored, "loop: every voice's pattern is saved with the patch and comes back the same");
+		for (int k = 0; k < NUM_VOICES; k++)
+			m->paramQuantities[Hearm::LOOP_PARAM + k]->reset();
+
+		// Ducking: a hat straight after a kick is pushed down; the kick is not; later the hat is back.
+		silence();
+		pulse(KICK, 0);
+		float freeKick = peak[KICK];
+		pulse(HAT, 2400);
+		float freeHat = peak[HAT];
+		m->params[Hearm::DUCK_PARAM].setValue(1.f);
+		silence();
+		pulse(KICK, 0);
+		float duckingKick = peak[KICK];
+		pulse(HAT, 2400);
+		float duckedHat = peak[HAT];
+		check(duckedHat < 0.3f * freeHat && duckedHat > 0.f, string::f("duck: a hat straight after a kick is pushed down (%.2f V, from %.2f V)", duckedHat, freeHat));
+		check(std::fabs(duckingKick - freeKick) < 1e-4f, "duck: the kick itself is untouched");
+		run(96000);
+		pulse(HAT, 2400);
+		check(peak[HAT] > 0.8f * freeHat, string::f("duck: two seconds on, the hat is back (%.2f V)", peak[HAT]));
+		silence();
+		m->params[Hearm::SKIP_PARAM + KICK].setValue(1.f);
+		pulse(KICK, 0);
+		pulse(HAT, 2400);
+		check(peak[HAT] > 0.8f * freeHat, "duck: a kick that was skipped pushes nothing down");
+		m->params[Hearm::SKIP_PARAM + KICK].setValue(0.f);
+		m->params[Hearm::DUCK_PARAM].setValue(0.f);
 
 		// Everything at once, flat out.
 		silence();

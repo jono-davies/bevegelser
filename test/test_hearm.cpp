@@ -378,6 +378,230 @@ static void testPan() {
 	check(mirrored && moving, "pan: left and right mirror each other, and the left falls steadily as it turns right");
 }
 
+static void testLoop() {
+	check(loopLength(0) == 0 && loopLength(1) == 2 && loopLength(NUM_LOOP_LENGTHS - 1) == 32, "loop: the lengths run from none, through 2, to 32");
+	bool rising = true;
+	for (int i = 1; i < NUM_LOOP_LENGTHS; i++)
+		rising = rising && loopLength(i) > loopLength(i - 1) && loopLength(i) <= Loop::MAX_STEPS;
+	check(rising, "loop: each length is longer than the last, and none is longer than the loop can hold");
+	check(loopLength(-3) == 0 && loopLength(99) == 32, "loop: a choice outside the range is held at the edge");
+	for (int k = 0; k < NUM_VOICES; k++)
+		for (int t = 0; t < NUM_TARGETS; t++)
+			check(std::strlen(targetName(k, t)) > 0, "loop: everything it can push has a name");
+	check(std::strcmp(targetName(HAT, TO_B), "Filter") == 0 && std::strlen(targetName(KICK, 99)) == 0, "loop: a voice's own controls keep their names");
+
+	// A locked loop comes round again.
+	Loop a;
+	a.seed(42u);
+	std::vector<float> first, second;
+	for (int i = 0; i < 8; i++) { a.hit(8, 0.f); first.push_back(a.held); }
+	for (int i = 0; i < 8; i++) { a.hit(8, 0.f); second.push_back(a.held); }
+	bool same = true, varied = false, inRange = true;
+	for (int i = 0; i < 8; i++) {
+		same = same && first[i] == second[i];
+		varied = varied || first[i] != first[0];
+		inRange = inRange && first[i] >= -1.f && first[i] <= 1.f;
+	}
+	check(same, "loop: locked to 8, the ninth hit is the first again");
+	check(varied && inRange, "loop: its steps differ from each other, all within -1 to 1");
+	check(a.position == 7, "loop: it counts its steps");
+
+	// Two modules do not share a pattern; the same seed gives the same one.
+	Loop b, c;
+	b.seed(43u);
+	c.seed(42u);
+	bool differs = false, repeatable = true;
+	for (int i = 0; i < Loop::MAX_STEPS; i++) {
+		differs = differs || b.value[i] != c.value[i];
+		repeatable = repeatable && c.value[i] == a.value[i];
+	}
+	check(differs && repeatable, "loop: the pattern follows from its seed");
+
+	// Shortening throws away what lay beyond the end; the front is kept.
+	Loop d;
+	d.seed(7u);
+	for (int i = 0; i < 16; i++) d.hit(16, 0.f);
+	float before[16];
+	for (int i = 0; i < 16; i++) before[i] = d.value[i];
+	for (int i = 0; i < 4; i++) d.hit(4, 0.f);
+	bool kept = true;
+	int replaced = 0;
+	for (int i = 0; i < 16; i++) {
+		if (i < 4) kept = kept && d.value[i] == before[i];
+		else if (d.value[i] != before[i]) replaced++;
+	}
+	check(kept, "loop: shortened from 16 to 4, the first four steps are kept");
+	check(replaced == 12, "loop: and the twelve beyond are drawn again");
+	float mid[16];
+	for (int i = 0; i < 16; i++) mid[i] = d.value[i];
+	for (int i = 0; i < 16; i++) d.hit(16, 0.f);
+	bool settled = true;
+	for (int i = 0; i < 16; i++) settled = settled && d.value[i] == mid[i];
+	check(settled, "loop: lengthening it again changes nothing more");
+
+	// No loop: every hit is a new draw, and going there throws the pattern away.
+	Loop e;
+	e.seed(9u);
+	for (int i = 0; i < 8; i++) e.hit(8, 0.f);
+	float locked[8];
+	for (int i = 0; i < 8; i++) locked[i] = e.value[i];
+	std::vector<float> run;
+	for (int i = 0; i < 64; i++) { e.hit(0, 0.f); run.push_back(e.held); }
+	bool repeats = true;
+	for (int i = 0; i < 32; i++) repeats = repeats && run[i] == run[i + 32];
+	check(!repeats, "loop: with no length set it does not come round");
+	e.hit(0, 0.f);
+	Loop f;
+	f.seed(9u);
+	for (int i = 0; i < 8; i++) f.hit(8, 0.f);
+	f.hit(0, 0.f);
+	int gone = 0;
+	for (int i = 0; i < 8; i++) gone += f.value[i] != locked[i];
+	check(gone == 8, "loop: going to no length throws the locked pattern away");
+
+	// RESET.
+	Loop g;
+	g.seed(11u);
+	g.hit(8, 0.f);
+	float one = g.held;
+	g.hit(8, 0.f); g.hit(8, 0.f);
+	g.restart();
+	g.hit(8, 0.f);
+	check(g.held == one && g.position == 0, "loop: restarted, the next hit takes the first step");
+
+	// SKIP.
+	Loop h;
+	h.seed(5u);
+	bool never = true, always = true;
+	for (int i = 0; i < 200; i++) never = never && h.hit(0, 0.f);
+	for (int i = 0; i < 200; i++) always = always && !h.hit(0, 1.f);
+	check(never && always, "skip: at 0 no hit is skipped, at 1 every one is");
+	int skipped = 0;
+	for (int i = 0; i < 4000; i++) skipped += !h.hit(0, 0.3f);
+	check(skipped > 1050 && skipped < 1350, "skip: at 0.3 about three hits in ten are skipped");
+	Loop j;
+	j.seed(6u);
+	bool pattern[16], again = true, grows = true;
+	for (int i = 0; i < 16; i++) pattern[i] = j.hit(16, 0.4f);
+	for (int i = 0; i < 16; i++) again = again && j.hit(16, 0.4f) == pattern[i];
+	for (int i = 0; i < 16; i++) {
+		bool sounds = j.hit(16, 0.6f); // a step skipped at 0.4 is still skipped at 0.6
+		grows = grows && (pattern[i] || !sounds);
+	}
+	check(again, "skip: in a locked loop the same steps are skipped each time round");
+	check(grows, "skip: turning SKIP up only takes more steps away");
+	Loop m;
+	m.seed(8u);
+	m.chance[0] = 0.9f; m.chance[1] = 0.1f; m.value[0] = 0.5f; m.value[1] = -0.5f;
+	m.hit(2, 0.5f);
+	bool second2 = m.hit(2, 0.5f);
+	check(!second2 && m.held == 0.5f, "skip: a skipped step leaves the last hit's push where it was");
+
+	// The push.
+	Settings s;
+	s.tune = 0.25f; s.decay = 0.5f; s.a = 0.4f; s.b = 0.6f; s.c = 0.1f; s.drive = 0.2f; s.rust = 0.3f; s.level = 0.8f;
+	bool untouched = true;
+	for (int t = 0; t < NUM_TARGETS; t++) {
+		Settings o = pushed(s, t, 0.f, 1.f);
+		untouched = untouched && o.tune == s.tune && o.decay == s.decay && o.a == s.a && o.b == s.b && o.c == s.c
+			&& o.drive == s.drive && o.rust == s.rust && o.level == s.level;
+	}
+	check(untouched, "push: with RANDOM at 0 nothing moves");
+	check(near(pushed(s, TO_TUNE, 1.f, 1.f).tune, 2.25f, 1e-5f) && near(pushed(s, TO_TUNE, 1.f, -1.f).tune, -1.75f, 1e-5f), "push: TUNE moves up to two octaves either way");
+	check(near(pushed(s, TO_TUNE, 0.5f, 1.f).tune, 0.75f, 1e-5f), "push: half the knob is half an octave, for finer steps low down");
+	check(near(pushed(s, TO_DECAY, 0.5f, -0.5f).decay, 0.25f, 1e-5f) && near(pushed(s, TO_A, 0.5f, 1.f).a, 0.9f, 1e-5f)
+		&& near(pushed(s, TO_B, 1.f, -0.5f).b, 0.1f, 1e-5f) && near(pushed(s, TO_C, 1.f, 0.5f).c, 0.6f, 1e-5f)
+		&& near(pushed(s, TO_DRIVE, 1.f, 0.5f).drive, 0.7f, 1e-5f) && near(pushed(s, TO_RUST, 1.f, 0.5f).rust, 0.8f, 1e-5f)
+		&& near(pushed(s, TO_LEVEL, 1.f, -0.5f).level, 0.3f, 1e-5f), "push: each of the others moves by the amount times the step");
+	check(pushed(s, TO_LEVEL, 1.f, 1.f).level == 1.f && pushed(s, TO_A, 1.f, -1.f).a == 0.f && pushed(s, TO_RUST, 3.f, 9.f).rust == 1.f, "push: nothing goes past the ends of its knob");
+	Settings only = pushed(s, TO_B, 1.f, 0.3f);
+	check(only.tune == s.tune && only.a == s.a && only.c == s.c && only.level == s.level && only.b != s.b, "push: only the chosen one moves");
+
+	// It is heard: a loop pushing the kick's tune gives hits of different pitch.
+	Loop k;
+	k.seed(21u);
+	k.value[0] = -1.f; k.value[1] = 1.f;
+	Settings ks;
+	ks.a = 0.f; // no pitch drop
+	k.hit(2, 0.f);
+	std::vector<float> low = hit(KICK, pushed(ks, TO_TUNE, 0.7f, k.held), 0.3f);
+	k.hit(2, 0.f);
+	std::vector<float> high = hit(KICK, pushed(ks, TO_TUNE, 0.7f, k.held), 0.3f);
+	check(crossings(high, 0.02f, 0.2f) > 3.f * crossings(low, 0.02f, 0.2f), "push: on TUNE, one step of the loop is far higher than another");
+}
+
+static void testDuck() {
+	check(near(duckSeconds(0.f), 0.02f, 1e-5f) && near(duckSeconds(0.5f), 0.2f, 1e-4f) && near(duckSeconds(1.f), 2.f, 1e-3f), "duck: RECOVER runs from 20 ms to 2 s");
+	Duck d;
+	bool idle = true;
+	for (int i = 0; i < 100; i++) idle = idle && d.process(1.f, 0.2f, SR) == 1.f;
+	check(idle, "duck: with no kick the others are left alone");
+	d.hit(1.f);
+	float g = 1.f, lowest = 1.f, biggestStep = 0.f, last = 1.f;
+	int lowestAt = 0;
+	std::vector<float> gains;
+	for (int i = 0; i < 48000; i++) {
+		g = d.process(1.f, 0.2f, SR);
+		gains.push_back(g);
+		if (g < lowest) { lowest = g; lowestAt = i; }
+		biggestStep = std::max(biggestStep, std::fabs(g - last));
+		last = g;
+	}
+	check(lowest < 1e-3f && lowestAt < 0.003f * SR, "duck: at full depth a kick silences the others within 3 ms");
+	check(biggestStep < 0.02f, "duck: the push is a slope, not a step");
+	int at = (int) (0.002f * SR + 0.2f * SR);
+	check(near(gains[at], 0.9f, 0.01f), "duck: they are 90% of the way back after the RECOVER time");
+	check(gains[at / 2] < gains[at] && gains[at] < gains[2 * at], "duck: and rising all the way");
+	check(gains.back() == 1.f, "duck: in the end they are back exactly");
+
+	Duck h;
+	h.hit(1.f);
+	float half = 1.f;
+	for (int i = 0; i < 480; i++) half = std::min(half, h.process(0.5f, 0.2f, SR));
+	check(near(half, 0.5f, 0.01f), "duck: at half depth a kick halves them");
+	Duck z;
+	z.hit(1.f);
+	bool off = true;
+	for (int i = 0; i < 4800; i++) off = off && z.process(0.f, 0.2f, SR) == 1.f;
+	check(off, "duck: at no depth a kick does nothing");
+	Duck soft;
+	soft.hit(0.3f);
+	float least = 1.f;
+	for (int i = 0; i < 480; i++) least = std::min(least, soft.process(1.f, 0.2f, SR));
+	check(near(least, 0.7f, 0.01f), "duck: a soft kick pushes less");
+
+	// A second kick while they are still down pushes them down again, without a jump.
+	Duck r;
+	r.hit(1.f);
+	for (int i = 0; i < 2400; i++) r.process(1.f, 0.2f, SR);
+	float mid = r.process(1.f, 0.2f, SR);
+	r.hit(1.f);
+	float next = r.process(1.f, 0.2f, SR), bottom = 1.f;
+	for (int i = 0; i < 480; i++) bottom = std::min(bottom, r.process(1.f, 0.2f, SR));
+	check(mid > 0.2f && std::fabs(next - mid) < 0.02f && bottom < 1e-3f, "duck: a second kick on the way back pushes them down again smoothly");
+	// A soft kick during a hard one's recovery does not lift them early.
+	Duck q;
+	q.hit(1.f);
+	for (int i = 0; i < 480; i++) q.process(1.f, 0.5f, SR);
+	float held = q.process(1.f, 0.5f, SR);
+	q.hit(0.2f);
+	float after = q.process(1.f, 0.5f, SR);
+	check(held < 0.2f && std::fabs(after - held) < 0.01f, "duck: a soft kick during a hard one's recovery changes nothing");
+
+	bool sane = true;
+	Rng rng;
+	rng.seed(3u);
+	Duck any;
+	for (int i = 0; i < 20000; i++) {
+		if (i % 97 == 0) any.hit(2.f * rng.bipolar());
+		float x = any.process(2.f * rng.bipolar(), rng.unipolar() * 3.f, i % 2 ? 44100.f : 192000.f);
+		sane = sane && std::isfinite(x) && x >= 0.f && x <= 1.f;
+	}
+	check(sane, "duck: whatever it is given, the gain stays between 0 and 1");
+	r.reset();
+	check(r.process(1.f, 0.2f, SR) == 1.f, "duck: reset lets them straight back");
+}
+
 static void testExtremes() {
 	Rng r;
 	r.seed(77u);
@@ -436,6 +660,8 @@ int main(int argc, char** argv) {
 	testDamage();
 	testOverload();
 	testPan();
+	testLoop();
+	testDuck();
 	testExtremes();
 	if (argc > 1 && std::strcmp(argv[1], "-v") == 0)
 		loudness();

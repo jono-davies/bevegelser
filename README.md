@@ -178,9 +178,23 @@ Every voice also has:
 | PAN | Where the voice sits in the stereo mix. A new module has them spread a little, as a kit is seen from the front: kick in the middle, snare just right of it, hat to the right, metal to the left |
 | SOLO | With any solo on, only the soloed voices are heard, at the mix and at their own outputs. The others keep playing underneath, so they come back mid-hit |
 
+Each voice also has a random loop, in the third column of its knobs, which makes one voice sound like several instruments taking turns. Every hit takes the next step of the loop, and each step holds two numbers drawn at random: one pushes a setting up or down for that hit, the other decides whether the hit is left out.
+
+| Control | What it does |
+|---|---|
+| RANDOM | How far each step pushes the chosen setting. At 0 the loop changes nothing; at full it can cross the setting's whole range (two octaves either way on TUNE) |
+| The knob under RANDOM | What is pushed: TUNE, DECAY, any of the voice's three own controls, DRIVE, RUST or LEVEL. Its name above the knob, in red, is the one chosen |
+| The knob under that | How many hits before the loop comes round: 2 to 8, 10, 12, 16, 24 or 32 steps, or FREE, where every hit is a new draw. Shortening the loop throws away the steps beyond its new end, so lengthening it again brings new ones and keeps the start; going to FREE throws all of it away |
+| SKIP | The share of triggers left out. In a loop the same steps are left out each time round, and turning it up only takes more away. The HIT button always sounds |
+| NEW | Draws a whole new pattern for the voice |
+
+The loops count hits, not time, so a loop as long as the number of hits in a bar repeats with the bar. A trigger at RESET (in the mix column) sends every voice's loop back to its first step. The patterns are saved with the patch.
+
 Jacks, per voice: TRIG, ACC (0 to 10 V, read at each hit: how hard it lands, which sets both its loudness and how hard it meets the overdrive; full with nothing plugged in), CV for TUNE (1 V/oct), DECAY and the first of the voice's own controls (10 V covers the whole knob), and its own output, named after it at the bottom of its column (mono). The HIT button plays the voice by hand and lights with each hit.
 
 The mix carries every voice whose own output is not in use, so a voice can be taken out for separate treatment. Plug into L/MONO alone for the mix in mono; with R plugged in as well it is in stereo and the PAN knobs apply. OVERLOAD overdrives the whole mix, and the mix outputs lean towards a ceiling of 10 V instead of going past it.
+
+DUCK makes each kick push the other three voices down, in the mix and at their own outputs: at full they are silent at the moment of the kick. RECOVER is how long they take to come back (20 ms to 2 s). A softer kick (by ACC) pushes less, and a kick left out by SKIP pushes nothing. The push follows the kick's trigger, not its sound, so it still works with the kick's LEVEL at zero.
 
 ## Layout
 

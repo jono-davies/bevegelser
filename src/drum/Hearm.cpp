@@ -301,6 +301,108 @@ float Voice::process(const Settings& s, float sampleRate) {
 	return levelVolts(s.level) * half * x;
 }
 
+// ---------------------------------------------------------------- the random loop
+
+const char* targetName(int kind, int target) {
+	switch (target) {
+	case TO_TUNE: return "Tune";
+	case TO_DECAY: return "Decay";
+	case TO_A: return controlName(kind, 0);
+	case TO_B: return controlName(kind, 1);
+	case TO_C: return controlName(kind, 2);
+	case TO_DRIVE: return "Drive";
+	case TO_RUST: return "Rust";
+	case TO_LEVEL: return "Level";
+	default: return "";
+	}
+}
+
+int loopLength(int choice) {
+	static const int lengths[NUM_LOOP_LENGTHS] = {0, 2, 3, 4, 5, 6, 7, 8, 10, 12, 16, 24, 32};
+	return lengths[choice < 0 ? 0 : (choice >= NUM_LOOP_LENGTHS ? NUM_LOOP_LENGTHS - 1 : choice)];
+}
+
+void Loop::scramble() {
+	for (int i = 0; i < MAX_STEPS; i++) {
+		value[i] = rng.bipolar();
+		chance[i] = rng.unipolar();
+	}
+}
+
+bool Loop::hit(int steps, float skip) {
+	steps = steps < 0 ? 0 : (steps > MAX_STEPS ? MAX_STEPS : steps);
+	if (steps == 0) {
+		if (length > 0)
+			scramble();
+		position = (position + 1) % MAX_STEPS;
+		value[position] = rng.bipolar();
+		chance[position] = rng.unipolar();
+	}
+	else {
+		for (int i = steps; i < length; i++) {
+			value[i] = rng.bipolar();
+			chance[i] = rng.unipolar();
+		}
+		position = (position + 1) % steps;
+	}
+	length = steps;
+	if (chance[position] < skip)
+		return false;
+	held = value[position];
+	return true;
+}
+
+Settings pushed(const Settings& s, int target, float amount, float value) {
+	amount = clamp01(amount);
+	if (amount <= 0.f)
+		return s;
+	Settings out = s;
+	float push = amount * std::min(std::max(value, -1.f), 1.f);
+	switch (target) {
+	case TO_TUNE: out.tune = s.tune + 2.f * amount * push; break; // finer near the bottom of the knob
+	case TO_DECAY: out.decay = clamp01(s.decay + push); break;
+	case TO_A: out.a = clamp01(s.a + push); break;
+	case TO_B: out.b = clamp01(s.b + push); break;
+	case TO_C: out.c = clamp01(s.c + push); break;
+	case TO_DRIVE: out.drive = clamp01(s.drive + push); break;
+	case TO_RUST: out.rust = clamp01(s.rust + push); break;
+	case TO_LEVEL: out.level = clamp01(s.level + push); break;
+	default: break;
+	}
+	return out;
+}
+
+// ---------------------------------------------------------------- ducking
+
+float duckSeconds(float recover) { return 0.02f * std::pow(100.f, clamp01(recover)); }
+
+void Duck::hit(float accent) {
+	target = clamp01(accent);
+	rising = env < target;
+}
+
+float Duck::process(float depth, float seconds, float sampleRate) {
+	if (rising) {
+		// two milliseconds down, so the push itself does not click
+		env += 1.f / (0.002f * sampleRate);
+		if (env >= target) {
+			env = target;
+			rising = false;
+		}
+	}
+	else if (env > 0.f) {
+		if (seconds != setSeconds || sampleRate != setRate) {
+			setSeconds = seconds;
+			setRate = sampleRate;
+			fall = std::exp(-2.302585f / (std::max(seconds, 1e-3f) * sampleRate)); // to a tenth over `seconds`
+		}
+		env *= fall;
+		if (env < SILENT)
+			env = 0.f;
+	}
+	return 1.f - clamp01(depth) * env;
+}
+
 // ---------------------------------------------------------------- mix
 
 void panGains(float pan, float& left, float& right) {

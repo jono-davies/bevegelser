@@ -3,7 +3,8 @@
 //
 // Hearm's sound engine: four drum voices (kick, snare, hat, metal), each a
 // simple source followed by damage (an overdrive, then a sample-rate and
-// bit-depth reducer). Plain C++11, no Rack code, so it can be tested on its
+// bit-depth reducer); a random loop per voice that varies it from hit to hit;
+// and the kick's ducking of the others. Plain C++11, no Rack code, so it can be tested on its
 // own (see test/test_hearm.cpp). Voltages follow Rack: 1 V/oct, audio around
 // +-5 V.
 #pragma once
@@ -50,6 +51,7 @@ struct Rng {
 	void seed(uint32_t v) { s = v ? v : 0x9e3779b9u; }
 	uint32_t next() { s ^= s << 13; s ^= s >> 17; s ^= s << 5; return s; }
 	float bipolar() { return (next() >> 8) * (2.f / 16777216.f) - 1.f; } // -1 to 1
+	float unipolar() { return (next() >> 8) * (1.f / 16777216.f); }      // 0 up to, not reaching, 1
 };
 
 // A state-variable filter that stays stable when its cutoff is swept quickly.
@@ -98,6 +100,60 @@ struct Voice {
 
 private:
 	float source(const Settings& s, float sampleRate); // with the hit's envelope already applied
+};
+
+// ---------------------------------------------------------------- the random loop
+//
+// Each voice has one. Every hit takes the next step of the loop, and a step
+// holds two numbers drawn at random: one pushes a chosen setting up or down
+// for that hit, the other decides whether the hit is skipped. With a length
+// set, the same steps come round again; with none, every hit is a new draw.
+
+// What the loop can push about.
+enum Target { TO_TUNE, TO_DECAY, TO_A, TO_B, TO_C, TO_DRIVE, TO_RUST, TO_LEVEL, NUM_TARGETS };
+const char* targetName(int kind, int target); // "Tune", "Decay", the voice's own three, "Drive", "Rust", "Level"
+
+// The lengths on offer. The first is 0: no loop, every hit a new draw.
+const int NUM_LOOP_LENGTHS = 13;
+int loopLength(int choice);
+
+struct Loop {
+	static const int MAX_STEPS = 32;
+	float value[MAX_STEPS];  // -1 to 1: the push
+	float chance[MAX_STEPS]; // 0 to 1: the step is skipped when this is below SKIP
+	int position = -1;       // the step last taken; -1 before the first
+	int length = 0;          // as it was at the last hit
+	float held = 0.f;        // the push of the last hit that sounded
+	Rng rng;
+
+	Loop() { scramble(); }
+	void seed(uint32_t v) { rng.seed(v); scramble(); }
+	void scramble();                  // a whole new pattern
+	void restart() { position = -1; } // the next hit takes the first step
+	// A hit arrives: move on a step. False if this step is skipped (`skip` 0
+	// never skips, 1 always does). Shortening the loop throws away the steps
+	// beyond its new end, so lengthening it again brings new ones; going to no
+	// loop at all throws the whole pattern away.
+	bool hit(int steps, float skip);
+};
+
+// The settings with the loop's push added: `amount` 0 to 1, `value` -1 to 1.
+// At full amount the push can cross a knob's whole range, or two octaves of TUNE.
+Settings pushed(const Settings& s, int target, float amount, float value);
+
+// ---------------------------------------------------------------- ducking
+//
+// Each kick pushes the other voices down, and they come back up after it.
+float duckSeconds(float recover); // 0 to 1: the time they take to come 90% of the way back
+
+struct Duck {
+	float env = 0.f, target = 0.f; // 0 is untouched, 1 is pushed all the way
+	bool rising = false;
+	float setSeconds = -1.f, setRate = -1.f, fall = 0.f;
+	void reset() { env = target = 0.f; rising = false; }
+	void hit(float accent); // a softer kick pushes less
+	// One sample: what to multiply the other voices by. `depth` 0 leaves them alone, 1 silences them at the hit.
+	float process(float depth, float seconds, float sampleRate);
 };
 
 // Where a voice sits between the two mix outputs: `pan` is -1 (left) to 1
