@@ -431,14 +431,56 @@ void Sequencer::copy(int from, int to) {
 			on[to][k][i] = on[from][k][i];
 }
 
+bool Sequencer::isEmpty(int p) const {
+	if (p < 0 || p >= NUM_PATTERNS)
+		return false;
+	for (int k = 0; k < NUM_VOICES; k++)
+		for (int i = 0; i < NUM_STEPS; i++)
+			if (on[p][k][i])
+				return false;
+	return true;
+}
+
+int Sequencer::nextEmpty(int from) const {
+	if (from < 0 || from >= NUM_PATTERNS)
+		return -1;
+	for (int n = 1; n < NUM_PATTERNS; n++) {
+		int p = (from + n) % NUM_PATTERNS;
+		if (isEmpty(p))
+			return p;
+	}
+	return -1;
+}
+
 void Sequencer::toggle(int lane, int s) {
 	if (lane < 0 || lane >= NUM_VOICES || s < 0 || s >= NUM_STEPS)
 		return;
-	on[pattern][lane][s] = !on[pattern][lane][s];
+	on[shown()][lane][s] = !on[shown()][lane][s];
+}
+
+void Sequencer::restart() {
+	step = -1;
+	if (chain)
+		pattern = 0;
+}
+
+void Sequencer::setChain(bool to) {
+	if (to == chain)
+		return;
+	if (to)
+		view = pattern;
+	else
+		pattern = view;
+	queued = -1;
+	chain = to;
 }
 
 void Sequencer::choose(int p) {
 	p = p < 0 ? 0 : (p >= NUM_PATTERNS ? NUM_PATTERNS - 1 : p);
+	if (chain) {
+		view = p;
+		return;
+	}
 	// Mid-pattern it can be made to wait; before the first step or on the last there is nothing to wait for.
 	if (p != pattern && waitForEnd && step >= 0 && step < NUM_STEPS - 1) {
 		queued = p;
@@ -449,8 +491,13 @@ void Sequencer::choose(int p) {
 }
 
 unsigned Sequencer::clock() {
+	bool ended = step == NUM_STEPS - 1;
 	step = (step + 1) % NUM_STEPS;
-	if (queued >= 0 && (step == 0 || !waitForEnd)) {
+	if (chain) {
+		if (ended)
+			pattern = (pattern + 1) % NUM_PATTERNS;
+	}
+	else if (queued >= 0 && (step == 0 || !waitForEnd)) {
 		pattern = queued;
 		queued = -1;
 	}

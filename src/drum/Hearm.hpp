@@ -159,7 +159,8 @@ struct Duck {
 // ---------------------------------------------------------------- the sequencer
 //
 // Four patterns of eight steps, a lane for each voice. One pattern plays at a
-// time; each clock moves it on a step and says which voices to hit.
+// time; each clock moves it on a step and says which voices to hit. Chained,
+// the four play one after another as a single pattern of 32 steps.
 const int NUM_PATTERNS = 4, NUM_STEPS = 8;
 
 // A pattern chosen by voltage: 0 to 10 V in four equal parts, the first under 2.5 V.
@@ -171,14 +172,21 @@ struct Sequencer {
 	int queued = -1;         // the one waiting for this one to end; -1 is none
 	int step = -1;           // the step last played; -1 before the first
 	bool waitForEnd = false; // a newly chosen pattern starts when this one ends, not at the next step
+	bool chain = false;      // the four play in turn; choosing a pattern then only puts it on show
+	int view = 0;            // in a chain, the pattern on show
 
 	Sequencer() { clearAll(); }
 	void clearAll();
 	void clear(int p);
 	void copy(int from, int to);
+	bool isEmpty(int p) const;
+	int nextEmpty(int from) const;    // the first empty pattern after `from`, round the end; -1 if there is none
+	int shown() const { return chain ? view : pattern; }
 	void toggle(int lane, int s);     // in the pattern on show
-	void restart() { step = -1; }     // the next clock plays the first step
-	int wanted() const { return queued >= 0 ? queued : pattern; }
+	void restart();                   // the next clock plays the first step (of the first pattern, in a chain)
+	// Into a chain, the pattern playing stays on show. Out of one, the pattern on show is the one that plays.
+	void setChain(bool on);
+	int wanted() const { return chain ? view : (queued >= 0 ? queued : pattern); } // what next and previous count from
 	void choose(int p);
 	void next() { choose((wanted() + 1) % NUM_PATTERNS); }
 	void previous() { choose((wanted() + NUM_PATTERNS - 1) % NUM_PATTERNS); }

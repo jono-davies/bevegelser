@@ -202,7 +202,8 @@ On the left of the panel: four patterns of eight steps, with a lane of eight but
 
 | Control | What it does |
 |---|---|
-| PATTERN (four buttons) | Chooses which pattern plays. The lanes show that pattern, and presses go into it |
+| PATTERN (four buttons) | Chooses which pattern plays. The lanes show that pattern, and presses go into it. The one on show is bright, others with steps in them are faint, empty ones are dark. Right-click a button for Copy to the next empty pattern |
+| CHAIN | On, the four patterns play one after another as a single pattern of 32 steps, and RESET goes back to the first step of the first. The pattern buttons then choose which eight steps are on show for pressing (the one playing is red), and PREV, NEXT and PATTERN are not read. Switched off, the pattern on show is the one that plays |
 | RUN | Starts and stops the sequencer. It is dim while running with its clock stopped |
 | RATE | Divides or multiplies the clock, from one step every 16 clocks to 16 steps per clock. Its setting, with the CV added, is written above it |
 

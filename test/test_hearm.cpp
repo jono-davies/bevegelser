@@ -718,6 +718,72 @@ static void testSequencer() {
 	check(w.pattern == 0, "waiting: told to wait no longer, it changes at the next step");
 }
 
+static void testChain() {
+	Sequencer q;
+	check(q.isEmpty(0) && q.isEmpty(3) && !q.isEmpty(-1) && !q.isEmpty(4), "empty: a new sequencer's patterns are all empty");
+	q.toggle(KICK, 0);
+	check(!q.isEmpty(0) && q.isEmpty(1), "empty: one step set and a pattern is no longer empty");
+	check(q.nextEmpty(0) == 1, "next empty: after the first it is the second");
+	q.copy(0, q.nextEmpty(0));
+	check(!q.isEmpty(1) && q.on[1][KICK][0] && q.nextEmpty(0) == 2 && q.nextEmpty(1) == 2, "next empty: the copy fills it, and then it is the third");
+	q.copy(0, 3);
+	check(q.nextEmpty(3) == 2 && q.nextEmpty(2) == -1, "next empty: it looks round the end, and never at the pattern itself");
+	q.copy(0, 2);
+	check(q.nextEmpty(0) == -1 && q.nextEmpty(9) == -1, "next empty: with none empty there is none");
+	q.toggle(KICK, 0);
+	check(q.isEmpty(0), "empty: with its last step taken off, a pattern is empty again");
+
+	// A chain: a different lane on the first step of each pattern, and the kick on the last step of the last.
+	Sequencer c;
+	for (int p = 0; p < NUM_PATTERNS; p++) {
+		c.choose(p);
+		c.toggle(p, 0);
+	}
+	c.toggle(KICK, 7); // into the fourth pattern
+	c.choose(1);
+	c.setChain(true);
+	check(c.pattern == 1 && c.shown() == 1, "chain: switching it on leaves the pattern playing on show");
+	c.restart();
+	check(c.pattern == 0 && c.shown() == 1, "chain: a restart goes back to the first pattern, whatever is on show");
+	bool right = true, places = true;
+	for (int n = 0; n < 2 * NUM_PATTERNS * NUM_STEPS; n++) {
+		unsigned plays = c.clock();
+		int p = (n / NUM_STEPS) % NUM_PATTERNS, i = n % NUM_STEPS;
+		unsigned expect = i == 0 ? 1u << p : (p == 3 && i == 7 ? 1u << KICK : 0u);
+		right = right && plays == expect;
+		places = places && c.pattern == p && c.step == i;
+	}
+	check(right, "chain: the four patterns play one after another, 32 steps, and round again");
+	check(places && c.shown() == 1, "chain: it counts through them, and the one on show does not move");
+
+	// Choosing a pattern in a chain changes what is on show, and where presses go, not what plays.
+	c.restart();
+	c.clock();
+	c.choose(2);
+	check(c.pattern == 0 && c.shown() == 2 && c.queued == -1, "chain: choosing a pattern puts it on show and leaves the playing alone");
+	c.toggle(METAL, 5);
+	check(c.on[2][METAL][5] && !c.on[0][METAL][5], "chain: presses go into the pattern on show");
+	c.next();
+	check(c.shown() == 3 && c.pattern == 0, "chain: so do next and previous");
+	c.waitForEnd = true;
+	c.choose(1);
+	check(c.shown() == 1 && c.queued == -1, "chain: nothing is ever held back in a chain");
+	c.waitForEnd = false;
+
+	// Out of the chain, the pattern on show is the one that plays.
+	for (int i = 0; i < 10; i++) c.clock(); // into the second pattern
+	c.choose(3);
+	c.setChain(false);
+	check(c.pattern == 3 && c.shown() == 3 && !c.chain, "chain: switched off, the pattern on show is the one that plays");
+	int stepWas = c.step;
+	c.clock();
+	check(c.step == stepWas + 1 && c.pattern == 3, "chain: and it carries on from the same step, staying in that pattern");
+	for (int i = 0; i < 2 * NUM_STEPS; i++) c.clock();
+	check(c.pattern == 3, "chain: off, the end of a pattern leads back to its own start");
+	c.setChain(false);
+	check(c.pattern == 3, "chain: switching it off twice changes nothing");
+}
+
 static void testExtremes() {
 	Rng r;
 	r.seed(77u);
@@ -779,6 +845,7 @@ int main(int argc, char** argv) {
 	testLoop();
 	testDuck();
 	testSequencer();
+	testChain();
 	testExtremes();
 	if (argc > 1 && std::strcmp(argv[1], "-v") == 0)
 		loudness();

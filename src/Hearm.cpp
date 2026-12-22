@@ -24,6 +24,7 @@ struct Hearm : Module {
 		DUCK_PARAM, RECOVER_PARAM,
 		// the sequencer
 		RUN_PARAM, RATE_PARAM, ENUMS(PATTERN_PARAM, NUM_PATTERNS), ENUMS(STEP_PARAM, NUM_VOICES * NUM_STEPS),
+		CHAIN_PARAM,
 		PARAMS_LEN
 	};
 	enum InputId {
@@ -39,6 +40,7 @@ struct Hearm : Module {
 		RUN_LIGHT,
 		// two each: bone for "set" or "chosen", red for the step playing or the pattern waiting
 		ENUMS(PATTERN_LIGHT, NUM_PATTERNS * 2), ENUMS(STEP_LIGHT, NUM_VOICES * NUM_STEPS * 2),
+		CHAIN_LIGHT,
 		LIGHTS_LEN
 	};
 
@@ -145,6 +147,9 @@ struct Hearm : Module {
 		configSwitch(RATE_PARAM, 0.f, endeb::NUM_RATES - 1, endeb::RATE_STRAIGHT, "Clock rate", rates);
 		getParamQuantity(RUN_PARAM)->randomizeEnabled = false;
 		getParamQuantity(RATE_PARAM)->randomizeEnabled = false;
+		configSwitch(CHAIN_PARAM, 0.f, 1.f, 0.f, "Chain", {"Off: one pattern plays, chosen by hand", "On: the four play in turn, as one of 32 steps"})->description =
+			"In a chain the pattern buttons choose which eight steps are on show";
+		getParamQuantity(CHAIN_PARAM)->randomizeEnabled = false;
 		for (int p = 0; p < NUM_PATTERNS; p++)
 			configButton(PATTERN_PARAM + p, string::f("Pattern %d", p + 1));
 		for (int k = 0; k < NUM_VOICES; k++) {
@@ -157,9 +162,9 @@ struct Hearm : Module {
 		configInput(RESET_INPUT, "Reset: the next clock plays the first step, and every voice's random loop starts again from its first");
 		configInput(RUN_INPUT, "Run (a clock module's run output: pulse or gate; see the menu)");
 		configInput(RATE_INPUT, "Clock rate CV (10 V is the knob's whole range)");
-		configInput(PREV_INPUT, "Previous pattern (trigger)");
-		configInput(NEXT_INPUT, "Next pattern (trigger)");
-		configInput(PATTERN_INPUT, "Pattern by voltage: 0 to 10 V in four equal parts (under 2.5 V is the first). While plugged in, it decides");
+		configInput(PREV_INPUT, "Previous pattern (trigger; not used in a chain)");
+		configInput(NEXT_INPUT, "Next pattern (trigger; not used in a chain)");
+		configInput(PATTERN_INPUT, "Pattern by voltage: 0 to 10 V in four equal parts (under 2.5 V is the first). While plugged in, it decides. Not used in a chain");
 		configOutput(MIX_OUTPUT, "Mix, left; or the mix in mono when R is not used");
 		configOutput(RIGHT_OUTPUT, "Mix, right; or the mix in mono when L is not used");
 	}
@@ -183,7 +188,7 @@ struct Hearm : Module {
 		for (int k = 0; k < NUM_VOICES; k++) {
 			loops[k].scramble();
 			for (int i = 0; i < NUM_STEPS; i++)
-				seq.on[seq.pattern][k][i] = random::uniform() < share[k];
+				seq.on[seq.shown()][k][i] = random::uniform() < share[k];
 		}
 	}
 
@@ -298,14 +303,18 @@ struct Hearm : Module {
 		// Stereo only when both mix outputs are used; either one alone carries the mix in mono.
 		bool stereo = outputs[MIX_OUTPUT].isConnected() && outputs[RIGHT_OUTPUT].isConnected();
 		// ---- the sequencer: which pattern, then the transport, then the step
+		seq.setChain(params[CHAIN_PARAM].getValue() > 0.5f);
 		for (int p = 0; p < NUM_PATTERNS; p++)
 			if (patternButtons[p].process(params[PATTERN_PARAM + p].getValue() > 0.5f))
 				seq.choose(p);
-		if (prevTrigger.process(inputs[PREV_INPUT].getVoltage(), 0.1f, 1.f))
+		// In a chain the patterns follow one another by themselves, and the jacks that choose one are not read.
+		bool previous = prevTrigger.process(inputs[PREV_INPUT].getVoltage(), 0.1f, 1.f);
+		bool next = nextTrigger.process(inputs[NEXT_INPUT].getVoltage(), 0.1f, 1.f);
+		if (previous && !seq.chain)
 			seq.previous();
-		if (nextTrigger.process(inputs[NEXT_INPUT].getVoltage(), 0.1f, 1.f))
+		if (next && !seq.chain)
 			seq.next();
-		if (inputs[PATTERN_INPUT].isConnected()) {
+		if (inputs[PATTERN_INPUT].isConnected() && !seq.chain) {
 			int p = patternFromVolts(inputs[PATTERN_INPUT].getVoltage());
 			if (p != seq.wanted())
 				seq.choose(p);
@@ -437,16 +446,20 @@ struct Hearm : Module {
 				// The steps of the pattern on show: bone where set (dimmer on a muted lane), red where it is playing.
 				bool muted = isMuted(k);
 				for (int i = 0; i < NUM_STEPS; i++) {
-					bool on = seq.on[seq.pattern][k][i], here = seq.step == i;
+					bool on = seq.on[seq.shown()][k][i], here = seq.step == i && seq.pattern == seq.shown();
 					int id = STEP_LIGHT + 2 * (NUM_STEPS * k + i);
 					lights[id].setBrightness(on && !here ? (muted ? 0.3f : 0.85f) : 0.f);
 					lights[id + 1].setBrightness(here ? (on && !muted ? 1.f : 0.3f) : 0.f);
 				}
 			}
+			// The pattern on show is bright, the others faint if they have steps and dark if empty.
+			// Red is the pattern waiting its turn or, in a chain, the one playing.
 			for (int p = 0; p < NUM_PATTERNS; p++) {
-				lights[PATTERN_LIGHT + 2 * p].setBrightness(p == seq.pattern ? 0.85f : 0.f);
-				lights[PATTERN_LIGHT + 2 * p + 1].setBrightness(p == seq.queued ? 0.7f : 0.f);
+				bool red = seq.chain ? (p == seq.pattern && seq.step >= 0) : p == seq.queued;
+				lights[PATTERN_LIGHT + 2 * p].setBrightness(p == seq.shown() ? (red ? 0.45f : 0.85f) : (seq.isEmpty(p) ? 0.f : 0.12f));
+				lights[PATTERN_LIGHT + 2 * p + 1].setBrightness(red ? 0.8f : 0.f);
 			}
+			lights[CHAIN_LIGHT].setBrightness(seq.chain ? 1.f : 0.f);
 			lights[RUN_LIGHT].setBrightness(running ? (isWaiting() ? 0.25f : 1.f) : 0.f); // dim while its clock is stopped
 		}
 	}
@@ -475,6 +488,26 @@ struct TAStepLight : TBase {
 	TAStepLight() {
 		this->addBaseColor(nvgRGB(0xf2, 0xee, 0xe2));
 		this->addBaseColor(nvgRGB(0xe0, 0x1c, 0x26));
+	}
+};
+
+// A pattern's button. Right-clicking it offers to copy the pattern into the next empty one.
+struct PatternButton : VCVLightBezel<TAStepLight<>> {
+	void appendContextMenu(Menu* menu) override {
+		Hearm* m = dynamic_cast<Hearm*>(module);
+		if (!m)
+			return;
+		const int from = paramId - Hearm::PATTERN_PARAM;
+		const int to = m->seq.nextEmpty(from);
+		std::string text = "Copy to the next empty pattern";
+		if (m->seq.isEmpty(from))
+			text += " (this one is empty)";
+		else if (to < 0)
+			text += " (none is empty)";
+		else
+			text += string::f(" (%d)", to + 1);
+		menu->addChild(new MenuSeparator);
+		menu->addChild(createMenuItem(text, "", [=]() { m->seq.copy(from, m->seq.nextEmpty(from)); }, to < 0 || m->seq.isEmpty(from)));
 	}
 };
 
@@ -580,8 +613,7 @@ struct HearmLabels : TransparentWidget {
 		static const char* const choosing[3] = {"PREV", "NEXT", "PATTERN"};
 		for (int i = 0; i < 4; i++) {
 			nvgText(vg, SEQ_SLOT[i] + 0.75f, ROW_TRIG - 17.5f, transport[i], NULL);
-			if (i < 3)
-				nvgText(vg, SEQ_SLOT[i] + 0.75f, ROW_CV - 17.5f, choosing[i], NULL);
+			nvgText(vg, SEQ_SLOT[i] + 0.75f, ROW_CV - 17.5f, i < 3 ? choosing[i] : "CHAIN", NULL);
 			nvgText(vg, SEQ_SLOT[i] + 0.75f, ROW_IO - 17.5f, upper(voiceName(i)).c_str(), NULL);
 		}
 		// each lane's name to the left of its buttons, and MUTE to the left of the mute jacks
@@ -696,7 +728,7 @@ struct HearmWidget : ModuleWidget {
 		// The sequencer: the four patterns, RUN and RATE along the top; a lane of eight steps for each voice;
 		// then its jacks, with the mutes in the bottom row.
 		for (int p = 0; p < NUM_PATTERNS; p++)
-			addParam(createLightParamCentered<VCVLightBezel<TAStepLight<>>>(
+			addParam(createLightParamCentered<PatternButton>(
 				Vec(STEP_X + STEP_DX * p, KNOB_Y[0]), module, Hearm::PATTERN_PARAM + p, Hearm::PATTERN_LIGHT + 2 * p));
 		addParam(createLightParamCentered<VCVLightLatch<MediumSimpleLight<TABloodLight<>>>>(
 			Vec(SEQ_SLOT[2], KNOB_Y[0]), module, Hearm::RUN_PARAM, Hearm::RUN_LIGHT));
@@ -714,6 +746,8 @@ struct HearmWidget : ModuleWidget {
 			addInput(createInputCentered<PJ301MPort>(Vec(SEQ_SLOT[i], ROW_TRIG), module, transport[i]));
 		for (int i = 0; i < 3; i++)
 			addInput(createInputCentered<PJ301MPort>(Vec(SEQ_SLOT[i], ROW_CV), module, choosing[i]));
+		addParam(createLightParamCentered<VCVLightLatch<MediumSimpleLight<TABoneLight<>>>>(
+			Vec(SEQ_SLOT[3], ROW_CV), module, Hearm::CHAIN_PARAM, Hearm::CHAIN_LIGHT));
 	}
 
 	void appendContextMenu(Menu* menu) override {
@@ -728,9 +762,9 @@ struct HearmWidget : ModuleWidget {
 			[=]() { return (size_t) (m->seq.waitForEnd ? 1 : 0); },
 			[=](size_t i) { m->seq.waitForEnd = i == 1; }));
 		menu->addChild(createIndexSubmenuItem("Copy this pattern to", {"Pattern 1", "Pattern 2", "Pattern 3", "Pattern 4"},
-			[=]() { return (size_t) m->seq.pattern; },
-			[=](size_t i) { m->seq.copy(m->seq.pattern, (int) i); }));
-		menu->addChild(createMenuItem("Clear this pattern", "", [=]() { m->seq.clear(m->seq.pattern); }));
+			[=]() { return (size_t) m->seq.shown(); },
+			[=](size_t i) { m->seq.copy(m->seq.shown(), (int) i); }));
+		menu->addChild(createMenuItem("Clear this pattern", "", [=]() { m->seq.clear(m->seq.shown()); }));
 	}
 
 #ifdef MOVEMENTS_SELFTEST
@@ -1153,6 +1187,47 @@ struct HearmWidget : ModuleWidget {
 		check(waiting && stillFirst && m->seq.pattern == 1 && peak[METAL] > 1.5f, "patterns: set to wait, a new one starts when the one playing ends");
 		m->seq.waitForEnd = false;
 		press(Hearm::PATTERN_PARAM + 0);
+
+		// CHAIN: the four patterns in turn. The first has the kick on step one, the second the metal voice.
+		m->params[Hearm::CHAIN_PARAM].setValue(1.f);
+		pulseInto(Hearm::RESET_INPUT, 8);
+		tick();
+		bool firstOfFirst = m->seq.pattern == 0 && m->seq.step == 0 && peak[KICK] > 1.5f && peak[METAL] == 0.f;
+		for (int i = 0; i < 7; i++)
+			tick();
+		tick();
+		check(firstOfFirst && m->seq.pattern == 1 && m->seq.step == 0 && peak[METAL] > 1.5f && peak[KICK] == 0.f,
+		      "chain: after the first pattern's eight steps the second plays");
+		for (int i = 0; i < 23; i++)
+			tick();
+		bool lastOfLast = m->seq.pattern == 3 && m->seq.step == 7;
+		tick();
+		check(lastOfLast && m->seq.pattern == 0 && m->seq.step == 0 && peak[KICK] > 1.5f, "chain: after 32 steps it is back at the first step of the first");
+		press(Hearm::PATTERN_PARAM + 2);
+		stepButton(SNARE, 4);
+		check(m->seq.pattern == 0 && m->seq.shown() == 2 && m->seq.on[2][SNARE][4], "chain: a pattern button puts its steps on show for pressing, and the playing carries on");
+		pulseInto(Hearm::NEXT_INPUT, 8);
+		m->inputs[Hearm::PATTERN_INPUT].channels = 1;
+		m->inputs[Hearm::PATTERN_INPUT].setVoltage(9.f);
+		run(8);
+		check(m->seq.pattern == 0 && m->seq.shown() == 2, "chain: NEXT and the PATTERN voltage are not read");
+		m->inputs[Hearm::PATTERN_INPUT].setVoltage(0.f);
+		m->inputs[Hearm::PATTERN_INPUT].channels = 0;
+		m->inputs[Hearm::NEXT_INPUT].channels = 0;
+		for (int i = 0; i < 9; i++)
+			tick();
+		pulseInto(Hearm::RESET_INPUT, 8);
+		tick();
+		check(m->seq.pattern == 0 && m->seq.step == 0, "chain: RESET goes back to the first step of the first pattern");
+		m->params[Hearm::CHAIN_PARAM].setValue(0.f);
+		run(4);
+		check(m->seq.pattern == 2 && !m->seq.chain, "chain: switched off, the pattern on show is the one that plays");
+		stepButton(SNARE, 4);
+		press(Hearm::PATTERN_PARAM + 0);
+		check(m->seq.isEmpty(2) && m->seq.nextEmpty(0) == 2, "copy: with the first two patterns filled, the next empty one after the first is the third");
+		m->seq.copy(0, m->seq.nextEmpty(0));
+		check(m->seq.on[2][KICK][0] && m->seq.on[2][SNARE][1] && m->seq.on[2][HAT][2] && m->seq.nextEmpty(0) == 3, "copy: the copy lands there, and then the fourth is next");
+		m->seq.clear(2);
 
 		// RATE: at divide by 2, two clocks are one step.
 		m->params[Hearm::RATE_PARAM].setValue(endeb::RATE_STRAIGHT - 1);
