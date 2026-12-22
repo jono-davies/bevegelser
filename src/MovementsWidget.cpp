@@ -49,10 +49,10 @@ struct PanelLabels : TransparentWidget {
 			int iw = 0, ih = 0;
 			nvgImageSize(vg, logo->handle, &iw, &ih);
 			if (iw > 0 && ih > 0) {
-				const float w = 62.f;
+				const float w = 40.f;
 				const float h = w * ih / iw;
 				const float x = 536.f - w / 2.f;
-				const float y = 37.f - h / 2.f;
+				const float y = 52.f - h / 2.f;
 				nvgBeginPath(vg);
 				nvgRect(vg, x, y, w, h);
 				nvgFillPaint(vg, nvgImagePattern(vg, x, y, w, h, 0.f, logo->handle, 0.92f));
@@ -64,26 +64,33 @@ struct PanelLabels : TransparentWidget {
 		nvgFontSize(vg, 13.f);
 		nvgTextLetterSpacing(vg, 6.f);
 		nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE);
-		float end = nvgText(vg, 30.f, 21.f, "BEVEGELSER", NULL);
+		float end = nvgText(vg, 16.f, 21.f, "BEVEGELSER", NULL);
 
 		nvgFontSize(vg, 6.2f);
 		nvgTextLetterSpacing(vg, 2.2f);
 		nvgFillColor(vg, ash);
 		nvgText(vg, end + 8.f, 21.f, "ARRANGEMENT AUTOMATION", NULL);
 		nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_BASELINE);
-		nvgText(vg, 493.f, 21.f, "RASKELD MODULAR", NULL);
+		nvgText(vg, 556.f, 21.f, "RASKELD MODULAR", NULL);
 
 		nvgFillColor(vg, bone);
 		nvgFontSize(vg, 6.4f);
 		nvgTextLetterSpacing(vg, 1.5f);
 		nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_BASELINE);
-		label(vg, 536.5f, 70.f, "OUT");
+		label(vg, 536.5f, 76.f, "OUT");
 		static const struct { float x; const char* text; } row[] = {
 			{30.f, "CLOCK"}, {64.f, "RESET"}, {98.f, "RUN"}, {132.f, "CUE"},
-			{176.f, "RUN"}, {204.f, "RST"}, {232.f, "LOOP"}, {274.f, "PART"}, {316.f, "ZOOM"},
-			{362.f, "BAR"}, {396.f, "PART"}, {430.f, "END"}, {464.f, "INDEX"}, {498.f, "PHASE"}, {532.f, "POLY"}};
+			{176.f, "RUN"}, {204.f, "RST"}, {232.f, "LOOP"}, {274.f, "PART"}, {316.f, "ZOOM"}};
 		for (size_t i = 0; i < sizeof(row) / sizeof(row[0]); i++)
-			label(vg, row[i].x + 0.8f, 324.f, row[i].text);
+			label(vg, row[i].x + 0.8f, 328.5f, row[i].text);
+		// the outputs' names are on their bone plate, in ink
+		static const struct { float x; const char* text; } outs[] = {
+			{362.f, "BAR"}, {396.f, "PART"}, {430.f, "END"}, {464.f, "INDEX"}, {498.f, "PHASE"}, {532.f, "POLY"}};
+		nvgFillColor(vg, nvgRGB(0x0b, 0x0b, 0x0b));
+		nvgTextLetterSpacing(vg, 1.f);
+		for (size_t i = 0; i < sizeof(outs) / sizeof(outs[0]); i++)
+			label(vg, outs[i].x + 0.5f, 328.5f, outs[i].text);
+		nvgFillColor(vg, bone);
 
 		// Arrows beside the two PART buttons
 		nvgBeginPath(vg);
@@ -129,12 +136,12 @@ struct MovementsWidget : ModuleWidget {
 
 		display = new TimelineDisplay;
 		display->module = module;
-		display->box.pos = Vec(14.f, 30.f);
+		display->box.pos = Vec(14.f, 36.f);
 		addChild(display);
 
 		// Lane outputs, each level with its lane in the display.
 		for (int i = 0; i < PANEL_LANES; i++) {
-			float y = 93.5f + 27.f * i;
+			float y = 99.5f + 27.f * i;
 			addChild(createLightCentered<SmallLight<LaneLight>>(Vec(504.f, y), module, Movements::LANE_LIGHT + i * 2));
 			addOutput(createOutputCentered<PJ301MPort>(Vec(536.f, y), module, Movements::LANE_OUTPUT + i));
 		}

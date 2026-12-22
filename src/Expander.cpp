@@ -93,10 +93,10 @@ struct ExpanderLabels : TransparentWidget {
 			int iw = 0, ih = 0;
 			nvgImageSize(vg, logo->handle, &iw, &ih);
 			if (iw > 0 && ih > 0) {
-				const float w = 62.f;
+				const float w = 40.f;
 				const float h = w * ih / iw;
 				const float x = 536.f - w / 2.f;
-				const float y = 37.f - h / 2.f;
+				const float y = 52.f - h / 2.f;
 				nvgBeginPath(vg);
 				nvgRect(vg, x, y, w, h);
 				nvgFillPaint(vg, nvgImagePattern(vg, x, y, w, h, 0.f, logo->handle, 0.92f));
@@ -108,7 +108,7 @@ struct ExpanderLabels : TransparentWidget {
 		nvgFontSize(vg, 13.f);
 		nvgTextLetterSpacing(vg, 6.f);
 		nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE);
-		float end = nvgText(vg, 30.f, 21.f, "BEVEGELSER", NULL);
+		float end = nvgText(vg, 16.f, 21.f, "BEVEGELSER", NULL);
 
 		int pos = position ? *position : 1;
 		std::string sub = "EXPANDER";
@@ -119,14 +119,18 @@ struct ExpanderLabels : TransparentWidget {
 		nvgFillColor(vg, ash);
 		nvgText(vg, end + 8.f, 21.f, sub.c_str(), NULL);
 		nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_BASELINE);
-		nvgText(vg, 493.f, 21.f, "RASKELD MODULAR", NULL);
+		nvgText(vg, 556.f, 21.f, "RASKELD MODULAR", NULL);
 
 		nvgFillColor(vg, bone);
 		nvgFontSize(vg, 6.4f);
 		nvgTextLetterSpacing(vg, 1.5f);
 		nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_BASELINE);
-		nvgText(vg, 536.5f, 70.f, "OUT", NULL);
-		nvgText(vg, 532.8f, 324.f, "POLY", NULL);
+		nvgText(vg, 536.5f, 76.f, "OUT", NULL);
+		nvgFillColor(vg, nvgRGB(0x0b, 0x0b, 0x0b));
+		nvgTextLetterSpacing(vg, 1.f);
+		nvgText(vg, 532.5f, 328.5f, "POLY", NULL); // on its bone plate, in ink
+		nvgFillColor(vg, bone);
+		nvgTextLetterSpacing(vg, 1.5f);
 		nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
 		nvgText(vg, 40.f, 346.5f, "LINK", NULL);
 		nvgRestore(vg);
@@ -160,11 +164,11 @@ struct MovementsExpanderWidget : ModuleWidget {
 		display = new TimelineDisplay;
 		display->module = NULL;
 		display->laneOffset = PANEL_LANES;
-		display->box.pos = Vec(14.f, 30.f);
+		display->box.pos = Vec(14.f, 36.f);
 		addChild(display);
 
 		for (int i = 0; i < PANEL_LANES; i++) {
-			float y = 93.5f + 27.f * i;
+			float y = 99.5f + 27.f * i;
 			addChild(createLightCentered<SmallLight<TXLaneLight<>>>(Vec(504.f, y), module, MovementsExpander::LANE_LIGHT + i * 2));
 			addOutput(createOutputCentered<PJ301MPort>(Vec(536.f, y), module, MovementsExpander::LANE_OUTPUT + i));
 		}

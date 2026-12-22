@@ -170,6 +170,7 @@ Other inputs: CLOCK (each pulse plays the next step, at the RATE) and RESET (the
 | `src/seq/` | Endebyrdnes's sequencer. No Rack dependencies; unit-tested in `test/test_endebyrdnes.cpp` |
 | `src/Endebyrdnes.cpp` | The Endebyrdnes module: grid, lanes, panel |
 | `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg` | Panel artwork (shapes only; lettering is drawn in code) |
+| `res/bevegelser-tree.png` | The linoprint behind Bevegelser's lanes (by Jonathan Davies), prepared and drawn the same way |
 | `res/endebyrdnes-landscape.png` | The linoprint behind Endebyrdnes's grid (by Jonathan Davies), prepared and drawn the same way |
 | `res/guthan-figure.png` | The linoprint behind Guthan's panel (by Jonathan Davies), pale on transparent, drawn faintly in code |
 | `res/raskeld-logo.png` | The Raskeld logo, white on transparent, drawn on the panel in code |
