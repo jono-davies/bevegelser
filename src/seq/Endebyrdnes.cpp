@@ -70,6 +70,7 @@ void Player::stop() {
 	gate = false;
 	held = false;
 	gateLeft = 0.f;
+	ratchetsLeft = 0;
 }
 
 int Player::nextStep(int length, int mode) {
@@ -124,6 +125,7 @@ void Player::clock(const Step* steps, int length, int mode, int scale, int root,
 
 	current = nextStep(length, mode);
 	restart = false;
+	ratchetsLeft = 0; // a clock that comes early cuts the last step's ratchets short
 	const Step& st = steps[current];
 	bool plays = st.active && (st.prob >= 1.f || rng.uniform() < st.prob);
 	if (!plays) {
@@ -136,6 +138,27 @@ void Player::clock(const Step* steps, int length, int mode, int scale, int root,
 	vel = 10.f * (st.vel < 0.f ? 0.f : (st.vel > 1.f ? 1.f : st.vel));
 	trigLeft = TRIGGER_SECONDS;
 	float share = gateLength * st.gate;
+	int hits = st.ratchet < 1 ? 1 : (st.ratchet > MAX_RATCHET ? MAX_RATCHET : st.ratchet);
+	if (hits > 1) {
+		// Ratchets: the step is cut into equal slots and sounds in each. Every
+		// one gets its own trigger and a gate that drops before the next; at
+		// full length only the last runs on into the next step.
+		float slot = period / hits;
+		ratchetFull = share >= 0.995f;
+		float g = slot * (ratchetFull ? 0.9f : (share < 0.f ? 0.f : share));
+		if (g < 0.001f)
+			g = 0.001f;
+		if (g > slot * 0.9f)
+			g = slot * 0.9f;
+		ratchetGate = g;
+		ratchetGap = slot;
+		ratchetWait = slot;
+		ratchetsLeft = hits - 1;
+		held = false;
+		gateLeft = g;
+		gate = true;
+		return;
+	}
 	if (share >= 0.995f) {
 		// Full length: the gate runs into the next step, so two such notes
 		// in a row are tied (the trigger still fires for each).
@@ -156,6 +179,17 @@ void Player::process(float dt) {
 	sinceClock += dt;
 	if (trigLeft > 0.f)
 		trigLeft -= dt;
+	if (ratchetsLeft > 0) {
+		ratchetWait -= dt;
+		if (ratchetWait <= 0.f) {
+			ratchetWait += ratchetGap;
+			ratchetsLeft--;
+			trigLeft = TRIGGER_SECONDS;
+			gate = true;
+			held = ratchetsLeft == 0 && ratchetFull;
+			gateLeft = held ? 0.f : ratchetGate;
+		}
+	}
 	if (gate && !held) {
 		gateLeft -= dt;
 		if (gateLeft <= 0.f)

@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Jonathan Davies (Raskeld Modular)
 //
 // Endebyrdnes's sequencer: sixteen steps of one note each, with velocity,
-// gate length and probability per step. Plain C++11, no Rack code, so it can
+// gate length, probability and ratchets per step. Plain C++11, no Rack code, so it can
 // be tested on its own (see test/test_endebyrdnes.cpp).
 #pragma once
 #include <cstdint>
@@ -13,6 +13,7 @@ const int MAX_STEPS = 16;
 const int NOTE_C4 = 48;          // note numbers: 12 per octave, C4 (0 V) is 48
 const int MIN_OCTAVE = 0, MAX_OCTAVE = 8;
 const float TRIGGER_SECONDS = 0.001f;
+const int MAX_RATCHET = 8;
 
 struct Step {
 	bool active = false;
@@ -20,6 +21,7 @@ struct Step {
 	float vel = 0.8f;   // 0 to 1: 0 to 10 V at VEL
 	float gate = 1.f;   // 0 to 1: this step's share of the GATE knob's length
 	float prob = 1.f;   // 0 to 1: chance that it plays
+	int ratchet = 1;    // 1 to MAX_RATCHET: how many times it sounds, evenly spaced, within its step
 };
 
 enum Mode { MODE_FORWARD, MODE_REVERSE, MODE_PINGPONG, MODE_RANDOM, MODE_WALK, NUM_MODES };
@@ -62,6 +64,10 @@ struct Player {
 	float sinceClock = 0.f;
 	float period = 0.125f;    // seconds between the last two clocks
 	bool seenClock = false;
+	// ratchets still to come in the current step
+	int ratchetsLeft = 0;
+	float ratchetWait = 0.f, ratchetGap = 0.f, ratchetGate = 0.f;
+	bool ratchetFull = false; // the last one holds until the next clock
 
 	void reset();                           // start again from the first step at the next clock
 	void stop();                            // drop the gate now

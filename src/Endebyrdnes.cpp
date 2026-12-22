@@ -14,7 +14,7 @@ struct Endebyrdnes : Module {
 	enum InputId { CLOCK_INPUT, RESET_INPUT, INPUTS_LEN };
 	enum OutputId { PITCH_OUTPUT, GATE_OUTPUT, TRIG_OUTPUT, VEL_OUTPUT, OUTPUTS_LEN };
 	enum LightId { RUN_LIGHT, LIGHTS_LEN };
-	enum Lane { LANE_VEL, LANE_GATE, LANE_PROB, NUM_LANES };
+	enum Lane { LANE_VEL, LANE_GATE, LANE_PROB, LANE_RATCHET, NUM_LANES };
 
 	Step steps[MAX_STEPS];
 	Player player;
@@ -63,6 +63,7 @@ struct Endebyrdnes : Module {
 			s.vel = fresh.vel;
 			s.gate = fresh.gate;
 			s.prob = fresh.prob;
+			s.ratchet = fresh.ratchet;
 		}
 	}
 
@@ -83,6 +84,7 @@ struct Endebyrdnes : Module {
 			s.vel = 0.4f + 0.6f * random::uniform();
 			s.gate = 1.f;
 			s.prob = 1.f;
+			s.ratchet = 1;
 		}
 	}
 
@@ -115,6 +117,7 @@ struct Endebyrdnes : Module {
 			json_object_set_new(j, "vel", json_real(s.vel));
 			json_object_set_new(j, "gate", json_real(s.gate));
 			json_object_set_new(j, "prob", json_real(s.prob));
+			json_object_set_new(j, "ratchet", json_integer(s.ratchet));
 			json_array_append_new(arr, j);
 		}
 		json_object_set_new(root, "steps", arr);
@@ -141,6 +144,8 @@ struct Endebyrdnes : Module {
 					s.gate = clamp((float) json_number_value(v), 0.f, 1.f);
 				if ((v = json_object_get(j, "prob")) && json_is_number(v))
 					s.prob = clamp((float) json_number_value(v), 0.f, 1.f);
+				if ((v = json_object_get(j, "ratchet")) && json_is_integer(v))
+					s.ratchet = clamp((int) json_integer_value(v), 1, MAX_RATCHET);
 				steps[i] = s;
 			}
 		}
@@ -190,6 +195,7 @@ int fontHandle() {
 
 // The pattern shown in the module browser, where there is no module.
 const int DEMO_NOTES[MAX_STEPS] = {48, -1, 51, -1, 55, 53, -1, 58, 48, -1, 55, -1, 51, 58, 55, 53};
+const int DEMO_RATCHETS[MAX_STEPS] = {1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 3, 1, 1, 1, 1, 4};
 
 // Remembers the module's state before an edit, and files the change for undo after it.
 struct EditScope {
@@ -260,6 +266,79 @@ struct DragSurface : OpaqueWidget {
 	}
 };
 
+// One of a step's 0-to-1 settings, for a slider in the step's menu.
+struct StepQuantity : Quantity {
+	Endebyrdnes* module = NULL;
+	int step = 0;
+	int field = 0; // 0 velocity, 1 gate, 2 probability
+	float& ref() {
+		Step& s = module->steps[step];
+		return field == 1 ? s.gate : (field == 2 ? s.prob : s.vel);
+	}
+	void setValue(float v) override { ref() = clamp(v, 0.f, 1.f); }
+	float getValue() override { return ref(); }
+	float getMinValue() override { return 0.f; }
+	float getMaxValue() override { return 1.f; }
+	float getDefaultValue() override { return field == 0 ? Step().vel : 1.f; }
+	float getDisplayValue() override { return getValue() * 100.f; }
+	void setDisplayValue(float v) override { setValue(v / 100.f); }
+	int getDisplayPrecision() override { return 3; }
+	std::string getLabel() override { return field == 1 ? "Gate" : (field == 2 ? "Probability" : "Velocity"); }
+	std::string getUnit() override { return "%"; }
+};
+
+struct StepSlider : ui::Slider {
+	StepSlider(Endebyrdnes* module, int step, int field) {
+		StepQuantity* q = new StepQuantity;
+		q->module = module;
+		q->step = step;
+		q->field = field;
+		quantity = q;
+		box.size.x = 190.f;
+	}
+	~StepSlider() { delete quantity; }
+};
+
+// Sits unseen in a step's menu: when the menu closes, whatever was changed
+// through it is filed as one edit for undo.
+struct MenuEdit : Widget {
+	EditScope* edit = NULL;
+	~MenuEdit() {
+		if (edit) {
+			if (APP->history)
+				edit->finish();
+			delete edit;
+		}
+	}
+};
+
+void openStepMenu(Endebyrdnes* module, int step) {
+	ui::Menu* menu = createMenu();
+	MenuEdit* holder = new MenuEdit;
+	holder->edit = new EditScope(module, "edit step");
+	holder->box.size = Vec(0.f, 0.f);
+	menu->addChild(holder);
+	menu->addChild(createMenuLabel(string::f("Step %d", step + 1)));
+	std::vector<std::string> hits;
+	hits.push_back("Off");
+	for (int i = 2; i <= MAX_RATCHET; i++)
+		hits.push_back(string::f("%d in the step", i));
+	menu->addChild(createIndexSubmenuItem("Ratchet", hits,
+		[=]() { return (size_t) (module->steps[step].ratchet - 1); },
+		[=](size_t i) { module->steps[step].ratchet = clamp((int) i + 1, 1, MAX_RATCHET); }));
+	for (int field = 0; field < 3; field++)
+		menu->addChild(new StepSlider(module, step, field));
+	menu->addChild(new MenuSeparator);
+	menu->addChild(createMenuItem("Reset this step's settings", "", [=]() {
+		Step fresh, &s = module->steps[step];
+		s.vel = fresh.vel;
+		s.gate = fresh.gate;
+		s.prob = fresh.prob;
+		s.ratchet = fresh.ratchet;
+	}));
+	menu->addChild(createMenuItem("Remove note", "", [=]() { module->steps[step].active = false; }, !module->steps[step].active));
+}
+
 struct GridDisplay : DragSurface {
 	bool erasing = false;
 	const char* editName() override { return "edit notes"; }
@@ -273,7 +352,7 @@ struct GridDisplay : DragSurface {
 		Step& s = module->steps[column(pos)];
 		int note = noteAt(pos);
 		if (button == GLFW_MOUSE_BUTTON_RIGHT) {
-			s.active = false;
+			openStepMenu(module, column(pos));
 			return;
 		}
 		// Clicking a note removes it; clicking anywhere else puts the step's note there.
@@ -359,14 +438,17 @@ struct GridDisplay : DragSurface {
 			bool active;
 			int note;
 			float prob = 1.f;
+			int hits = 1;
 			if (module) {
 				active = module->steps[c].active;
 				note = module->steps[c].note;
 				prob = module->steps[c].prob;
+				hits = clamp(module->steps[c].ratchet, 1, MAX_RATCHET);
 			}
 			else {
 				active = DEMO_NOTES[c] >= 0;
 				note = DEMO_NOTES[c];
+				hits = DEMO_RATCHETS[c];
 			}
 			if (!active)
 				continue;
@@ -378,19 +460,22 @@ struct GridDisplay : DragSurface {
 			float x = c * COL_W + 2.5f, w = COL_W - 4.f;
 			if (rel >= 0 && rel < 12) {
 				float y = (11 - rel) * ROW_H + 2.5f;
+				// a ratcheted step is drawn cut into as many pieces as it sounds
 				nvgBeginPath(vg);
-				nvgRoundedRect(vg, x, y, w, ROW_H - 4.f, 2.f);
+				float gap = hits > 4 ? 1.f : 1.5f, piece = (w - gap * (hits - 1)) / hits;
+				for (int k = 0; k < hits; k++)
+					nvgRoundedRect(vg, x + k * (piece + gap), y, piece, ROW_H - 4.f, hits > 1 ? 1.f : 2.f);
 				if (prob < 1.f) {
 					// a step that may not play is drawn hollow
 					nvgStrokeColor(vg, col);
-					nvgStrokeWidth(vg, 1.5f);
+					nvgStrokeWidth(vg, hits > 1 ? 1.f : 1.5f);
 					nvgStroke(vg);
 				}
 				else {
 					nvgFillColor(vg, col);
 					nvgFill(vg);
 				}
-				if (!inScale(note, scale, root)) {
+				if (!inScale(note, scale, root) && hits == 1) {
 					// not in the scale: a mark showing which way it will be pulled
 					int to = snapToScale(note, scale, root);
 					nvgBeginPath(vg);
@@ -430,6 +515,7 @@ struct GridDisplay : DragSurface {
 struct LaneDisplay : DragSurface {
 	const char* editName() override { return "edit step lane"; }
 
+	bool ratchets() { return module && module->lane == Endebyrdnes::LANE_RATCHET; }
 	float& value(Step& s) {
 		return module->lane == Endebyrdnes::LANE_GATE ? s.gate : (module->lane == Endebyrdnes::LANE_PROB ? s.prob : s.vel);
 	}
@@ -438,6 +524,10 @@ struct LaneDisplay : DragSurface {
 			return;
 		Step& s = module->steps[clamp((int) (pos.x / COL_W), 0, MAX_STEPS - 1)];
 		float v = clamp(1.f - (pos.y - 2.f) / (box.size.y - 4.f), 0.f, 1.f);
+		if (ratchets()) {
+			s.ratchet = clamp((int) std::ceil(v * MAX_RATCHET), 1, MAX_RATCHET);
+			return;
+		}
 		value(s) = v > 0.97f ? 1.f : (v < 0.03f ? 0.f : v);
 	}
 	void press(Vec pos, int button) override {
@@ -445,7 +535,10 @@ struct LaneDisplay : DragSurface {
 			// back to what a fresh step has
 			Step& s = module->steps[clamp((int) (pos.x / COL_W), 0, MAX_STEPS - 1)];
 			Step fresh;
-			value(s) = module->lane == Endebyrdnes::LANE_VEL ? fresh.vel : 1.f;
+			if (ratchets())
+				s.ratchet = fresh.ratchet;
+			else
+				value(s) = module->lane == Endebyrdnes::LANE_VEL ? fresh.vel : 1.f;
 			return;
 		}
 		set(pos);
@@ -462,8 +555,12 @@ struct LaneDisplay : DragSurface {
 		for (int c = 0; c < MAX_STEPS; c++) {
 			float v = 0.8f;
 			bool active = true;
+			int hits = 0; // above 0 on the ratchet lane: that many blocks
 			if (module) {
-				v = value(module->steps[c]);
+				if (ratchets())
+					hits = clamp(module->steps[c].ratchet, 1, MAX_RATCHET);
+				else
+					v = value(module->steps[c]);
 				active = module->steps[c].active;
 			}
 			else {
@@ -480,7 +577,13 @@ struct LaneDisplay : DragSurface {
 			if (c >= length)
 				col = nvgRGB(0x33, 0x32, 0x2e);
 			nvgBeginPath(vg);
-			nvgRoundedRect(vg, x, 2.f + full - h, w, h, 1.5f);
+			if (hits > 0) {
+				float each = full / MAX_RATCHET;
+				for (int k = 0; k < hits; k++)
+					nvgRect(vg, x, 2.f + full - (k + 1) * each + 0.5f, w, each - 1.f);
+			}
+			else
+				nvgRoundedRect(vg, x, 2.f + full - h, w, h, 1.5f);
 			nvgFillColor(vg, col);
 			nvgFill(vg);
 		}
@@ -731,14 +834,14 @@ struct EndebyrdnesWidget : ModuleWidget {
 		grid->box.size = Vec(WIDTH, GRID_H);
 		addChild(grid);
 
-		static const char* const tabNames[3] = {"VEL", "GATE", "PROB"};
-		for (int i = 0; i < 3; i++) {
+		static const char* const tabNames[4] = {"VEL", "GATE", "PROB", "RATCHET"};
+		for (int i = 0; i < 4; i++) {
 			LaneTab* tab = new LaneTab;
 			tab->module = module;
 			tab->lane = i;
 			tab->text = tabNames[i];
 			tab->box.pos = Vec(LEFT + i * (TAB_W + 4.f), TAB_Y);
-			tab->box.size = Vec(TAB_W, TAB_H);
+			tab->box.size = Vec(i == 3 ? 64.f : TAB_W, TAB_H);
 			addChild(tab);
 		}
 		LaneDisplay* lane = new LaneDisplay;
@@ -839,6 +942,28 @@ struct EndebyrdnesWidget : ModuleWidget {
 		m->fromJson(saved);
 		json_decref(saved);
 		check(m->steps[3].active && m->steps[3].note == NOTE_C4 + 12 && !m->steps[2].active && m->length() == 4, "saved and loaded, the pattern comes back");
+		// ratchets: step 1 sounds three times
+		m->params[Endebyrdnes::RUN_PARAM].setValue(1.f);
+		m->steps[0].ratchet = 3;
+		m->player.reset();
+		int ratchetTrigs = 0;
+		lastTrig = false;
+		for (int clock = 0; clock < 5; clock++) {
+			for (int i = 0; i < 4800; i++) {
+				m->inputs[Endebyrdnes::CLOCK_INPUT].setVoltage(i < 480 ? 10.f : 0.f);
+				m->process(args);
+				bool trig = m->outputs[Endebyrdnes::TRIG_OUTPUT].getVoltage() > 5.f;
+				if (clock == 4)
+					ratchetTrigs += trig && !lastTrig;
+				lastTrig = trig;
+			}
+		}
+		check(m->player.current == 0 && ratchetTrigs == 3, string::f("a step with three ratchets fires TRIG three times (%d)", ratchetTrigs).c_str());
+		saved = m->toJson();
+		m->steps[0].ratchet = 1;
+		m->fromJson(saved);
+		json_decref(saved);
+		check(m->steps[0].ratchet == 3, "ratchets are saved and loaded");
 		m->onReset();
 		m->params[Endebyrdnes::RUN_PARAM].setValue(1.f);
 		m->params[Endebyrdnes::STEPS_PARAM].setValue(16.f);
@@ -859,7 +984,7 @@ struct EndebyrdnesWidget : ModuleWidget {
 			m->clearSequence();
 			edit.finish();
 		}));
-		menu->addChild(createMenuItem("Reset velocity, gate and probability", "", [=]() {
+		menu->addChild(createMenuItem("Reset velocity, gate, probability and ratchets", "", [=]() {
 			EditScope edit(m, "reset step properties");
 			m->resetStepProperties();
 			edit.finish();

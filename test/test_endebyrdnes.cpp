@@ -173,6 +173,60 @@ int main() {
 		for (int i = 0; i < 200; i++) { p.clock(steps, 1, MODE_FORWARD, 0, 0, 0.5f); if (p.trigger()) played++; run(p, 0.002f); }
 		check(played == 200, "at full, always");
 	}
+	// ---- ratchets
+	{
+		Step steps[MAX_STEPS];
+		steps[0].active = steps[1].active = true;
+		steps[1].ratchet = 4;
+		Player p;
+		// Counts gates and triggers starting over `seconds`, and notes when each trigger began.
+		struct Count { int gates, trigs; std::vector<float> at; bool gateAtEnd; };
+		auto watch = [&](float seconds) {
+			Count c = {0, 0, {}, false};
+			bool g = p.gate, t = p.trigger();
+			if (g) c.gates++;
+			if (t) { c.trigs++; c.at.push_back(0.f); }
+			for (int i = 0; i < (int) (seconds * SR); i++) {
+				p.process(1.f / SR);
+				if (p.gate && !g) c.gates++;
+				if (p.trigger() && !t) { c.trigs++; c.at.push_back((i + 1) / SR); }
+				g = p.gate;
+				t = p.trigger();
+			}
+			c.gateAtEnd = p.gate;
+			return c;
+		};
+		p.clock(steps, 2, MODE_FORWARD, 0, 0, 0.5f);
+		run(p, 0.1f);
+		p.clock(steps, 2, MODE_FORWARD, 0, 0, 0.5f); // step 2, four ratchets, clocks 0.1 s apart
+		Count c = watch(0.0999f);
+		check(c.gates == 4 && c.trigs == 4, "a step with four ratchets gives four gates and four triggers");
+		check(c.at.size() == 4 && near(c.at[1], 0.025f, 0.0005f) && near(c.at[2], 0.05f, 0.0005f) && near(c.at[3], 0.075f, 0.0005f),
+		      "the ratchets are evenly spaced across the step");
+		check(!c.gateAtEnd, "at half length the last ratchet's gate is down before the next clock");
+		run(p, 0.0001f);
+		p.clock(steps, 2, MODE_FORWARD, 0, 0, 0.5f);
+		c = watch(0.0999f);
+		check(c.gates == 1 && c.trigs == 1, "the next step, with no ratchets, sounds once");
+		run(p, 0.0001f);
+		p.clock(steps, 2, MODE_FORWARD, 0, 0, 1.f); // ratchets at full length
+		c = watch(0.0999f);
+		check(c.gates == 4 && c.trigs == 4 && c.gateAtEnd && p.held, "at full length the ratchets still sound apart, and the last holds into the next step");
+		run(p, 0.0001f);
+		p.clock(steps, 2, MODE_FORWARD, 0, 0, 0.5f);
+		run(p, 0.1f);
+		p.clock(steps, 2, MODE_FORWARD, 0, 0, 0.5f); // ratchets again, but the next clock comes early
+		run(p, 0.03f);
+		p.clock(steps, 2, MODE_FORWARD, 0, 0, 0.5f);
+		c = watch(0.2f);
+		check(c.trigs == 1, "a clock that comes early cuts the ratchets short");
+		steps[1].ratchet = 99;
+		steps[1].prob = 0.f;
+		p.clock(steps, 2, MODE_FORWARD, 0, 0, 0.5f);
+		c = watch(0.1f);
+		check(c.trigs == 0, "a step that does not play has no ratchets either");
+	}
+
 	std::printf("%d checks, %d failed\n", checks, failures);
 	return failures ? 1 : 0;
 }
