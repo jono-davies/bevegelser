@@ -848,18 +848,18 @@ void TimelineDisplay::drawLanes(NVGcontext* vg) {
 	int64_t len = scopeLen();
 	float bottom = LANES_Y + LANE_H * PANEL_LANES;
 
-	// The linoprint tree, pale and very faint, behind the lanes. The main module
-	// shows its branches; an expander shows the trunks further down the print.
+	// The linoprint tree, pale and very faint, behind the lanes: the whole print,
+	// as tall as the lanes, against their right-hand edge.
 	std::shared_ptr<window::Image> tree = APP->window->loadImage(asset::plugin(pluginInstance, "res/bevegelser-tree.png"));
 	if (tree && tree->handle >= 0) {
 		int iw = 0, ih = 0;
 		nvgImageSize(vg, tree->handle, &iw, &ih);
 		if (iw > 0 && ih > 0) {
-			float ph = TL_W * ih / iw;
-			float from = laneOffset == 0 ? 0.14f : 0.52f; // how far down the print the top of the lanes is
+			float ph = bottom - LANES_Y, pw = ph * iw / ih;
+			float px = TL_X + TL_W - pw;
 			nvgBeginPath(vg);
-			nvgRect(vg, TL_X, LANES_Y, TL_W, bottom - LANES_Y);
-			nvgFillPaint(vg, nvgImagePattern(vg, TL_X, LANES_Y - from * ph, TL_W, ph, 0.f, tree->handle, TREE_STRENGTH));
+			nvgRect(vg, px, LANES_Y, pw, ph);
+			nvgFillPaint(vg, nvgImagePattern(vg, px, LANES_Y, pw, ph, 0.f, tree->handle, TREE_STRENGTH));
 			nvgFill(vg);
 		}
 	}
