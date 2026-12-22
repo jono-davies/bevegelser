@@ -680,7 +680,7 @@ struct HearmLabels : TransparentWidget {
 		nvgFontSize(vg, 6.2f);
 		nvgTextLetterSpacing(vg, 2.2f);
 		nvgFillColor(vg, ash);
-		nvgText(vg, end + 8.f, 21.f, "DRUMS", NULL);
+		nvgText(vg, end + 8.f, 21.f, "DRUM ENGINE", NULL);
 		nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_BASELINE);
 		nvgText(vg, PANEL_W - 14.f, 21.f, "RASKELD MODULAR", NULL);
 
