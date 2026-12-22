@@ -849,7 +849,7 @@ void TimelineDisplay::drawLanes(NVGcontext* vg) {
 	float bottom = LANES_Y + LANE_H * PANEL_LANES;
 
 	// The linoprint tree, pale and very faint, behind the lanes: the whole print,
-	// as tall as the lanes, against their right-hand edge.
+	// as tall as the lanes, against their right-hand edge, and a second on the left.
 	std::shared_ptr<window::Image> tree = APP->window->loadImage(asset::plugin(pluginInstance, "res/bevegelser-tree.png"));
 	if (tree && tree->handle >= 0) {
 		int iw = 0, ih = 0;
@@ -861,6 +861,18 @@ void TimelineDisplay::drawLanes(NVGcontext* vg) {
 			nvgRect(vg, px, LANES_Y, pw, ph);
 			nvgFillPaint(vg, nvgImagePattern(vg, px, LANES_Y, pw, ph, 0.f, tree->handle, TREE_STRENGTH));
 			nvgFill(vg);
+			// and again on the left: mirrored, half as big again and set lower, so
+			// the two do not match and its foot runs off the bottom of the lanes
+			const float grow = 1.5f, down = 46.f, inset = -26.f;
+			nvgSave(vg);
+			nvgIntersectScissor(vg, TL_X, LANES_Y, TL_W, bottom - LANES_Y);
+			nvgTranslate(vg, TL_X + inset + pw * grow, LANES_Y + down);
+			nvgScale(vg, -1.f, 1.f);
+			nvgBeginPath(vg);
+			nvgRect(vg, 0.f, 0.f, pw * grow, ph * grow);
+			nvgFillPaint(vg, nvgImagePattern(vg, 0.f, 0.f, pw * grow, ph * grow, 0.f, tree->handle, TREE_STRENGTH));
+			nvgFill(vg);
+			nvgRestore(vg);
 		}
 	}
 
