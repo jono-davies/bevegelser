@@ -353,6 +353,74 @@ static void testOverload() {
 	check(overload(1.f, 0.5f) > overload(1.f, 0.2f), "mix: more OVERLOAD, more lift");
 }
 
+// How loud a steady sine comes out of the mix's band-pass, against how loud it went in.
+static float through(float hz, float filter, float width, float sr = SR) {
+	BandPass b;
+	double in = 0, out = 0;
+	int n = (int) sr;
+	for (int i = 0; i < n; i++) {
+		float x = std::sin(6.2831853f * hz * i / sr);
+		float y = b.process(x, filter, width, sr);
+		if (i >= n / 2) { in += (double) x * x; out += (double) y * y; }
+	}
+	return (float) std::sqrt(out / in);
+}
+
+static void testBandPass() {
+	check(near(bandCentreHz(0.f), 20.f, 1e-3f) && near(bandCentreHz(0.5f), 640.f, 0.1f) && near(bandCentreHz(1.f), 20480.f, 5.f), "band-pass: FILTER runs from 20 Hz to 20.48 kHz, 640 Hz in the middle");
+	check(near(bandCentreHz(0.6f) / bandCentreHz(0.5f), 2.f, 1e-3f), "band-pass: a tenth of the knob, or 1 V of CV, is an octave");
+	check(bandCentreHz(-2.f) == bandCentreHz(0.f) && bandCentreHz(5.f) == bandCentreHz(1.f), "band-pass: beyond the knob's ends it is held there");
+	check(near(bandOctaves(0.f), 0.5f, 1e-5f) && near(bandOctaves(1.f), 12.f, 1e-3f) && bandOctaves(0.6f) > bandOctaves(0.5f), "band-pass: WIDTH runs from half an octave to twelve");
+
+	// Wide open, nothing is touched.
+	BandPass open;
+	Rng r;
+	r.seed(4u);
+	bool exact = true;
+	for (int i = 0; i < 2000; i++) {
+		float x = 5.f * r.bipolar();
+		exact = exact && open.process(x, 0.3f, 1.f, SR) == x;
+	}
+	check(exact, "band-pass: with WIDTH at full, what goes in comes out exactly");
+
+	// Narrow, at 640 Hz: that pitch passes, and those far either side do not.
+	float at = through(640.f, 0.5f, 0.2f), below = through(80.f, 0.5f, 0.2f), above = through(5120.f, 0.5f, 0.2f);
+	check(at > 0.8f && at < 1.3f, "band-pass: a narrow band passes its own pitch about as loud as it came");
+	bool level = true;
+	for (float w = 0.f; w < 0.9f; w += 0.05f) {
+		float g = through(640.f, 0.5f, w);
+		level = level && g > 0.8f && g < 1.3f;
+	}
+	check(level, "band-pass: at any width, the middle of the band comes out within a few dB of what went in");
+	check(below < 0.05f * at && above < 0.05f * at, "band-pass: and holds back what is three octaves either side");
+	// Moving the centre moves what passes.
+	check(through(80.f, 0.2f, 0.2f) > 0.7f && through(640.f, 0.2f, 0.2f) < 0.05f, "band-pass: FILTER moves the band (at 0.2 it sits at 80 Hz)");
+	check(through(5120.f, 0.8f, 0.2f) > 0.7f && through(640.f, 0.8f, 0.2f) < 0.05f, "band-pass: and up (at 0.8 it sits at 5.12 kHz)");
+	// Wider lets more through.
+	float narrow = through(160.f, 0.5f, 0.1f), mid = through(160.f, 0.5f, 0.5f), wide = through(160.f, 0.5f, 0.85f);
+	check(narrow < mid && mid < wide && wide > 0.9f && wide < 1.1f, "band-pass: WIDTH lets more through as it opens, two octaves from the centre");
+	// The last tenth of the knob fades it out.
+	float nearly = through(40.f, 0.9f, 0.95f), justUnder = through(40.f, 0.9f, 0.999f);
+	check(through(40.f, 0.9f, 0.9f) < nearly && nearly < justUnder && near(justUnder, 1.f, 0.02f), "band-pass: the top of WIDTH fades the filter out, with no jump at the end");
+
+	// Swept as fast as CV can sweep it, at any engine rate, it stays sane.
+	bool sane = true;
+	float most = 0.f;
+	for (float sr : {44100.f, 48000.f, 192000.f}) {
+		BandPass b;
+		for (int i = 0; i < 20000; i++) {
+			float y = b.process(5.f * r.bipolar(), 0.5f + 0.7f * r.bipolar(), 0.5f + 0.7f * r.bipolar(), sr);
+			sane = sane && std::isfinite(y);
+			most = std::max(most, std::fabs(y));
+		}
+	}
+	check(sane && most < 60.f, "band-pass: swept at random every sample, at any rate, it stays finite and in bounds");
+	BandPass z;
+	for (int i = 0; i < 100; i++) z.process(3.f, 0.5f, 0.3f, SR);
+	z.reset();
+	check(z.process(0.f, 0.5f, 0.3f, SR) == 0.f, "band-pass: reset empties it");
+}
+
 static void testPan() {
 	float l = 0.f, r = 0.f;
 	panGains(0.f, l, r);
@@ -842,6 +910,7 @@ int main(int argc, char** argv) {
 	testDamage();
 	testOverload();
 	testPan();
+	testBandPass();
 	testLoop();
 	testDuck();
 	testSequencer();

@@ -199,6 +199,21 @@ struct Sequencer {
 // two sides' power always adds up to the same.
 void panGains(float pan, float& left, float& right);
 
+// The mix's band-pass filter: a high-pass and a low-pass either side of a
+// centre, both growing resonant as the band narrows, with the level brought
+// back so that the middle of the band comes out about as loud as it went in.
+float bandCentreHz(float filter); // 0 to 1: 20 Hz to 20.48 kHz. That is ten octaves, so 10 V of CV across it is 1 V/oct
+float bandOctaves(float width);   // 0 to 1: how wide the band is, from half an octave to twelve
+
+struct BandPass {
+	Svf highPass, lowPass;
+	float setFilter = -1.f, setWidth = -1.f, lowHz = 0.f, highHz = 0.f, q = 0.707f, level = 1.f;
+	void reset() { highPass.reset(); lowPass.reset(); }
+	// One sample. With `width` at 1 everything passes exactly as it came; the
+	// last tenth of the knob fades the filter out, so reaching 1 makes no jump.
+	float process(float x, float filter, float width, float sampleRate);
+};
+
 // The mix output: a parallel overdrive on the sum, then a soft ceiling near 10 V.
 float overload(float volts, float amount);
 

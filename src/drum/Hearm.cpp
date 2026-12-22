@@ -516,6 +516,34 @@ void panGains(float pan, float& left, float& right) {
 	right = 1.41421356f * std::sin(angle);
 }
 
+float bandCentreHz(float filter) { return 20.f * std::pow(2.f, 10.f * clamp01(filter)); }
+float bandOctaves(float width) { return 0.5f * std::pow(24.f, clamp01(width)); }
+
+float BandPass::process(float x, float filter, float width, float sampleRate) {
+	filter = clamp01(filter);
+	width = clamp01(width);
+	if (filter != setFilter || width != setWidth) {
+		setFilter = filter;
+		setWidth = width;
+		float centre = bandCentreHz(filter), spread = std::pow(2.f, 0.5f * bandOctaves(width));
+		lowHz = centre / spread;
+		highHz = centre * spread;
+		q = 0.707f + 1.2f * (1.f - width) * (1.f - width);
+		// The resonance lifts the middle of the band; this brings it back to about what went in.
+		level = 1.f / (1.f + 0.6f * (q * q - 0.5f));
+	}
+	// It runs even while everything passes, so that narrowing it later starts from where the sound is.
+	highPass.set(lowHz, q, sampleRate);
+	highPass.process(x);
+	lowPass.set(highHz, q, sampleRate);
+	lowPass.process(highPass.high);
+	if (width >= 1.f)
+		return x;
+	float wet = level * lowPass.low;
+	float dry = width > 0.9f ? (width - 0.9f) * 10.f : 0.f;
+	return wet + dry * (x - wet);
+}
+
 float overload(float volts, float amount) {
 	amount = clamp01(amount);
 	if (amount > 0.f) {

@@ -60,7 +60,7 @@
     {
       "slug": "Hearm",
       "name": "Hearm",
-      "description": "Four industrial drum voices and a sequencer of four eight-step patterns, which can chain into one of 32 steps, to play them: a kick, a snare, a hat and a metal voice, each with its own overdrive and sample-rate reducer, accent, CV over tune, decay and character, a random loop that varies it from hit to hit and leaves hits out, an output of its own, a solo button, and a place in a stereo mix with an overload and ducking from the kick",
+      "description": "Four industrial drum voices and a sequencer of four eight-step patterns, which can chain into one of 32 steps, to play them: a kick, a snare, a hat and a metal voice, each with its own overdrive and sample-rate reducer, accent, CV over tune, decay and character, a random loop that varies it from hit to hit and leaves hits out, an output of its own, a solo button, and a place in a stereo mix with a band-pass filter, an overload and ducking from the kick",
       "tags": [
         "Drum",
         "Synth voice",

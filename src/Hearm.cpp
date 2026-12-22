@@ -25,6 +25,7 @@ struct Hearm : Module {
 		// the sequencer
 		RUN_PARAM, RATE_PARAM, ENUMS(PATTERN_PARAM, NUM_PATTERNS), ENUMS(STEP_PARAM, NUM_VOICES * NUM_STEPS),
 		CHAIN_PARAM,
+		FILTER_PARAM, WIDTH_PARAM, // the mix's band-pass
 		PARAMS_LEN
 	};
 	enum InputId {
@@ -32,6 +33,7 @@ struct Hearm : Module {
 		ENUMS(TUNE_INPUT, NUM_VOICES), ENUMS(DECAY_INPUT, NUM_VOICES), ENUMS(A_INPUT, NUM_VOICES),
 		RESET_INPUT,
 		CLOCK_INPUT, RUN_INPUT, RATE_INPUT, PREV_INPUT, NEXT_INPUT, PATTERN_INPUT, ENUMS(MUTE_INPUT, NUM_VOICES),
+		FILTER_INPUT,
 		INPUTS_LEN
 	};
 	enum OutputId { ENUMS(VOICE_OUTPUT, NUM_VOICES), MIX_OUTPUT, RIGHT_OUTPUT, OUTPUTS_LEN }; // MIX_OUTPUT is left, or mono
@@ -53,6 +55,11 @@ struct Hearm : Module {
 		std::string getUnit() override { return decaySeconds(kind(), getValue()) < 1.f ? " ms" : " s"; }
 	};
 
+	struct WidthQuantity : ParamQuantity {
+		std::string getDisplayValueString() override { return getValue() >= 1.f ? "Off" : string::f("%.1f", bandOctaves(getValue())); }
+		std::string getUnit() override { return getValue() >= 1.f ? "" : " octaves"; }
+	};
+
 	// Spread a little, as a kit is seen from the front: the hat to the right, the metal opposite it.
 	static constexpr float PAN_REST[NUM_VOICES] = {0.f, 0.1f, 0.35f, -0.35f};
 
@@ -61,6 +68,7 @@ struct Hearm : Module {
 	Voice voices[NUM_VOICES];
 	Loop loops[NUM_VOICES];
 	Duck duck;
+	BandPass bandLeft, bandRight; // the mix's filter; in mono the left one is used
 	dsp::SchmittTrigger triggers[NUM_VOICES], resetTrigger;
 	dsp::BooleanTrigger buttons[NUM_VOICES], newButtons[NUM_VOICES];
 
@@ -140,6 +148,11 @@ struct Hearm : Module {
 			"How far each kick pushes the other three voices down, in the mix and at their own outputs";
 		configParam(RECOVER_PARAM, 0.f, 1.f, 0.5f, "Duck recovery", " ms", 100.f, 20.f)->description =
 			"How long the others take to come back up after a kick";
+		configParam(FILTER_PARAM, 0.f, 1.f, 0.5f, "Mix filter centre", " Hz", 1024.f, 20.f)->description =
+			"Where the band-pass filter on the mix sits. It does nothing while WIDTH is at full";
+		configParam<WidthQuantity>(WIDTH_PARAM, 0.f, 1.f, 1.f, "Mix filter width")->description =
+			"How wide a band the filter lets through, growing resonant as it narrows. At full the filter is off";
+		configInput(FILTER_INPUT, "Mix filter centre CV (1 V/oct; 10 V is the whole knob)");
 		configSwitch(RUN_PARAM, 0.f, 1.f, 1.f, "Run", {"Stopped", "Running"});
 		std::vector<std::string> rates;
 		for (int i = 0; i < endeb::NUM_RATES; i++)
@@ -176,6 +189,8 @@ struct Hearm : Module {
 			loops[k].held = 0.f;
 		}
 		duck.reset();
+		bandLeft.reset();
+		bandRight.reset();
 		seq = Sequencer();
 		scaler = endeb::ClockScaler();
 		runMode = RUN_AUTO;
@@ -427,13 +442,16 @@ struct Hearm : Module {
 				right += gr * v;
 			}
 		}
+		// The mix: the band-pass, then the overload and its ceiling.
 		float amount = params[OVERLOAD_PARAM].getValue();
+		float centre = params[FILTER_PARAM].getValue() + inputs[FILTER_INPUT].getVoltage() * 0.1f;
+		float width = params[WIDTH_PARAM].getValue();
 		if (stereo) {
-			outputs[MIX_OUTPUT].setVoltage(overload(left, amount));
-			outputs[RIGHT_OUTPUT].setVoltage(overload(right, amount));
+			outputs[MIX_OUTPUT].setVoltage(overload(bandLeft.process(left, centre, width, args.sampleRate), amount));
+			outputs[RIGHT_OUTPUT].setVoltage(overload(bandRight.process(right, centre, width, args.sampleRate), amount));
 		}
 		else {
-			float v = overload(mono, amount);
+			float v = overload(bandLeft.process(mono, centre, width, args.sampleRate), amount);
 			outputs[MIX_OUTPUT].setVoltage(v);
 			outputs[RIGHT_OUTPUT].setVoltage(v);
 		}
@@ -511,11 +529,11 @@ struct PatternButton : VCVLightBezel<TAStepLight<>> {
 	}
 };
 
-// Where things sit, in pixels (the panel is 795 by 380). The sequencer is on
+// Where things sit, in pixels (the panel is 825 by 380). The sequencer is on
 // the left, 255 wide. Then each voice is a column 114 wide, three controls
 // across: the first two columns of knobs are its sound, the third is its
-// random loop. The mix has the narrow column at the right.
-const float PANEL_W = 795.f;
+// random loop. The mix has the column at the right, 100 wide, two knobs across.
+const float PANEL_W = 825.f;
 const float SEQ_W = 255.f;
 const float STEP_X = 61.f, STEP_DX = 26.f;             // the eight step buttons of a lane
 const float SEQ_SLOT[4] = {74.f, 126.f, 178.f, 230.f}; // the sequencer's jacks, under each pair of steps
@@ -525,8 +543,9 @@ const float SLOT_DX[3] = {21.f, 57.f, 93.f};
 const float NAME_Y = 42.5f;
 const float KNOB_Y[5] = {70.f, 106.f, 142.f, 178.f, 214.f};
 const float ROW_TRIG = 258.f, ROW_CV = 295.f, ROW_IO = 348.f;
-const float MIX_X = COLUMN_X + 4.f * COLUMN_W + 35.f, ROW_LEFT = 300.f; // the mix's two outputs are one above the other
-const float LOGO_Y = 205.f;
+const float MIX_X = COLUMN_X + 4.f * COLUMN_W + 50.f, ROW_LEFT = 300.f; // the mix's two outputs are one above the other
+const float MIX_DX = 23.f;                                             // its knobs sit this far either side of its middle
+const float LOGO_Y = 197.f;
 const float PRINT_STRENGTH = 0.11f;          // how visible the background print is, 0 to 1
 const float PRINT_TOP = 35.f, PRINT_BOTTOM = 310.f; // it stands whole between these, behind the voices' controls
 
@@ -669,9 +688,13 @@ struct HearmLabels : TransparentWidget {
 		nvgText(vg, MIX_X + 2.f, NAME_Y, "MIX", NULL);
 		nvgFontSize(vg, 6.4f);
 		nvgTextLetterSpacing(vg, 1.5f);
-		nvgText(vg, MIX_X + 0.75f, KNOB_Y[0] - 16.5f, "OVERLOAD", NULL);
-		nvgText(vg, MIX_X + 0.75f, KNOB_Y[1] - 16.5f, "DUCK", NULL);
-		nvgText(vg, MIX_X + 0.75f, KNOB_Y[2] - 16.5f, "RECOVER", NULL);
+		// in the order the sound meets them: the duck, the filter, the overload
+		nvgText(vg, MIX_X - MIX_DX + 0.75f, KNOB_Y[0] - 16.5f, "DUCK", NULL);
+		nvgText(vg, MIX_X + MIX_DX + 0.75f, KNOB_Y[0] - 16.5f, "RECOVER", NULL);
+		nvgText(vg, MIX_X - MIX_DX + 0.75f, KNOB_Y[1] - 16.5f, "FILTER", NULL);
+		nvgText(vg, MIX_X + MIX_DX + 0.75f, KNOB_Y[1] - 16.5f, "WIDTH", NULL);
+		nvgText(vg, MIX_X + 0.75f, KNOB_Y[2] - 16.5f, "OVERLOAD", NULL);
+		nvgText(vg, MIX_X + 0.75f, ROW_TRIG - 17.5f, "FILTER", NULL);
 		nvgFillColor(vg, ink);
 		nvgTextLetterSpacing(vg, 1.f);
 		nvgText(vg, MIX_X + 0.5f, ROW_LEFT - 17.5f, "L/MONO", NULL);
@@ -719,9 +742,12 @@ struct HearmWidget : ModuleWidget {
 			addInput(createInputCentered<PJ301MPort>(Vec(x + SLOT_DX[2], ROW_CV), module, Hearm::A_INPUT + k));
 			addOutput(createOutputCentered<PJ301MPort>(Vec(x + COLUMN_W / 2.f, ROW_IO), module, Hearm::VOICE_OUTPUT + k));
 		}
-		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(MIX_X, KNOB_Y[0]), module, Hearm::OVERLOAD_PARAM));
-		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(MIX_X, KNOB_Y[1]), module, Hearm::DUCK_PARAM));
-		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(MIX_X, KNOB_Y[2]), module, Hearm::RECOVER_PARAM));
+		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(MIX_X - MIX_DX, KNOB_Y[0]), module, Hearm::DUCK_PARAM));
+		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(MIX_X + MIX_DX, KNOB_Y[0]), module, Hearm::RECOVER_PARAM));
+		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(MIX_X - MIX_DX, KNOB_Y[1]), module, Hearm::FILTER_PARAM));
+		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(MIX_X + MIX_DX, KNOB_Y[1]), module, Hearm::WIDTH_PARAM));
+		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(MIX_X, KNOB_Y[2]), module, Hearm::OVERLOAD_PARAM));
+		addInput(createInputCentered<PJ301MPort>(Vec(MIX_X, ROW_TRIG), module, Hearm::FILTER_INPUT));
 		addOutput(createOutputCentered<PJ301MPort>(Vec(MIX_X, ROW_LEFT), module, Hearm::MIX_OUTPUT));
 		addOutput(createOutputCentered<PJ301MPort>(Vec(MIX_X, ROW_IO), module, Hearm::RIGHT_OUTPUT));
 
@@ -1247,6 +1273,37 @@ struct HearmWidget : ModuleWidget {
 		      "sequencer: the patterns and the one on show are saved with the patch and come back the same");
 		m->inputs[Hearm::CLOCK_INPUT].channels = 0;
 		m->inputs[Hearm::RESET_INPUT].channels = 0;
+
+		// The mix's band-pass. Narrow and set high, it holds the kick back; CV brings it down to where the kick is.
+		silence();
+		pulse(KICK, 9600);
+		float openKick = peak[NUM_VOICES], ownKick = peak[KICK];
+		m->params[Hearm::WIDTH_PARAM].setValue(0.2f);
+		m->params[Hearm::FILTER_PARAM].setValue(1.f);
+		silence();
+		pulse(KICK, 9600);
+		float heldBack = peak[NUM_VOICES];
+		check(heldBack < 0.1f * openKick, string::f("filter: narrow and set high, it holds the kick back in the mix (%.2f V, from %.2f V)", heldBack, openKick));
+		check(std::fabs(peak[KICK] - ownKick) < 1e-4f, "filter: the kick's own output is not filtered");
+		m->inputs[Hearm::FILTER_INPUT].channels = 1;
+		m->inputs[Hearm::FILTER_INPUT].setVoltage(-8.f);
+		silence();
+		pulse(KICK, 9600);
+		check(peak[NUM_VOICES] > 10.f * heldBack && peak[NUM_VOICES] > 0.3f * openKick, string::f("filter: 8 V down at its CV jack brings the band to the kick (%.2f V)", peak[NUM_VOICES]));
+		m->outputs[Hearm::MIX_OUTPUT].channels = 1;
+		m->outputs[Hearm::RIGHT_OUTPUT].channels = 1;
+		m->inputs[Hearm::FILTER_INPUT].setVoltage(0.f);
+		silence();
+		pulse(KICK, 9600);
+		check(peak[Hearm::MIX_OUTPUT] < 0.1f * openKick && peak[Hearm::RIGHT_OUTPUT] < 0.1f * openKick && peak[Hearm::RIGHT_OUTPUT] > 0.f, "filter: in stereo both sides are filtered");
+		m->outputs[Hearm::MIX_OUTPUT].channels = 0;
+		m->outputs[Hearm::RIGHT_OUTPUT].channels = 0;
+		m->inputs[Hearm::FILTER_INPUT].channels = 0;
+		m->params[Hearm::WIDTH_PARAM].setValue(1.f);
+		silence();
+		pulse(KICK, 9600);
+		check(std::fabs(peak[NUM_VOICES] - openKick) < 1e-4f, "filter: with WIDTH back at full the mix is as it was");
+		m->paramQuantities[Hearm::FILTER_PARAM]->reset();
 
 		// Everything at once, flat out.
 		silence();
