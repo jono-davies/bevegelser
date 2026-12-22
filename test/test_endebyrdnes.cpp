@@ -84,6 +84,7 @@ int main() {
 		p.clock(steps, 4, MODE_FORWARD, 0, 0, 0.5f);
 		check(p.current == 0, "shortened past where it is, forward starts again from the first step");
 		p.reset();
+		check(p.current == -1, "a reset puts it back as it began at once: no step is the current one");
 		p.clock(steps, 4, MODE_FORWARD, 0, 0, 0.5f);
 		check(p.current == 0, "after a reset the next clock plays the first step");
 		p.clock(steps, 4, MODE_FORWARD, 0, 0, 0.5f);

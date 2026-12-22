@@ -63,6 +63,7 @@ int snapToScale(int note, int scale, int root) {
 void Player::reset() {
 	restart = true;
 	pingDir = 1;
+	current = -1; // nothing has played yet: the display shows no playhead until the next clock
 }
 
 void Player::stop() {
