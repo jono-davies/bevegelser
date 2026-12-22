@@ -1413,6 +1413,28 @@ TEST(clock_stalled) {
 	CHECK(!r.e.clockStalled());
 }
 
+// A slow clock (one pulse every 1.5 s, slower than the half second that counts
+// as stopped before the tempo is known): each pulse moves on exactly one
+// pulse's worth, and once two have come it is not taken for stopped.
+TEST(slow_clock) {
+	Rig r(single(4));
+	r.samplesPerPulse = 72000;
+	r.e.setRunning(true);
+	r.run(2);
+	CHECK_EQ(r.e.position(), 24);
+	for (int k = 2; k < 6; k++) {
+		bool ticking = true;
+		for (int i = 0; i < r.samplesPerPulse - 1; i++) {
+			r.step(false);
+			ticking = ticking && !r.e.clockStalled();
+		}
+		CHECK(ticking);
+		CHECK(r.e.position() > 24 * (k - 1) && r.e.position() < 24 * k); // gliding towards the next pulse, never past it
+		r.step(true);
+		CHECK_EQ(r.e.position(), 24 * k);
+	}
+}
+
 TEST(empty_and_missing_song) {
 	Engine e;
 	EngineOutput out;
@@ -1478,6 +1500,7 @@ int main() {
 	RUN(seconds_per_tick);
 	RUN(run_and_clock_arriving_together);
 	RUN(clock_stalled);
+	RUN(slow_clock);
 	RUN(late_start_and_reset_pulses);
 	RUN(default_song);
 	RUN(expander_lanes);

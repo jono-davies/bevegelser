@@ -185,10 +185,18 @@ const char* rateName(int rate) {
 }
 
 bool ClockScaler::clock(int rate) {
-	if (!seen || stalled())
+	bool late = seen && stalled();
+	if (!seen || late)
 		stallEndAge = 0.f; // the first pulse after the clock was stopped
-	else if (since > 0.0005f && since < 10.f)
+	// The wait since the last pulse is the clock's time, unless the clock had
+	// stopped. With no time known yet, any wait is taken, so a clock slower
+	// than the half second that counts as stopped is still learnt. A wait far
+	// longer than the time known is taken for a stop once; if the next is as
+	// long, the clock is simply slower.
+	bool learn = seen && since > 0.0005f && since < 10.f && (!late || period <= 0.f || afterGap);
+	if (learn)
 		period = since;
+	afterGap = late && !learn;
 	seen = true;
 	since = 0.f;
 	return begin(rate);
