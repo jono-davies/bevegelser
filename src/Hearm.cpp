@@ -42,7 +42,8 @@ struct Hearm : Module {
 		WIDTH_INPUT,
 		INPUTS_LEN
 	};
-	enum OutputId { ENUMS(VOICE_OUTPUT, NUM_VOICES), MIX_OUTPUT, RIGHT_OUTPUT, OUTPUTS_LEN }; // MIX_OUTPUT is left, or mono
+	// MIX_OUTPUT is left, or mono. TRIG_OUTPUT: a pulse each time the voice is hit.
+	enum OutputId { ENUMS(VOICE_OUTPUT, NUM_VOICES), MIX_OUTPUT, RIGHT_OUTPUT, ENUMS(TRIG_OUTPUT, NUM_VOICES), OUTPUTS_LEN };
 	enum LightId {
 		ENUMS(HIT_LIGHT, NUM_VOICES), ENUMS(SOLO_LIGHT, NUM_VOICES),
 		RUN_LIGHT,
@@ -82,6 +83,7 @@ struct Hearm : Module {
 	Dropout dropouts[NUM_VOICES];
 	float faultShow = 0.f; // the most any fault has done since the light was last set
 	float sagShown = 0.f;  // the droop as it stands, for the meter
+	dsp::PulseGenerator trigPulses[NUM_VOICES]; // the voices' trigger outputs
 	BandPass bandLeft, bandRight; // the mix's filter; in mono the left one is used
 	dsp::SchmittTrigger triggers[NUM_VOICES], resetTrigger;
 	dsp::BooleanTrigger buttons[NUM_VOICES], newButtons[NUM_VOICES];
@@ -138,6 +140,8 @@ struct Hearm : Module {
 			configInput(DECAY_INPUT + k, name + " decay CV (10 V = the whole knob)");
 			configInput(A_INPUT + k, name + " " + string::lowercase(controlName(k, 0)) + " CV (10 V = the whole knob)");
 			configOutput(VOICE_OUTPUT + k, name + " alone, mono (plugging in takes it out of the mix)");
+			configOutput(TRIG_OUTPUT + k, name + " trigger: a 10 V pulse each time it is hit, by its TRIG jack, the sequencer or its button, "
+			             "once SKIP, the mutes and MISFIRE have had their say");
 			voices[k].kind = k;
 			voices[k].rng.seed(random::u32());
 
@@ -499,7 +503,9 @@ struct Hearm : Module {
 				sag.hit(k, accent);
 				if (k == KICK)
 					duck.hit(accent);
+				trigPulses[k].trigger(1e-3f);
 			}
+			outputs[TRIG_OUTPUT + k].setVoltage(trigPulses[k].process(args.sampleTime) ? 10.f : 0.f);
 			float v = voices[k].process(s, args.sampleRate) * sagging;
 			// a bad contact on the way out
 			float contact = dropouts[k].process(dropout, args.sampleRate);
@@ -627,6 +633,7 @@ const float LANE_NAME_X = 44.f;                        // lane names end here, l
 const float SEQ_TOP[3] = {165.f, 203.f, 243.f};        // RUN and SWING over the fifth and eighth steps, RATE midway
 const float COLUMN_X = 14.f + SEQ_W, COLUMN_W = 114.f;
 const float SLOT_DX[3] = {21.f, 57.f, 93.f};
+const float OUT_DX[2] = {39.f, 75.f}; // a voice's two outputs, side by side on its plate
 const float NAME_Y = 42.5f;
 const float KNOB_Y[5] = {70.f, 106.f, 142.f, 178.f, 214.f};
 const float ROW_TRIG = 258.f, ROW_CV = 295.f, ROW_IO = 348.f;
@@ -799,9 +806,10 @@ struct HearmLabels : TransparentWidget {
 				nvgFillColor(vg, bone);
 				nvgText(vg, x + SLOT_DX[i] + 0.75f, ROW_CV - 17.5f, cv[i].c_str(), NULL);
 			}
-			// the voice's own output, on its bone plate
+			// the voice's own two outputs, on its bone plate: its sound and its triggers
 			nvgFillColor(vg, ink);
-			nvgText(vg, x + COLUMN_W / 2.f + 0.5f, ROW_IO - 17.5f, upper(voiceName(k)).c_str(), NULL);
+			nvgText(vg, x + OUT_DX[0] + 0.75f, ROW_IO - 17.5f, "OUT", NULL);
+			nvgText(vg, x + OUT_DX[1] + 0.75f, ROW_IO - 17.5f, "TRIG", NULL);
 		}
 
 		nvgFillColor(vg, bone);
@@ -876,7 +884,8 @@ struct HearmWidget : ModuleWidget {
 			addInput(createInputCentered<PJ301MPort>(Vec(x + SLOT_DX[0], ROW_CV), module, Hearm::TUNE_INPUT + k));
 			addInput(createInputCentered<PJ301MPort>(Vec(x + SLOT_DX[1], ROW_CV), module, Hearm::DECAY_INPUT + k));
 			addInput(createInputCentered<PJ301MPort>(Vec(x + SLOT_DX[2], ROW_CV), module, Hearm::A_INPUT + k));
-			addOutput(createOutputCentered<PJ301MPort>(Vec(x + COLUMN_W / 2.f, ROW_IO), module, Hearm::VOICE_OUTPUT + k));
+			addOutput(createOutputCentered<PJ301MPort>(Vec(x + OUT_DX[0], ROW_IO), module, Hearm::VOICE_OUTPUT + k));
+			addOutput(createOutputCentered<PJ301MPort>(Vec(x + OUT_DX[1], ROW_IO), module, Hearm::TRIG_OUTPUT + k));
 		}
 		// The faults: the sag with its meter and REFILL under it, then the other two; below, the jack that
 		// scales all three and a light that shows when one is at work.
@@ -1042,6 +1051,45 @@ struct HearmWidget : ModuleWidget {
 			m->params[Hearm::HIT_PARAM + k].setValue(0.f);
 			check(peak[k] > 1.5f, name + ": the HIT button sounds it");
 		}
+
+		// The trigger outputs: one pulse of a millisecond for each hit that sounds, and none for a hit left out.
+		for (int k = 0; k < NUM_VOICES; k++) {
+			silence();
+			m->inputs[Hearm::TRIG_INPUT + k].channels = 1;
+			m->inputs[Hearm::TRIG_INPUT + k].setVoltage(0.f);
+			run(8);
+			int high = 0, rises = 0, others = 0;
+			bool was = false;
+			for (int i = 0; i < 2400; i++) {
+				m->inputs[Hearm::TRIG_INPUT + k].setVoltage(i < 480 ? 10.f : 0.f);
+				m->process(args);
+				args.frame++;
+				bool now = m->outputs[Hearm::TRIG_OUTPUT + k].getVoltage() == 10.f;
+				high += now ? 1 : 0;
+				rises += now && !was ? 1 : 0;
+				was = now;
+				for (int o = 0; o < NUM_VOICES; o++)
+					others += o != k && m->outputs[Hearm::TRIG_OUTPUT + o].getVoltage() != 0.f ? 1 : 0;
+			}
+			check(rises == 1 && high >= 47 && high <= 49 && others == 0,
+			      string::f("%s: a hit sends one pulse of a millisecond from its TRIG output, and from no other (%d pulses, %d samples)", voiceName(k), rises, high));
+			m->params[Hearm::SKIP_PARAM + k].setValue(1.f);
+			pulse(k, 2400);
+			bool skipped = peak[Hearm::TRIG_OUTPUT + k] == 0.f;
+			m->params[Hearm::HIT_PARAM + k].setValue(1.f);
+			run(2400);
+			m->params[Hearm::HIT_PARAM + k].setValue(0.f);
+			check(skipped && peak[Hearm::TRIG_OUTPUT + k] == 10.f, std::string(voiceName(k)) + ": a hit left out by SKIP sends no pulse; the HIT button sends one");
+			m->params[Hearm::SKIP_PARAM + k].setValue(0.f);
+			m->inputs[Hearm::TRIG_INPUT + k].channels = 0;
+		}
+		// soloed out, a voice is silent but its triggers still go out
+		silence();
+		m->params[Hearm::SOLO_PARAM + SNARE].setValue(1.f);
+		pulse(KICK, 2400);
+		check(peak[KICK] == 0.f && peak[Hearm::TRIG_OUTPUT + KICK] == 10.f, "a voice silenced by another's solo still sends its triggers");
+		m->params[Hearm::SOLO_PARAM + SNARE].setValue(0.f);
+		m->inputs[Hearm::TRIG_INPUT + KICK].channels = 0;
 
 		// Solo: with the snare soloed, the kick is silent everywhere and the snare is not.
 		silence();
