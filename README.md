@@ -303,6 +303,36 @@ On the right, the desk:
 
 While any strip's WOW is up, every strip is held back by the same 6 ms so that they stay in step. The module's menu also sets each send to be taken before or after the fader.
 
+## Brecan: three-band distortion
+
+The plugin's seventh module is a distortion, 30 HP wide. (The name is Old English: to break.) The sound is split into three bands and each is driven by a circuit of its own choosing; a band with no drive comes through untouched, so the low end can stay whole under a wrecked top. Round the three: a supply that can be starved, a feedback loop that sounds a note and follows 1 V/oct, and a follower that lets the playing, or another signal, move the drive. The full description, with what was measured, is in [brecan-spec.md](brecan-spec.md).
+
+| Control | Does |
+|---|---|
+| INPUT | Gain ahead of everything, -12 to +36 dB |
+| DRIVE | Drive for all three bands at once, added to each band's own. A new module starts with it at 30% |
+| SPLIT LOW, SPLIT HIGH | Where the bands divide: 40 to 800 Hz, and 800 Hz to 10 kHz. Each split falls at 48 dB an octave, and the three bands add up level |
+| LOW, MID, HIGH | Each band's own drive. At nothing (and with DRIVE at nothing) the band is not touched. The light beside it shows it clipping |
+| LEVEL | The band's share of the sum, from nothing to +6 dB |
+| The button under LEVEL | Steps through the band's circuit, named in red: WARM (soft and uneven, lows held back), HARD (flat-topped and tight), FUZZ (two stages, gated, spitting as a note dies) or FOLD (the wave turned back on itself, for single oscillators) |
+| SOLO | The band alone, driven sound only |
+| STARVE | Runs the supply down: squashed, then sputtering, then quiet passages cut out |
+| SAG | Loud playing pulls the supply down, and it blooms back after. The bar shows what is left of the supply |
+| AMOUNT | Feedback round the circuits. Low, it rings at a note; higher, it holds itself up and can be played with nothing coming in (from about 65% at the DRIVE a new module starts with, and from less with more drive) |
+| TUNE, and V/OCT | The loop's note, ±3 octaves around C4 (it starts at C3); 0 V at V/OCT is C4 with TUNE in the middle. The note is written under the knobs, red while the loop is on |
+| DAMP | How closely the loop is held to its note: open, a scream; closed, nearer a hum |
+| INVERT | Turns the loop over: an octave lower, and hollow |
+| ENV | How far the follower moves the drive. Right: loud playing drives harder. Left: it backs off, so a hit is clean and its tail is driven |
+| SPEED | How slowly the follower falls, 10 ms to 2 s |
+| SIDECHAIN | Another signal for the follower to listen to in place of the input |
+| MIX, OUTPUT | From the undriven sound to the driven, and the level out |
+| The row of CV jacks | Each is the CV for the knob at the top of its column, 10 V the whole knob. A negative voltage at a band's jack takes away from the DRIVE for all |
+| ENV (output) | The follower's own voltage, 0 to 10 V |
+
+The loop is held in tune by listening to itself: in its tests every C from C1 to C6 is within 1.2 cents in all four circuits. In FUZZ, which lets go of anything quiet, the loop wants a note to wake it.
+
+Every circuit runs at 4 times the sample rate; the module's menu has 2 times (lighter) and 8 times (cleanest, for high sounds driven hard). The module holds the sound back by 16 samples. One cable, in IN L, makes it mono and both outputs carry the same. None of its amounts has been tuned by ear yet.
+
 ## Layout
 
 | Path | Contents |
@@ -323,7 +353,9 @@ While any strip's WOW is up, every strip is held back by the same 6 ms so that t
 | `src/Resonans.cpp` | The Resonans module: panel and jacks |
 | `src/mixer/` | Blandan's mixer. No Rack dependencies; unit-tested in `test/test_blandan.cpp` |
 | `src/Blandan.cpp` | The Blandan module: panel, jacks, scenes, menus |
-| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/Hearm.svg`, `res/Resonans.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
+| `src/drive/` | Brecan's distortion. No Rack dependencies; unit-tested in `test/test_brecan.cpp` |
+| `src/Brecan.cpp` | The Brecan module: panel, jacks, menu |
+| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
 | `res/bevegelser-tree.png` | The linoprint behind Bevegelser's lanes (by Jonathan Davies), prepared and drawn the same way |
 | `res/endebyrdnes-landscape.png` | The linoprint behind Endebyrdnes's grid (by Jonathan Davies), prepared and drawn the same way |
 | `res/hearm-bird.png` | The linoprint behind Hearm's panel (by Jonathan Davies), prepared and drawn the same way |

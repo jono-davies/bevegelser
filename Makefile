@@ -22,6 +22,7 @@ SOURCES += $(wildcard src/seq/*.cpp)
 SOURCES += $(wildcard src/drum/*.cpp)
 SOURCES += $(wildcard src/resonator/*.cpp)
 SOURCES += $(wildcard src/mixer/*.cpp)
+SOURCES += $(wildcard src/drive/*.cpp)
 
 DISTRIBUTABLES += res
 DISTRIBUTABLES += $(wildcard LICENSE*)

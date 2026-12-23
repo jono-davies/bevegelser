@@ -11,4 +11,5 @@ void init(Plugin* p) {
 	p->addModel(modelHearm);
 	p->addModel(modelResonans);
 	p->addModel(modelBlandan);
+	p->addModel(modelBrecan);
 }

@@ -89,6 +89,17 @@
         "Effect",
         "Distortion"
       ]
+    },
+    {
+      "slug": "Brecan",
+      "name": "Brecan",
+      "description": "A distortion in three bands. Each band has its own circuit (warm, hard, fuzz or fold), its own drive with a CV input, level and solo, and a band with no drive comes through untouched, so the low end can be left clean under a wrecked top. Round them: a supply that can be starved and that sags under loud playing, a feedback loop that sounds a note and follows 1 V/oct, and an envelope follower with a sidechain that moves the drive",
+      "tags": [
+        "Distortion",
+        "Effect",
+        "Waveshaper",
+        "Dynamics"
+      ]
     }
   ]
 }

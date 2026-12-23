@@ -8,7 +8,7 @@ BUILD := build
 ENGINE_SRC := ../src/core/Compiled.cpp ../src/core/Engine.cpp
 ENGINE_HDR := $(wildcard ../src/core/*.hpp) check.hpp
 
-all: engine json guthan endebyrdnes hearm resonans blandan
+all: engine json guthan endebyrdnes hearm resonans blandan brecan
 
 engine: $(BUILD)/test_engine
 	./$(BUILD)/test_engine
@@ -60,7 +60,14 @@ $(BUILD)/test_blandan: test_blandan.cpp ../src/mixer/Blandan.cpp ../src/mixer/Bl
 	@mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) -o $@ test_blandan.cpp ../src/mixer/Blandan.cpp
 
+brecan: $(BUILD)/test_brecan
+	./$(BUILD)/test_brecan
+
+$(BUILD)/test_brecan: test_brecan.cpp ../src/drive/Brecan.cpp ../src/drive/Brecan.hpp
+	@mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) -o $@ test_brecan.cpp ../src/drive/Brecan.cpp
+
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all engine json guthan endebyrdnes hearm resonans blandan clean
+.PHONY: all engine json guthan endebyrdnes hearm resonans blandan brecan clean
