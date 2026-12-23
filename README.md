@@ -295,7 +295,7 @@ On the right, the desk:
 | WEAR, and its CV | How much of every strip's drift, wow, heat and dirt is let through. At nothing the desk is clean whatever the strips say |
 | BLEED | The top of each strip's sound leaks into the strips either side, so a muted strip is not quite silent |
 | SAG | The desk's supply gives way under a loud mix, and comes back when it is quiet. The bar under the knob shows it |
-| SEND A, SEND B, RETURN A, RETURN B | Two stereo sends and their returns, each return with a LEVEL. A return's left jack alone goes to both sides |
+| SEND A, SEND B, RETURN A, RETURN B | Two stereo sends and their returns. A return's left jack alone goes to both sides. Each return has a LEVEL, and a CV jack beside it that works as a VCA over the knob: 0 V shuts the return, 10 V is all the knob gives, so a loop that is feeding back can be closed with a gate or an envelope |
 | SCENE, STORE, GLIDE, and CV | Eight stored mixes. STORE writes the desk to the scene shown; turning SCENE, or a voltage at its jack (1 V a scene), moves the faders and knobs themselves to the mix there over the GLIDE time. A voltage between two scenes gives the mix between them |
 | DUCK | Everything else dips under one strip, chosen in the module's menu |
 | OVERLOAD | The mix driven into a soft limit |

@@ -22,6 +22,7 @@ struct Blandan : Module {
 	};
 	enum InputId {
 		WEAR_INPUT = STRIPS * STRIP_INPUTS, RETURN_A_L_INPUT, RETURN_A_R_INPUT, RETURN_B_L_INPUT, RETURN_B_R_INPUT, SCENE_INPUT,
+		RETURN_A_CV_INPUT, RETURN_B_CV_INPUT, // added later, so at the end: patches made before keep their cables
 		INPUTS_LEN
 	};
 	enum OutputId { SEND_A_L_OUTPUT, SEND_A_R_OUTPUT, SEND_B_L_OUTPUT, SEND_B_R_OUTPUT, LEFT_OUTPUT, RIGHT_OUTPUT, OUTPUTS_LEN };
@@ -129,6 +130,8 @@ struct Blandan : Module {
 		configInput(RETURN_B_L_INPUT, "Return B left (alone: to both sides)");
 		configInput(RETURN_B_R_INPUT, "Return B right");
 		configInput(SCENE_INPUT, "Scene CV (1 V a scene; between two, a mix between them)");
+		configInput(RETURN_A_CV_INPUT, "Return A level CV (0 to 10 V; 0 V shuts it)");
+		configInput(RETURN_B_CV_INPUT, "Return B level CV (0 to 10 V; 0 V shuts it)");
 		configOutput(SEND_A_L_OUTPUT, "Send A left");
 		configOutput(SEND_A_R_OUTPUT, "Send A right");
 		configOutput(SEND_B_L_OUTPUT, "Send B left");
@@ -204,8 +207,6 @@ struct Blandan : Module {
 		d.wear = clamp(params[WEAR_PARAM].getValue() + inputs[WEAR_INPUT].getVoltage() * 0.1f, 0.f, 1.f);
 		d.bleed = params[BLEED_PARAM].getValue();
 		d.sag = params[SAG_PARAM].getValue();
-		d.returnA = params[RETURN_A_PARAM].getValue();
-		d.returnB = params[RETURN_B_PARAM].getValue();
 		d.duck = params[DUCK_PARAM].getValue();
 		d.overload = params[OVERLOAD_PARAM].getValue();
 		d.master = params[MASTER_PARAM].getValue();
@@ -241,6 +242,10 @@ struct Blandan : Module {
 			Input& right = inputs[RETURN_A_R_INPUT + 2 * which];
 			frame.returns[which][0] = left.getVoltageSum();
 			frame.returns[which][1] = right.isConnected() ? right.getVoltageSum() : frame.returns[which][0];
+			// Its level, with a VCA over it as the strips have: read every sample, so an envelope does not step.
+			Input& vca = inputs[RETURN_A_CV_INPUT + which];
+			float open = vca.isConnected() ? clamp(vca.getVoltage() * 0.1f, 0.f, 1.f) : 1.f;
+			(which ? controls.desk.returnB : controls.desk.returnA) = params[RETURN_A_PARAM + which].getValue() * open;
 		}
 
 		mixer.process(controls, frame);
@@ -341,7 +346,7 @@ const float FADER_TALL = 110.f, MASTER_TALL = 84.f, CAP_TALL = 12.f, FADER_WIDE 
 const float Y_FADER = 299.f, Y_PAN = 257.f, Y_MUTE = 300.f, Y_SOLO = 330.f;
 // The desk, right of the strips.
 const float DESK[4] = {1550.f, 1586.f, 1622.f, 1658.f};
-const float Y_COND = 60.f, Y_SENDS = 117.f, Y_RETURNS = 162.f, Y_RETURN_LEVEL = 190.f, Y_SCENE = 238.f;
+const float Y_COND = 60.f, Y_SENDS = 117.f, Y_RETURNS = 160.f, Y_RETURN_LEVEL = 196.f, Y_SCENE = 242.f;
 const float Y_DUCK = 300.f; // DUCK and OVERLOAD, side by side, over the logo
 const float LOGO_X = 1568.f, LOGO_Y = 343.f;
 const float MASTER_X = 1623.f, Y_MASTER = 318.f;
@@ -425,8 +430,8 @@ struct BlandanPanel : Widget {
 		// the desk: a line before it, lines between its groups, and bone under its outputs
 		fill(vg, 1528.f, 36.f, 1.f, 332.f, strong);
 		fill(vg, 1535.f, 86.f, 138.f, 1.f, rule);
-		fill(vg, 1535.f, 206.f, 138.f, 1.f, rule);
-		fill(vg, 1535.f, 264.f, 60.f, 1.f, rule); // stops short of MASTER's name
+		fill(vg, 1535.f, 212.f, 138.f, 1.f, rule);
+		fill(vg, 1535.f, 267.f, 60.f, 1.f, rule); // stops short of MASTER's name
 		fill(vg, 1533.f, 92.f, 70.f, 40.f, bone, 13.f);
 		fill(vg, 1605.f, 92.f, 70.f, 40.f, bone, 13.f);
 		fill(vg, 1647.5f, 284.f, 29.f, 74.f, bone, 12.f);
@@ -534,6 +539,7 @@ struct BlandanLabels : TransparentWidget {
 		static const struct { float x, y; const char* text; } names[] = {
 			{DESK[0], Y_COND - 19.f, "WEAR"}, {DESK[2], Y_COND - 19.f, "BLEED"}, {DESK[3], Y_COND - 19.f, "SAG"},
 			{(DESK[0] + DESK[1]) / 2.f, Y_RETURNS - 17.f, "RETURN A"}, {(DESK[2] + DESK[3]) / 2.f, Y_RETURNS - 17.f, "RETURN B"},
+			{DESK[0], Y_RETURN_LEVEL - 17.f, "LEVEL"}, {DESK[2], Y_RETURN_LEVEL - 17.f, "LEVEL"},
 			{DESK[0], Y_SCENE - 19.f, "SCENE"}, {DESK[1], Y_SCENE - 19.f, "STORE"}, {DESK[2], Y_SCENE - 19.f, "GLIDE"},
 			{DESK[0], Y_DUCK - 19.f, "DUCK"}, {MASTER_X, 269.f, "MASTER"},
 		};
@@ -548,9 +554,8 @@ struct BlandanLabels : TransparentWidget {
 		nvgTextLetterSpacing(vg, 1.2f);
 		nvgText(vg, DESK[1] + 0.6f, Y_COND - 19.f, "CV", NULL);
 		nvgText(vg, DESK[3] + 0.6f, Y_SCENE - 19.f, "CV", NULL);
-		nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
-		nvgText(vg, (DESK[0] + DESK[1]) / 2.f - 15.f, Y_RETURN_LEVEL, "LEVEL", NULL);
-		nvgText(vg, (DESK[2] + DESK[3]) / 2.f - 15.f, Y_RETURN_LEVEL, "LEVEL", NULL);
+		nvgText(vg, DESK[1] + 0.6f, Y_RETURN_LEVEL - 17.f, "CV", NULL);
+		nvgText(vg, DESK[3] + 0.6f, Y_RETURN_LEVEL - 17.f, "CV", NULL);
 
 		// The outputs, on their bone plates.
 		nvgFillColor(vg, ink);
@@ -662,8 +667,11 @@ struct BlandanWidget : ModuleWidget {
 			addOutput(createOutputCentered<PJ301MPort>(Vec(DESK[k], Y_SENDS), module, Blandan::SEND_A_L_OUTPUT + k));
 			addInput(createInputCentered<PJ301MPort>(Vec(DESK[k], Y_RETURNS), module, Blandan::RETURN_A_L_INPUT + k));
 		}
-		addParam(createParamCentered<RoundSmallBlackKnob>(Vec((DESK[0] + DESK[1]) / 2.f, Y_RETURN_LEVEL), module, Blandan::RETURN_A_PARAM));
-		addParam(createParamCentered<RoundSmallBlackKnob>(Vec((DESK[2] + DESK[3]) / 2.f, Y_RETURN_LEVEL), module, Blandan::RETURN_B_PARAM));
+		// Each return's level, and the CV for it beside it.
+		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(DESK[0], Y_RETURN_LEVEL), module, Blandan::RETURN_A_PARAM));
+		addInput(createInputCentered<PJ301MPort>(Vec(DESK[1], Y_RETURN_LEVEL), module, Blandan::RETURN_A_CV_INPUT));
+		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(DESK[2], Y_RETURN_LEVEL), module, Blandan::RETURN_B_PARAM));
+		addInput(createInputCentered<PJ301MPort>(Vec(DESK[3], Y_RETURN_LEVEL), module, Blandan::RETURN_B_CV_INPUT));
 		// The scenes.
 		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(DESK[0], Y_SCENE), module, Blandan::SCENE_PARAM));
 		addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<TRBloodLight<>>>>(Vec(DESK[1], Y_SCENE), module,
@@ -888,6 +896,24 @@ struct BlandanWidget : ModuleWidget {
 		set(Blandan::RETURN_B_PARAM, 0.5f);
 		run(600);
 		check(out(L) == 6.f && out(R) == 4.f, string::f("both returns, B at half (%.3f V and %.3f V)", out(L), out(R)));
+		// The returns' level CV: a VCA over the knob.
+		auto near = [](float a, float b) { return std::fabs(a - b) < 1e-4f; };
+		plug(Blandan::RETURN_B_CV_INPUT, 0.f);
+		run(600);
+		check(near(out(L), 5.f) && near(out(R), 3.f), string::f("0 V at RETURN B's CV shuts it (%.3f V and %.3f V)", out(L), out(R)));
+		plug(Blandan::RETURN_B_CV_INPUT, 5.f);
+		run(600);
+		check(near(out(L), 5.5f) && near(out(R), 3.5f), string::f("5 V is half of what the knob gives (%.3f V and %.3f V)", out(L), out(R)));
+		plug(Blandan::RETURN_B_CV_INPUT, 12.f);
+		run(600);
+		check(near(out(L), 6.f) && near(out(R), 4.f), string::f("10 V and over is all of it (%.3f V and %.3f V)", out(L), out(R)));
+		plug(Blandan::RETURN_A_CV_INPUT, -3.f);
+		run(600);
+		check(near(out(L), 5.f) && near(out(R), 5.f), string::f("RETURN A's CV shuts A, and a negative voltage is 0 V (%.3f V and %.3f V)", out(L), out(R)));
+		unplug(Blandan::RETURN_A_CV_INPUT);
+		unplug(Blandan::RETURN_B_CV_INPUT);
+		run(600);
+		check(out(L) == 6.f && out(R) == 4.f, "with the cables out, the knobs alone set the levels again");
 		for (int i = Blandan::RETURN_A_L_INPUT; i <= Blandan::RETURN_B_R_INPUT; i++)
 			unplug(i);
 		set(Blandan::RETURN_B_PARAM, 1.f);

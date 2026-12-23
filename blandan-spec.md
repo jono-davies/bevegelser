@@ -117,7 +117,7 @@ nothing clicks; having got there they are exactly there.
 | Group | Controls |
 |---|---|
 | Condition | WEAR with a CV input, BLEED, SAG with its meter (see below) |
-| Sends | SEND A and SEND B, left and right, as outputs; RETURN A and RETURN B, left and right (left alone goes to both sides), each with a LEVEL |
+| Sends | SEND A and SEND B, left and right, as outputs; RETURN A and RETURN B, left and right (left alone goes to both sides), each with a LEVEL and a CV jack for it: a VCA over the knob, 0 V shut and 10 V all the knob gives, read every sample |
 | Scenes | SCENE (1 to 8, its number shown in red), STORE, GLIDE, and a CV input |
 | Master | DUCK, OVERLOAD, MASTER (a fader), meters for left and right, OUT L and R |
 
