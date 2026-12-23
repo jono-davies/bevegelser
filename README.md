@@ -218,7 +218,7 @@ On the left of the panel: four patterns of eight steps, with a lane of eight but
 | Control | What it does |
 |---|---|
 | PATTERN (four buttons) | Chooses which pattern plays. The lanes show that pattern, and presses go into it. The one on show is bright, others with steps in them are faint, empty ones are dark. Right-click a button for Copy to the next empty pattern |
-| CHAIN | On, the four patterns play one after another as a single pattern of 32 steps, and RESET goes back to the first step of the first. The pattern buttons then choose which eight steps are on show for pressing (the one playing is red), and PREV, NEXT and PATTERN are not read. Switched off, the pattern on show is the one that plays |
+| CHAIN | On, the four patterns play one after another as a single pattern of 32 steps. The pattern buttons then choose which eight steps are on show for pressing (the one playing is red), and PREV, NEXT and PATTERN are not read. Switched off, the pattern on show is the one that plays |
 | RUN | Starts and stops the sequencer. It is dim while running with its clock stopped |
 | RATE | Divides or multiplies the clock, from one step every 16 clocks to 16 steps per clock. Its setting, with the CV added, is written above it |
 | SWING | Holds back every second step (2, 4, 6 and 8), counted as drum machines count it: 50% is even, about 66% is a triplet feel, 75% is half a step late. The delay is a share of the time between the clock's steps, so it follows the tempo and the RATE. Triggers at the TRIG jacks are not swung |
@@ -226,7 +226,7 @@ On the left of the panel: four patterns of eight steps, with a lane of eight but
 | Jack | What it does |
 |---|---|
 | CLOCK | Each pulse plays the next step, at the RATE. The sequencer has no clock of its own |
-| RESET | The next clock plays the first step; the random loops go back to their first steps too |
+| RESET | Goes back to the first pattern: the next clock plays its first step, and a pattern waiting its turn is forgotten. The random loops go back to their first steps too. With a cable at PATTERN, the voltage still chooses the pattern |
 | RUN | A clock module's run output: a start pulse, start and stop pulses, or a gate. The module's menu sets how it is read, as on Endebyrdnes and Bevegelser |
 | RATE | CV for the rate: 10 V is the knob's whole range |
 | PREV, NEXT | A trigger chooses the pattern before or after, round the ends |

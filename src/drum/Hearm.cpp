@@ -581,8 +581,8 @@ void Sequencer::toggle(int lane, int s) {
 
 void Sequencer::restart() {
 	step = -1;
-	if (chain)
-		pattern = 0;
+	pattern = 0;
+	queued = -1; // and nothing is left waiting its turn
 }
 
 void Sequencer::setChain(bool to) {

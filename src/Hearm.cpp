@@ -212,7 +212,7 @@ struct Hearm : Module {
 			configInput(MUTE_INPUT + k, name + " mute: while high, the sequencer's steps for it are left out (its TRIG jack and HIT button still play)");
 		}
 		configInput(CLOCK_INPUT, "Clock: each pulse plays the next step of the pattern");
-		configInput(RESET_INPUT, "Reset: the next clock plays the first step, and every voice's random loop starts again from its first");
+		configInput(RESET_INPUT, "Reset: the next clock plays the first step of the first pattern, and every voice's random loop starts again from its first");
 		configInput(RUN_INPUT, "Run (a clock module's run output: pulse or gate; see the menu)");
 		configInput(RATE_INPUT, "Clock rate CV (10 V is the knob's whole range)");
 		configInput(PREV_INPUT, "Previous pattern (trigger; not used in a chain)");
@@ -1397,7 +1397,8 @@ struct HearmWidget : ModuleWidget {
 		check(m->seq.pattern == 1, "patterns: the second button chooses the second pattern");
 		stepButton(METAL, 0);
 		check(m->seq.on[1][METAL][0] && !m->seq.on[0][METAL][0], "patterns: steps pressed now go into it and not the first");
-		pulseInto(Hearm::RESET_INPUT, 8);
+		pulseInto(Hearm::RESET_INPUT, 8); // which goes back to the first pattern, so the second is chosen again
+		press(Hearm::PATTERN_PARAM + 1);
 		tick();
 		check(peak[METAL] > 1.5f && peak[KICK] == 0.f, "patterns: and it is the one that plays");
 		press(Hearm::PATTERN_PARAM + 0);
@@ -1537,6 +1538,20 @@ struct HearmWidget : ModuleWidget {
 		json_decref(savedSeq);
 		check(m->seq.on[0][KICK][0] && m->seq.on[0][SNARE][1] && m->seq.on[0][HAT][2] && m->seq.on[1][METAL][0] && !m->seq.on[0][KICK][1] && m->seq.pattern == 0,
 		      "sequencer: the patterns and the one on show are saved with the patch and come back the same");
+		// RESET goes back to the first pattern, whichever is playing.
+		press(Hearm::PATTERN_PARAM + 2);
+		check(m->seq.pattern == 2, "sequencer: the third pattern chosen");
+		pulseInto(Hearm::RESET_INPUT, 8);
+		check(m->seq.pattern == 0 && m->seq.step == -1, "sequencer: RESET goes back to the first pattern, before its first step");
+		m->inputs[Hearm::PATTERN_INPUT].channels = 1;
+		m->inputs[Hearm::PATTERN_INPUT].setVoltage(6.f);
+		run(8);
+		pulseInto(Hearm::RESET_INPUT, 8);
+		check(m->seq.pattern == 2, "sequencer: with a voltage at PATTERN, RESET leaves the pattern to the voltage");
+		m->inputs[Hearm::PATTERN_INPUT].setVoltage(0.f);
+		run(8);
+		m->inputs[Hearm::PATTERN_INPUT].channels = 0;
+		check(m->seq.pattern == 0, "sequencer: and the first pattern is on show again for what follows");
 		m->inputs[Hearm::CLOCK_INPUT].channels = 0;
 		m->inputs[Hearm::RESET_INPUT].channels = 0;
 

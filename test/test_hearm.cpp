@@ -936,8 +936,8 @@ static void testSequencer() {
 
 	// Copy and clear.
 	q.copy(0, 2);
-	q.choose(2);
 	q.restart();
+	q.choose(2);
 	bool copied = true;
 	for (int i = 0; i < NUM_STEPS; i++) copied = copied && q.clock() == expect[i];
 	check(copied, "patterns: a copy plays as the one it was taken from");
@@ -956,6 +956,22 @@ static void testSequencer() {
 	q.copy(0, 0); q.copy(-1, 2); q.copy(0, 9); q.clear(9);
 	q.restart();
 	check(q.clock() == (K | H), "patterns: copying or clearing one that does not exist does nothing");
+
+	// A restart is the first step of the first pattern, whichever was playing.
+	Sequencer r;
+	r.toggle(KICK, 0);
+	r.choose(2);
+	r.toggle(SNARE, 0);
+	for (int i = 0; i < 5; i++) r.clock();
+	check(r.pattern == 2 && r.step == 4, "restart: the third pattern, part way through");
+	r.restart();
+	check(r.pattern == 0 && r.shown() == 0 && r.step == -1, "restart: back to the first pattern, which is the one on show");
+	check(r.clock() == (1u << KICK) && r.step == 0, "restart: and the next clock plays its first step");
+	r.choose(3);
+	r.restart();
+	check(r.pattern == 0, "restart: from the last pattern too");
+	r.restart();
+	check(r.pattern == 0 && r.clock() == (1u << KICK), "restart: on the first already, it stays there");
 
 	// Made to wait for the end of the pattern.
 	Sequencer w;
@@ -987,8 +1003,14 @@ static void testSequencer() {
 	check(w.pattern == 0 && w.clock() == K2, "waiting: on the last step there is nothing left to wait for");
 	w.clock();
 	w.choose(1);
+	check(w.queued == 1, "waiting: mid-pattern again, another is held back");
 	w.restart();
-	check(w.clock() == S2, "waiting: a restart brings the one held back in at once");
+	check(w.queued == -1 && w.pattern == 0 && w.clock() == K2, "waiting: a restart goes to the first pattern, and the one held back is forgotten");
+	w.clock();
+	w.choose(1);
+	check(w.queued == 1, "waiting: and it waits again after that");
+	for (int i = 2; i <= NUM_STEPS; i++) w.clock();
+	check(w.pattern == 1 && w.step == 0, "waiting: until the pattern ends");
 	w.clock();
 	w.choose(0);
 	w.waitForEnd = false;

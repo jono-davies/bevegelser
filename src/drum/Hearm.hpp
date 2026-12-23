@@ -241,7 +241,7 @@ struct Sequencer {
 	int nextEmpty(int from) const;    // the first empty pattern after `from`, round the end; -1 if there is none
 	int shown() const { return chain ? view : pattern; }
 	void toggle(int lane, int s);     // in the pattern on show
-	void restart();                   // the next clock plays the first step (of the first pattern, in a chain)
+	void restart();                   // the next clock plays the first step of the first pattern
 	// Into a chain, the pattern playing stays on show. Out of one, the pattern on show is the one that plays.
 	void setChain(bool on);
 	int wanted() const { return chain ? view : (queued >= 0 ? queued : pattern); } // what next and previous count from
