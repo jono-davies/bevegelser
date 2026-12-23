@@ -1435,6 +1435,181 @@ TEST(slow_clock) {
 	}
 }
 
+// Sections of half a bar and a quarter of a bar, and lengths in between.
+TEST(short_sections) {
+	{ // Lengths are kept in quarters of a bar.
+		Part p;
+		setPartQuarters(p, 1);
+		CHECK_EQ(p.bars, 1);
+		CHECK_EQ(p.division, 4);
+		setPartQuarters(p, 2);
+		CHECK_EQ(p.bars, 1);
+		CHECK_EQ(p.division, 2);
+		setPartQuarters(p, 6);
+		CHECK_EQ(p.bars, 3);
+		CHECK_EQ(p.division, 2);
+		CHECK_EQ(partQuarters(p), 6);
+		setPartQuarters(p, 32);
+		CHECK_EQ(p.bars, 8);
+		CHECK_EQ(p.division, 1);
+		setPartQuarters(p, 0);
+		CHECK_EQ(partQuarters(p), 1);
+		setPartQuarters(p, 100000);
+		CHECK_EQ(p.bars, 64);
+		CHECK_EQ(p.division, 1);
+		CHECK(formatBars(1) == "1/4 bar");
+		CHECK(formatBars(2) == "1/2 bar");
+		CHECK(formatBars(3) == "3/4 bar");
+		CHECK(formatBars(4) == "1 bar");
+		CHECK(formatBars(6) == "1 1/2 bars");
+		CHECK(formatBars(32) == "8 bars");
+		CHECK(formatBars(161) == "40 1/4 bars");
+		CHECK(barsAsNumber(1) == "0.25" && barsAsNumber(2) == "0.5" && barsAsNumber(6) == "1.5" && barsAsNumber(32) == "8");
+		int q = 0;
+		CHECK(parseBars("8", q) && q == 32);
+		CHECK(parseBars("0.5", q) && q == 2);
+		CHECK(parseBars(".25", q) && q == 1);
+		CHECK(parseBars("1/2", q) && q == 2);
+		CHECK(parseBars(" 1/4 ", q) && q == 1);
+		CHECK(parseBars("1 1/2", q) && q == 6);
+		CHECK(parseBars("1.5", q) && q == 6);
+		CHECK(parseBars("0.1", q) && q == 1);   // nothing shorter than a quarter of a bar
+		CHECK(parseBars("900", q) && q == 256); // nor longer than 64 bars
+		CHECK(!parseBars("", q) && !parseBars("long", q) && !parseBars("0", q) && !parseBars("-2", q) && !parseBars("1/0", q) && !parseBars("8 4", q));
+	}
+	// A: 1 bar. B: half a bar. C: a quarter of a bar, twice. D: 1 bar.
+	Song s;
+	int a = rawPart(s, 1), b = rawPart(s, 1), c = rawPart(s, 1), d = rawPart(s, 1);
+	s.parts[b].division = 2;
+	s.parts[c].division = 4;
+	addSection(s, a);
+	addSection(s, b);
+	addSection(s, c, 2);
+	addSection(s, d);
+	for (int i = 0; i < 4; i++)
+		s.parts[i].events.push_back(evTrig(i, 0));
+	{
+		CHECK_EQ(s.partTicks(s.parts[b]), BAR / 2);
+		CHECK_EQ(s.partTicks(s.parts[c]), BAR / 4);
+		CHECK_EQ(songTicks(s), 2 * BAR + BAR / 2 + 2 * (BAR / 4));
+		CHECK_EQ(sectionStartTick(s, 2), BAR + BAR / 2);
+		CHECK_EQ(sectionStartTick(s, 3), 2 * BAR);
+		auto k = compile(s);
+		CHECK_EQ(k->total, 3 * BAR);
+		CHECK_EQ(k->spans[1].partTicks, BAR / 2);
+		CHECK_EQ(k->spans[2].partTicks, BAR / 4);
+		CHECK_EQ(k->spans[3].start, 2 * BAR);
+		// Bars are counted from the start of each section, and of each time round it.
+		CHECK_EQ(k->barCount, 5);
+		CHECK_EQ(k->barAt(0.0).index, 0);
+		CHECK_EQ(k->barAt(BAR - 1.0).index, 0);
+		BarAt at = k->barAt((double) BAR);
+		CHECK_EQ(at.index, 1);
+		CHECK_EQ(at.start, BAR);
+		CHECK_EQ(at.end, BAR + BAR / 2);
+		at = k->barAt(BAR + BAR / 2 + 10.0);
+		CHECK_EQ(at.index, 2);
+		CHECK_EQ(at.end, BAR + 3 * (BAR / 4));
+		CHECK_EQ(k->barAt(BAR + 3 * (BAR / 4)).index, 3);
+		at = k->barAt(2.0 * BAR);
+		CHECK_EQ(at.index, 4);
+		CHECK_EQ(at.end, 3 * BAR);
+		CHECK_EQ(k->barAt(99.0 * BAR).index, 4); // past the end: the last bar
+		int lines = 0;
+		int64_t where[8] = {};
+		k->eachBar(0.0, (double) k->total, [&](int64_t index, int64_t tick) {
+			if (index == lines && lines < 8)
+				where[lines] = tick;
+			lines++;
+		});
+		CHECK_EQ(lines, 5);
+		CHECK_EQ(where[1], BAR);
+		CHECK_EQ(where[2], BAR + BAR / 2);
+		CHECK_EQ(where[3], BAR + 3 * (BAR / 4));
+		CHECK_EQ(where[4], 2 * BAR);
+	}
+	{ // Played: a BAR and a PART trigger at the start of each, and each one's own trigger.
+		Rig r(s);
+		r.e.setRunning(true);
+		r.run(16 + 1);
+		CHECK_EQ(r.e.section(), 1);
+		CHECK_EQ(r.e.position(), BAR);
+		r.run(8);
+		CHECK_EQ(r.e.section(), 2);
+		CHECK_EQ(r.e.position(), BAR + BAR / 2);
+		r.run(4);
+		CHECK_EQ(r.e.section(), 2);
+		r.run(4);
+		CHECK_EQ(r.e.section(), 3);
+		CHECK_EQ(r.e.position(), 2 * BAR);
+		r.run(15);
+		CHECK_EQ(r.barRises, 5);
+		CHECK_EQ(r.partRises, 5);
+		CHECK_EQ(r.trigs[0], 1);
+		CHECK_EQ(r.trigs[1], 1);
+		CHECK_EQ(r.trigs[2], 2);
+		CHECK_EQ(r.trigs[3], 1);
+		CHECK_EQ(r.endRises, 0);
+		r.run(1);
+		CHECK_EQ(r.endRises, 1);
+	}
+	{ // Cued for the next bar while a half bar plays: that is where the half bar ends.
+		Rig r(s);
+		r.e.settings.cueBoundary = CueBoundary::NextBar;
+		r.e.setRunning(true);
+		r.run(16 + 1 + 2);
+		r.e.cueSection(3);
+		r.run(5);
+		CHECK_EQ(r.e.section(), 1);
+		r.run(1);
+		CHECK_EQ(r.e.section(), 3);
+		CHECK_EQ(r.e.position(), 2 * BAR);
+	}
+	{ // A bar and a half: its second bar is a short one, and two of them make three bars.
+		Song t;
+		int p = rawPart(t, 1);
+		setPartQuarters(t.parts[p], 6);
+		addSection(t, p, 2);
+		auto k = compile(t);
+		CHECK_EQ(k->total, 3 * BAR);
+		CHECK_EQ(k->barCount, 4);
+		BarAt at = k->barAt(BAR + 10.0);
+		CHECK_EQ(at.index, 1);
+		CHECK_EQ(at.end, BAR + BAR / 2);
+		CHECK_EQ(k->barAt(BAR + BAR / 2).index, 2);
+		Rig r(t);
+		r.e.setRunning(true);
+		r.run(48);
+		CHECK_EQ(r.barRises, 4);
+		CHECK_EQ(r.partRises, 2);
+	}
+	{ // In 3/4 a quarter of a bar falls between clock pulses, and still adds up.
+		Song t;
+		t.beatsPerBar = 3;
+		int p = rawPart(t, 1);
+		t.parts[p].division = 4;
+		t.parts[p].events.push_back(evTrig(0, 0));
+		addSection(t, p, 4);
+		addSection(t, rawPart(t, 1));
+		auto k = compile(t);
+		CHECK_EQ(k->spans[0].partTicks, 72);
+		CHECK_EQ(k->total, 2 * 288);
+		Rig r(t);
+		r.e.setRunning(true);
+		r.run(12 + 1);
+		CHECK_EQ(r.e.section(), 1);
+		CHECK_EQ(r.e.position(), 288);
+		CHECK_EQ(r.trigs[0], 4);
+		CHECK_EQ(r.barRises, 5);
+	}
+	{ // A new section beside a short one is as short.
+		Song t = s;
+		int made = insertNewSection(t, 2, t.parts[b].bars, t.parts[b].division);
+		CHECK(made >= 0);
+		CHECK_EQ(partQuarters(t.parts[made]), 2);
+	}
+}
+
 TEST(empty_and_missing_song) {
 	Engine e;
 	EngineOutput out;
@@ -1511,6 +1686,7 @@ int main() {
 	RUN(trigger_cell_on_any_lane);
 	RUN(lane_range_keeps_volts);
 	RUN(older_songs_are_converted);
+	RUN(short_sections);
 	RUN(empty_and_missing_song);
 	RUN(play_state);
 	return report();

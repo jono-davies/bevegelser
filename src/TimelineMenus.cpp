@@ -302,20 +302,21 @@ void TimelineDisplay::addPartProperties(ui::Menu* menu, int part) {
 			edit("rename section", [=](Song& s) { s.parts[part].name = text.substr(0, 8); });
 		}));
 
-	menu->addChild(createSubmenuItem("Length", string::f("%d bar%s", p.bars, p.bars == 1 ? "" : "s"), [=](ui::Menu* m) {
-		static const int options[] = {1, 2, 4, 8, 12, 16, 24, 32, 64};
+	menu->addChild(createSubmenuItem("Length", formatBars(partQuarters(p)), [=](ui::Menu* m) {
+		// in quarters of a bar: 1/4 and 1/2 a bar, then whole bars
+		static const int options[] = {1, 2, 4, 8, 16, 32, 48, 64, 96, 128, 256};
 		for (size_t i = 0; i < sizeof(options) / sizeof(options[0]); i++) {
 			int n = options[i];
-			m->addChild(createCheckMenuItem(string::f("%d bar%s", n, n == 1 ? "" : "s"), "",
-				[=]() { return song().parts[part].bars == n; },
-				[=]() { edit("change section length", [=](Song& s) { s.parts[part].bars = n; }); }));
+			m->addChild(createCheckMenuItem(formatBars(n), "",
+				[=]() { return partQuarters(song().parts[part]) == n; },
+				[=]() { edit("change section length", [=](Song& s) { setPartQuarters(s.parts[part], n); }); }));
 		}
 		m->addChild(new ui::MenuSeparator);
-		m->addChild(createMenuLabel("Bars (1-64), then Enter"));
-		addMenuTextField(m, string::f("%d", p.bars), [=](std::string text) {
-			float n;
-			if (parseFloat(text, n))
-				edit("change section length", [=](Song& s) { s.parts[part].bars = clamp((int) n, 1, 64); });
+		m->addChild(createMenuLabel("Bars (0.25 to 64, in quarters), then Enter"));
+		addMenuTextField(m, barsAsNumber(partQuarters(p)), [=](std::string text) {
+			int n;
+			if (parseBars(text, n))
+				edit("change section length", [=](Song& s) { setPartQuarters(s.parts[part], n); });
 		});
 	}));
 
@@ -357,11 +358,11 @@ void TimelineDisplay::openSectionMenu(int section) {
 	ui::Menu* menu = createMenu();
 	menu->addChild(createMenuLabel(string::f("Section %d: %s", section + 1, partLabel(s0, part).c_str())));
 	{
-		int bars = s0.parts[part].bars * std::max(1, sec.repeats);
-		std::string info = string::f("%d bar%s", bars, bars == 1 ? "" : "s");
+		int repeats = std::max(1, sec.repeats);
+		std::string info = formatBars((int64_t) partQuarters(s0.parts[part]) * repeats);
 		double spt = secPerTick();
 		if (spt > 0.0)
-			info += string::f(", %s at %.0f bpm", formatDuration((double) bars * s0.barTicks() * spt).c_str(),
+			info += string::f(", %s at %.0f bpm", formatDuration((double) s0.partTicks(s0.parts[part]) * repeats * spt).c_str(),
 				60.0 / (spt * TICKS_PER_QUARTER));
 		else
 			info += ", time unknown until the clock runs";
@@ -426,7 +427,7 @@ void TimelineDisplay::openStripMenu() {
 			editSections("add section", [=](Song& x) {
 				if (i >= (int) x.parts.size())
 					return;
-				int p = mv::insertNewSection(x, (int) x.sections.size(), x.parts[i].bars);
+				int p = mv::insertNewSection(x, (int) x.sections.size(), x.parts[i].bars, x.parts[i].division);
 				if (p >= 0)
 					copySettingsToSection(x, i, (int) x.sections.size() - 1);
 			});

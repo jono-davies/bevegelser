@@ -236,11 +236,13 @@ void TimelineDisplay::editSections(const std::string& name, std::function<void(S
 }
 
 void TimelineDisplay::insertNewSection(int at, int like) {
-	int bars = 8;
+	int bars = 8, division = 1; // as long as the section it is put beside
 	int part = partOfSection(like);
-	if (part >= 0)
+	if (part >= 0) {
 		bars = song().parts[part].bars;
-	editSections("insert section", [=](Song& s) { mv::insertNewSection(s, at, bars); });
+		division = song().parts[part].division;
+	}
+	editSections("insert section", [=](Song& s) { mv::insertNewSection(s, at, bars, division); });
 	selSection = std::max(0, std::min(at, (int) song().sections.size() - 1));
 	selCellSection = selCellLane = -1;
 }
@@ -393,8 +395,10 @@ void TimelineDisplay::onButton(const ButtonEvent& e) {
 		if (c && !c->spans.empty() && tick >= 0.0 && tick <= (double) c->total) {
 			if (playing)
 				module->requestCue(c->spanAt(tick));
-			else
-				module->requestLocate(snapTick(tick, song().barTicks()));
+			else {
+				BarAt bar = c->barAt(tick); // to the nearer of the bar lines either side
+				module->requestLocate(tick - (double) bar.start < (double) bar.end - tick ? bar.start : bar.end);
+			}
 		}
 		return;
 	}
@@ -687,7 +691,9 @@ void TimelineDisplay::drawStatus(NVGcontext* vg) {
 		const Span& sp = c->spans[si];
 		int pass = clamp((int) ((pos - (double) sp.start) / (double) sp.partTicks), 0, sp.repeats - 1);
 		int64_t tick = std::min((int64_t) pos, std::max((int64_t) 0, c->total - 1));
-		left = partLabel(s, sp.part) + "  bar " + formatBarBeat(tick, s);
+		BarAt bar = c->barAt((double) tick);
+		int beatTicks = std::max(1, s.barTicks() / std::max(1, s.beatsPerBar));
+		left = partLabel(s, sp.part) + string::f("  bar %d.%d", (int) bar.index + 1, (int) ((tick - bar.start) / beatTicks) + 1);
 		if (sp.repeats > 1)
 			left += string::f("  pass %d/%d", pass + 1, sp.repeats);
 		if (module && module->uiLoop)
@@ -715,9 +721,9 @@ void TimelineDisplay::drawStatus(NVGcontext* vg) {
 		if (timed)
 			remain += " of " + formatDuration(total * spt);
 	}
-	int bars = c && c->barTicks > 0 ? (int) (c->total / c->barTicks) : 0;
+	int64_t quarters = c && c->barTicks > 0 ? c->total * 4 / c->barTicks : 0;
 	std::string right = (timed ? string::f("  %.0f bpm", 60.0 / (spt * TICKS_PER_QUARTER)) : std::string())
-		+ string::f("  %d bars  %d/%d", bars, s.beatsPerBar, s.beatUnit);
+		+ "  " + (quarters == 0 ? std::string("0 bars") : formatBars(quarters)) + string::f("  %d/%d", s.beatsPerBar, s.beatUnit);
 	nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
 	nvgFillColor(vg, COL_FAINT);
 	nvgText(vg, box.size.x - 6.f, 9.5f, right.c_str(), NULL);
@@ -813,29 +819,33 @@ void TimelineDisplay::drawRuler(NVGcontext* vg) {
 	int stepBars = 1;
 	while (stepBars * pxPerBar < 40.f)
 		stepBars *= 2;
-	int totalBars = (int) (len / bar);
-	int first = std::max(0, (int) std::floor(v.start / bar));
+	const CompiledSong* c = songCompiled();
+	if (!c)
+		return;
 
 	nvgSave(vg);
 	nvgIntersectScissor(vg, TL_X - 1.f, RULER_Y, TL_W + 2.f, LANES_Y - RULER_Y);
 	nvgFontSize(vg, 8.5f);
 	nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
-	for (int b = first; b <= totalBars; b++) {
-		float x = xOf((double) b * bar);
-		if (x > TL_X + TL_W + 1.f)
-			break;
+	// A mark on each bar line (they start again with every section), then one at the song's end.
+	auto mark = [&](int64_t b, int64_t tick, bool numbered) {
+		float x = xOf((double) tick);
 		bool major = b % stepBars == 0;
 		if (!major && pxPerBar < 6.f)
-			continue;
+			return;
 		nvgBeginPath(vg);
 		nvgRect(vg, x - 0.3f, major ? RULER_Y + 2.f : RULER_Y + 8.f, 0.6f, major ? 12.f : 6.f);
 		nvgFillColor(vg, COL_GRID2);
 		nvgFill(vg);
-		if (major && b < totalBars) {
+		if (major && numbered) {
 			nvgFillColor(vg, COL_FAINT);
-			nvgText(vg, x + 2.5f, RULER_Y + 7.5f, string::f("%d", b + 1).c_str(), NULL);
+			nvgText(vg, x + 2.5f, RULER_Y + 7.5f, string::f("%d", (int) b + 1).c_str(), NULL);
 		}
-	}
+	};
+	double last = tickAt(TL_X + TL_W + 1.f);
+	c->eachBar(v.start, last, [&](int64_t b, int64_t tick) { mark(b, tick, true); });
+	if ((double) len <= last)
+		mark(c->barCount, len, false);
 	nvgRestore(vg);
 }
 
@@ -911,10 +921,10 @@ void TimelineDisplay::drawLanes(NVGcontext* vg) {
 	int bar = s.barTicks();
 	if (bar / v.ticksPerPx >= 12.0) {
 		nvgBeginPath(vg);
-		for (int64_t t = (int64_t) (std::floor(tickLo / bar) * bar); t <= (int64_t) tickHi; t += bar) {
+		c->eachBar(tickLo, tickHi, [&](int64_t, int64_t t) {
 			if (t > 0)
 				nvgRect(vg, xOf((double) t) - 0.3f, LANES_Y, 0.6f, bottom - LANES_Y);
-		}
+		});
 		nvgFillColor(vg, COL_GRID);
 		nvgFill(vg);
 	}

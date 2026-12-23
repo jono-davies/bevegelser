@@ -155,6 +155,8 @@ json_t* songToJson(const Song& song) {
 		json_object_set_new(j, "name", json_string(p.name.c_str()));
 		json_object_set_new(j, "colour", json_integer(p.colour));
 		json_object_set_new(j, "bars", json_integer(p.bars));
+		if (p.division == 2 || p.division == 4) // halves or quarters of a bar; left out for whole bars, as before
+			json_object_set_new(j, "division", json_integer(p.division));
 		json_object_set_new(j, "events", eventsToJson(p.events));
 		json_array_append_new(parts, j);
 	}
@@ -208,7 +210,10 @@ bool songFromJson(const json_t* root, Song& song) {
 		Part p;
 		p.name = getString(j, "name", p.name);
 		p.colour = getInt(j, "colour", p.colour);
-		p.bars = clampInt(getInt(j, "bars", p.bars), 1, 64);
+		p.division = getInt(j, "division", 1);
+		if (p.division != 2 && p.division != 4)
+			p.division = 1;
+		p.bars = clampInt(getInt(j, "bars", p.bars), 1, 64 * p.division);
 		eventsFromJson(json_object_get(j, "events"), p.events);
 		song.parts.push_back(p);
 	}

@@ -85,6 +85,44 @@ TEST(round_trip) {
 }
 
 // Loading runs the cell converter. A song already in cell form must come back unchanged.
+// Sections shorter than a bar are saved with how the bar is divided, and
+// whole bars are saved as they always were.
+TEST(short_sections_round_trip) {
+	Song song = makeDemoSong();
+	song.parts[0].bars = 1;
+	song.parts[0].division = 4;
+	song.parts[1].bars = 3;
+	song.parts[1].division = 2;
+	json_t* j = songToJson(song);
+	json_t* parts = json_object_get(j, "parts");
+	CHECK_EQ(json_integer_value(json_object_get(json_array_get(parts, 0), "division")), 4);
+	CHECK_EQ(json_integer_value(json_object_get(json_array_get(parts, 0), "bars")), 1);
+	CHECK(json_object_get(json_array_get(parts, 2), "division") == NULL);
+	Song back;
+	CHECK(songFromJson(j, back));
+	json_decref(j);
+	CHECK_EQ(back.parts[0].bars, 1);
+	CHECK_EQ(back.parts[0].division, 4);
+	CHECK_EQ(back.parts[1].bars, 3);
+	CHECK_EQ(back.parts[1].division, 2);
+	CHECK_EQ(back.parts[2].division, 1);
+	CHECK_EQ(back.parts[2].bars, song.parts[2].bars);
+
+	json_error_t err;
+	json_t* odd = json_loads("{\"parts\": [{\"bars\": 200, \"division\": 4}, {\"bars\": 200, \"division\": 3}, {\"bars\": 2, \"division\": \"x\"}]}", 0, &err);
+	CHECK(odd != NULL);
+	Song s;
+	CHECK(songFromJson(odd, s));
+	json_decref(odd);
+	CHECK_EQ(s.parts.size(), 3);
+	CHECK_EQ(s.parts[0].division, 4);
+	CHECK_EQ(s.parts[0].bars, 200);  // 50 bars, in quarters
+	CHECK_EQ(s.parts[1].division, 1); // no such division: whole bars
+	CHECK_EQ(s.parts[1].bars, 64);
+	CHECK_EQ(s.parts[2].division, 1);
+	CHECK_EQ(s.parts[2].bars, 2);
+}
+
 TEST(cell_song_round_trip) {
 	Song song = makeExampleSong();
 	setCellHold(cellRef(song, 3, 5), 1.f);
@@ -248,6 +286,7 @@ TEST(play_state_json) {
 
 int main() {
 	RUN(round_trip);
+	RUN(short_sections_round_trip);
 	RUN(cell_song_round_trip);
 	RUN(random_cells_round_trip);
 	RUN(eight_lane_songs_still_load);

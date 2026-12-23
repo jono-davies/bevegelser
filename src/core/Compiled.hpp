@@ -52,13 +52,23 @@ struct Span {
 	int64_t partTicks = 0;
 	int part = 0;
 	int repeats = 1;
+	int64_t barsPerPass = 1; // bar lines in one play-through, counting the one it starts on
+	int64_t firstBar = 0;    // how many bar lines the song has before this span
 	int64_t end() const { return start + partTicks * repeats; }
+};
+
+// One bar of the song: which one, counted from 0, and where it starts and ends.
+struct BarAt {
+	int64_t index = 0;
+	int64_t start = 0;
+	int64_t end = 0;
 };
 
 struct CompiledSong {
 	int barTicks = 384;
 	int ticksPerPulse = 24;
 	int64_t total = 0; // song length in ticks
+	int64_t barCount = 0; // bar lines in the song
 	EndMode endMode = EndMode::Stop;
 	bool truncated = false; // instance cap was hit; some events were dropped
 	std::vector<Span> spans;
@@ -71,6 +81,23 @@ struct CompiledSong {
 	bool gateAt(int lane, double pos) const;
 	// Index of the span containing pos (clamped). -1 if the song is empty.
 	int spanAt(double pos) const;
+	// The bar containing pos. Bars are counted from the start of each
+	// play-through of each section, so a section that is not a whole number of
+	// bars ends in a short bar and the next section starts on a bar line.
+	BarAt barAt(double pos) const;
+	// Calls fn(index, tick) for the bar line at or before `lo` and each one after it up to `hi`.
+	template <typename F>
+	void eachBar(double lo, double hi, F fn) const {
+		if (spans.empty() || total <= 0)
+			return;
+		BarAt b = barAt(lo < 0.0 ? 0.0 : lo);
+		for (int64_t guard = 0; guard <= barCount; guard++) {
+			fn(b.index, b.start);
+			if (b.end >= total || (double) b.end > hi)
+				break;
+			b = barAt((double) b.end);
+		}
+	}
 };
 
 float evalInst(const Inst& inst, double pos, uint32_t salt = 0);

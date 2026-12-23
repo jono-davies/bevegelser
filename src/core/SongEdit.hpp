@@ -1,8 +1,10 @@
 // Movements — editing helpers shared by the UI. No Rack dependencies.
 #pragma once
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 #include "Song.hpp"
 
@@ -25,7 +27,7 @@ inline int64_t songTicks(const Song& s) {
 		const Section& sec = s.sections[i];
 		if (sec.part < 0 || sec.part >= (int) s.parts.size())
 			continue;
-		total += (int64_t) std::max(1, s.parts[sec.part].bars) * s.barTicks() * std::max(1, sec.repeats);
+		total += s.partTicks(s.parts[sec.part]) * std::max(1, sec.repeats);
 	}
 	return total;
 }
@@ -36,9 +38,75 @@ inline int64_t sectionStartTick(const Song& s, int index) {
 		const Section& sec = s.sections[i];
 		if (sec.part < 0 || sec.part >= (int) s.parts.size())
 			continue;
-		total += (int64_t) std::max(1, s.parts[sec.part].bars) * s.barTicks() * std::max(1, sec.repeats);
+		total += s.partTicks(s.parts[sec.part]) * std::max(1, sec.repeats);
 	}
 	return total;
+}
+
+// A part's length is kept in quarters of a bar, from one quarter to 64 bars.
+const int MAX_PART_QUARTERS = 64 * 4;
+
+inline int partQuarters(const Part& p) {
+	int division = p.division == 2 || p.division == 4 ? p.division : 1;
+	return std::max(1, p.bars) * 4 / division;
+}
+
+inline void setPartQuarters(Part& p, int quarters) {
+	quarters = std::max(1, std::min(MAX_PART_QUARTERS, quarters));
+	if (quarters % 4 == 0) {
+		p.bars = quarters / 4;
+		p.division = 1;
+	}
+	else if (quarters % 2 == 0) {
+		p.bars = quarters / 2;
+		p.division = 2;
+	}
+	else {
+		p.bars = quarters;
+		p.division = 4;
+	}
+}
+
+// "1/4 bar", "1/2 bar", "1 bar", "1 1/2 bars", "8 bars".
+inline std::string formatBars(int64_t quarters) {
+	static const char* const parts[4] = {"", "1/4", "1/2", "3/4"};
+	int64_t whole = quarters / 4;
+	int rest = (int) (quarters % 4);
+	if (whole == 0)
+		return std::string(rest ? parts[rest] : "0") + " bar";
+	if (rest == 0)
+		return std::to_string(whole) + (whole == 1 ? " bar" : " bars");
+	return std::to_string(whole) + " " + parts[rest] + " bars";
+}
+
+// The same as a number to type over: "0.25", "0.5", "1.5", "8".
+inline std::string barsAsNumber(int quarters) {
+	static const char* const parts[4] = {"", ".25", ".5", ".75"};
+	return std::to_string(quarters / 4) + parts[quarters % 4];
+}
+
+// Reads a length in bars as typed: "8", "0.5", ".25", "1/2", "1 1/2". The
+// answer is in quarters of a bar, to the nearest. False if it can't be read.
+inline bool parseBars(const std::string& text, int& quarters) {
+	int whole = 0, over = 0, under = 0;
+	char extra = 0;
+	double bars = -1.0;
+	if (std::sscanf(text.c_str(), " %d %d / %d %c", &whole, &over, &under, &extra) == 3 && under > 0 && whole >= 0 && over >= 0)
+		bars = whole + (double) over / under;
+	else if (std::sscanf(text.c_str(), " %d / %d %c", &over, &under, &extra) == 2 && under > 0 && over >= 0)
+		bars = (double) over / under;
+	else {
+		char* end = nullptr;
+		double v = std::strtod(text.c_str(), &end);
+		while (end && (*end == ' ' || *end == '\t'))
+			end++;
+		if (end && end != text.c_str() && *end == 0)
+			bars = v;
+	}
+	if (!(bars > 0.0) || bars > 1e6)
+		return false;
+	quarters = std::max(1, std::min(MAX_PART_QUARTERS, (int) std::floor(bars * 4.0 + 0.5)));
+	return true;
 }
 
 // First occurrence of the event in a scope of scopeLen ticks.
@@ -408,11 +476,12 @@ inline std::string partLabel(const Song& s, int part, const char* gap = " ") {
 	return out;
 }
 
-inline int addPart(Song& s, int bars = 4) {
+inline int addPart(Song& s, int bars = 4, int division = 1) {
 	if ((int) s.parts.size() >= MAX_PARTS)
 		return -1;
 	Part p;
 	p.bars = bars;
+	p.division = division;
 	p.colour = (int) s.parts.size() % 8;
 	s.parts.push_back(p); // no name: the letter is enough until the user gives one
 	fillCells(s, (int) s.parts.size() - 1);
@@ -522,7 +591,7 @@ inline bool copySettingsToSection(Song& s, int from, int section) {
 
 // Insert a section with a letter of its own (blank, all lanes at 0 V).
 // Returns the new part's index before any re-lettering, or -1.
-inline int insertNewSection(Song& s, int at, int bars) {
+inline int insertNewSection(Song& s, int at, int bars, int division = 1) {
 	if ((int) s.sections.size() >= MAX_SECTIONS)
 		return -1;
 	if ((int) s.parts.size() >= MAX_PARTS)
@@ -531,7 +600,7 @@ inline int insertNewSection(Song& s, int at, int bars) {
 	bool used[8] = {};
 	for (size_t i = 0; i < s.parts.size(); i++)
 		used[s.parts[i].colour & 7] = true;
-	int p = addPart(s, bars);
+	int p = addPart(s, bars, division);
 	if (p < 0)
 		return -1;
 	for (int c = 0; c < 8; c++) {

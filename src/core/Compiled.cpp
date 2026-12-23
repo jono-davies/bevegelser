@@ -339,6 +339,26 @@ int CompiledSong::spanAt(double pos) const {
 	return lo - 1 < 0 ? 0 : lo - 1;
 }
 
+BarAt CompiledSong::barAt(double pos) const {
+	BarAt b;
+	b.end = barTicks;
+	int si = spanAt(pos);
+	if (si < 0 || barTicks <= 0)
+		return b;
+	const Span& sp = spans[si];
+	if (sp.partTicks <= 0)
+		return b;
+	int64_t pass = (int64_t) std::floor((pos - (double) sp.start) / (double) sp.partTicks);
+	pass = pass < 0 ? 0 : (pass >= sp.repeats ? sp.repeats - 1 : pass);
+	int64_t passStart = sp.start + pass * sp.partTicks;
+	int64_t local = (int64_t) std::floor((pos - (double) passStart) / (double) barTicks);
+	local = local < 0 ? 0 : (local >= sp.barsPerPass ? sp.barsPerPass - 1 : local);
+	b.index = sp.firstBar + pass * sp.barsPerPass + local;
+	b.start = passStart + local * barTicks;
+	b.end = std::min(b.start + barTicks, passStart + sp.partTicks);
+	return b;
+}
+
 std::shared_ptr<const CompiledSong> compile(const Song& song) {
 	std::shared_ptr<CompiledSong> out = std::make_shared<CompiledSong>();
 	out->barTicks = song.barTicks();
@@ -371,7 +391,10 @@ std::shared_ptr<const CompiledSong> compile(const Song& song) {
 		sp.start = cursor;
 		sp.part = sec.part;
 		sp.repeats = std::max(1, sec.repeats);
-		sp.partTicks = (int64_t) std::max(1, song.parts[sec.part].bars) * out->barTicks;
+		sp.partTicks = song.partTicks(song.parts[sec.part]);
+		sp.barsPerPass = out->barTicks > 0 ? (sp.partTicks + out->barTicks - 1) / out->barTicks : 1;
+		sp.firstBar = out->barCount;
+		out->barCount += sp.barsPerPass * sp.repeats;
 		out->spans.push_back(sp);
 		cursor = sp.end();
 	}

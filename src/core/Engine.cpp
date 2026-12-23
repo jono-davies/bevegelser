@@ -253,7 +253,7 @@ void Engine::advance(double delta) {
 		double bCue = INF;
 		if (cue >= 0) {
 			if (settings.cueBoundary == CueBoundary::NextBar)
-				bCue = (std::floor(pos / s.barTicks) + 1.0) * s.barTicks;
+				bCue = (double) s.barAt(pos).end;
 			else
 				bCue = (double) sp.start
 					+ (std::floor((pos - (double) sp.start) / (double) sp.partTicks) + 1.0) * (double) sp.partTicks;
@@ -445,7 +445,7 @@ void Engine::process(float dt, bool clockConnected, bool clockEdge, EngineOutput
 	if (si >= 0) {
 		const Span& sp = s.spans[si];
 		if (started && !ended) {
-			int64_t bar = (int64_t) std::floor(pos / s.barTicks);
+			int64_t bar = s.barAt(pos).index;
 			int64_t pass = (int64_t) std::floor((pos - (double) sp.start) / (double) sp.partTicks);
 			bool jumped = epoch != lastEpoch;
 			if (bar != lastBar || jumped)

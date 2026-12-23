@@ -92,6 +92,9 @@ struct Part {
 	std::string name;
 	int colour = 0;
 	int bars = 4;
+	// The section is bars/division bars long: 1 for whole bars, 2 for halves
+	// of a bar, 4 for quarters. So 1 and 4 is a quarter of a bar.
+	int division = 1;
 	std::vector<Event> events;
 };
 
@@ -121,6 +124,11 @@ struct Song {
 		int unit = beatUnit == 8 ? 8 : 4;
 		int beats = beatsPerBar < 1 ? 1 : beatsPerBar;
 		return beats * TICKS_PER_QUARTER * 4 / unit;
+	}
+	// How long a part is. A bar's ticks always divide by four.
+	int64_t partTicks(const Part& p) const {
+		int division = p.division == 2 || p.division == 4 ? p.division : 1;
+		return (int64_t) (p.bars < 1 ? 1 : p.bars) * barTicks() / division;
 	}
 };
 

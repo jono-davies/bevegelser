@@ -52,7 +52,7 @@ A random cell plays new values each time the song starts, loops or jumps, and th
 | Cmd/Ctrl-C, Cmd/Ctrl-V | Copy the selected cell; paste into the cell under the mouse |
 | Right-click a lane label | Label, voltage range, slew, mute; set every section to min or max |
 | Double-click a lane label | Rename it |
-| Right-click a section | Optional name, length in bars, colour, repeats; insert a new section before or after; move, delete; copy settings from another section |
+| Right-click a section | Optional name, length (a quarter of a bar, half a bar, or whole bars up to 64), colour, repeats; insert a new section before or after; move, delete; copy settings from another section |
 | Double-click a section | Name it |
 | Drag a section | Reorder the song |
 | Click the bar ruler | Move the playhead (stopped) or cue that section (playing) |
@@ -61,6 +61,8 @@ A random cell plays new values each time the song starts, loops or jumps, and th
 Everything is undoable with Rack's normal undo.
 
 A new section always gets a letter of its own and starts blank. While no section has a custom name, the letters are kept in order from left to right (A, B, C…) whenever sections are inserted, moved or deleted; a section's settings and colour go with it, only its letter changes. Once any section has a custom name, letters are left alone and a new section takes the next unused letter.
+
+A section can be shorter than a bar. Its Length menu offers 1/4 bar and 1/2 bar above the whole numbers, and the box under them takes any length in quarters of a bar, typed as `0.5`, `1/2` or `1 1/2`. Bars are then counted from the start of each section, and of each repeat of it: after half a bar the next section starts on a bar line, the ruler numbers it as the next bar, and BAR fires there. A cue set to wait for the next bar waits for that line too. In a song of whole bars nothing is different. A short section is a narrow block in a long song; ZOOM shows it at full width.
 
 Sections never share settings. "Copy settings from" in the section menu copies what each lane does in another section into this one, once; the section keeps its own letter, name and length, and the two can be changed separately afterwards. (Songs from earlier builds may contain sections that share a letter; "Copy to a new letter" separates one.)
 
@@ -73,7 +75,7 @@ Sections never share settings. "Copy settings from" in the section menu copies w
 | LOOP | Hold the current section, repeating it until pressed again |
 | PART ◂ ▸ | Cue the previous / next section. It starts when the current one finishes (or at the next bar, or at once: module menu). The CUE input does the same as ▸, or selects a section by voltage. |
 | ZOOM | Show just one section (the one playing; when stopped, the selected one) instead of the whole song |
-| BAR, PART, END | Triggers on each bar, each section start, and the end of the song |
+| BAR, PART, END | Triggers on each bar (counted from the start of each section), each section start, and the end of the song |
 | INDEX | A voltage identifying the current section letter (1/12 V or 1 V per letter) |
 | PHASE | 0–10 V ramp across the current section (or the whole song) |
 | POLY | All 8 lanes on one polyphonic cable |

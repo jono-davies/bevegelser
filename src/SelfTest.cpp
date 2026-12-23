@@ -456,6 +456,11 @@ struct MovementsSelfTest {
 			check(openAllSubmenus(topMenu()) >= 5, "section submenus build");
 			check(chooseSub("Repeats", "x2"), "Repeats > x2 exists");
 			check(m->song.sections[1].repeats == 2 && m->compiled->total == 48 * BAR, "B plays twice: 48 bars");
+			check(chooseSub("Length", "1/2 bar"), "Length > 1/2 bar exists");
+			check(partQuarters(m->song.parts[1]) == 2 && m->compiled->total == 33 * BAR, "B is half a bar, twice: 33 bars");
+			check(chooseSub("Length", "1/4 bar"), "Length > 1/4 bar exists");
+			check(partQuarters(m->song.parts[1]) == 1 && m->compiled->total == 32 * BAR + BAR / 2 && m->compiled->barCount == 34,
+				"B is a quarter of a bar, twice: 32 1/2 bars, and a bar line at the start of each");
 			check(chooseSub("Length", "4 bars"), "Length > 4 bars exists");
 			check(m->song.parts[1].bars == 4 && m->compiled->total == 40 * BAR, "B is 4 bars: 40 bars again");
 			// Copy settings from A: a one-time copy that keeps this section's own letter and name.
@@ -882,6 +887,25 @@ struct MovementsSelfTest {
 				return;
 			check(x2->findMain() == m && xd2->module == m && xd2->notice.empty(), "put back, it links again");
 		});
+
+		// Short sections: two bars, half a bar, a quarter of a bar twice, a bar
+		// and a half, two bars. The ruler's bars start again with each section.
+		add(3, [=]() {
+			note("short sections");
+			m->onReset();
+		});
+		add(3, [=]() {
+			static const int quarters[5] = {8, 2, 1, 6, 8};
+			for (int i = 0; i < 5; i++)
+				setPartQuarters(m->song.parts[i], quarters[i]);
+			m->song.sections[2].repeats = 2;
+			m->songChanged();
+			check(m->compiled->total == 6 * BAR + BAR / 2 && m->compiled->barCount == 9,
+				"2, 1/2, 1/4 twice, 1 1/2 and 2 bars: six and a half bars, with nine bar lines");
+			check(m->compiled->barAt(2.0 * BAR + BAR / 2).index == 3 && m->compiled->barAt(3.0 * BAR).start == 3 * BAR,
+				"the bar after the half bar starts where the half bar ends");
+		});
+		add(3, [=]() { shot("shot-8-short"); });
 
 		add(3, [=]() {
 			m->onReset();
