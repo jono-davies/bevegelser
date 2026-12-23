@@ -361,6 +361,7 @@ Every circuit runs at 4 times the sample rate; the module's menu has 2 times (li
 | `res/hearm-bird.png` | The linoprint behind Hearm's panel (by Jonathan Davies), prepared and drawn the same way |
 | `res/resonans-owl.png` | The linoprint behind Resonans's panel (by Jonathan Davies), prepared and drawn the same way |
 | `res/blandan-hills.png` | The linoprint behind Blandan's twenty-four strips (by Jonathan Davies), prepared and drawn the same way |
+| `res/brecan-farm.png` | The drawing behind Brecan's panel (by Jonathan Davies), prepared and drawn the same way, with the dots of the paper it was drawn on taken out |
 | `res/guthan-figure.png` | The linoprint behind Guthan's panel (by Jonathan Davies), pale on transparent, drawn faintly in code |
 | `res/raskeld-logo.png` | The Raskeld logo, white on transparent, drawn on the panel in code |
 

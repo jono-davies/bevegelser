@@ -200,7 +200,9 @@ its DRIVE, clip light, LEVEL, CIRCUIT button and SOLO; the supply with its
 meter; the feedback; the follower; MIX and OUTPUT. A row of CV jacks runs
 under all of it, each under the knob it moves, and under that the inputs on
 the left and the outputs on bone plates on the right. House style throughout:
-black, bone and ash, red for what moves. No linoprint yet.
+black, bone and ash, red for what moves. A drawing by the user, hills and a
+farm under a turning sky, lies behind the panel, pale and very faint
+(`res/brecan-farm.png`, added 2026-12-23).
 
 Jacks: IN L and R, SIDECHAIN, V/OCT; CV for the three bands' DRIVE, the DRIVE
 for all, STARVE, FEEDBACK and MIX; ENV OUT; OUT L and R.
@@ -278,8 +280,8 @@ is to keep clean. 8 times in the menu is there for high, hard-driven sounds.
 6. **Quiet sounds get louder as they are driven.** Loudness is held for a
    sound at 5 V. Whether a quieter one should be held too, which would take a
    measure of the level coming in, is a choice to make by ear.
-7. **Artwork.** A linoprint for the panel, if the user has one for it. The
-   lower left of the panel and the bottom row have room.
+7. **Artwork:** settled, the user's drawing is behind the panel. How strongly
+   it shows (10%) and where it sits are still to judge by eye.
 
 ## Notes
 

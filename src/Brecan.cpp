@@ -229,6 +229,7 @@ const int C_IN = 0, C_DRIVE = 1, C_BAND = 2, C_SUPPLY = 5, C_LOOP = 6, C_TUNE = 
 const float METER_TOP = 180.f, METER_BOTTOM = 258.f;
 // The screen that shows the loop's note, under the feedback's knobs.
 const float SCREEN_X = 275.f, SCREEN_Y = 182.f, SCREEN_W = 76.f, SCREEN_H = 36.f;
+const float PRINT_STRENGTH = 0.10f; // how visible the background print is, 0 to 1
 
 // A button that steps through the four circuits; the name under it says which.
 struct CircuitButton : VCVButton {
@@ -250,6 +251,19 @@ struct BrecanLabels : TransparentWidget {
 		const NVGcolor ash = nvgRGB(0x7a, 0x76, 0x6c);
 		const NVGcolor ink = nvgRGB(0x0b, 0x0b, 0x0b);
 		const NVGcolor blood = nvgRGB(0xe0, 0x1c, 0x26);
+
+		// The print behind everything, pale on the black and very faint: as
+		// wide as the panel, at its own shape (1985 by 1037), the sky behind
+		// the top row of knobs and the ground above the row of jacks.
+		std::shared_ptr<window::Image> print = APP->window->loadImage(asset::plugin(pluginInstance, "res/brecan-farm.png"));
+		if (print && print->handle >= 0) {
+			const float w = box.size.x, h = w * 1037.f / 1985.f;
+			const float y = 92.f;
+			nvgBeginPath(vg);
+			nvgRect(vg, 0.f, y, w, h);
+			nvgFillPaint(vg, nvgImagePattern(vg, 0.f, y, w, h, 0.f, print->handle, PRINT_STRENGTH));
+			nvgFill(vg);
+		}
 
 		std::shared_ptr<window::Image> logo = APP->window->loadImage(asset::plugin(pluginInstance, "res/raskeld-logo.png"));
 		if (logo && logo->handle >= 0) {
