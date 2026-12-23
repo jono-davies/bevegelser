@@ -78,6 +78,17 @@
         "Synth voice",
         "Polyphonic"
       ]
+    },
+    {
+      "slug": "Blandan",
+      "name": "Blandan",
+      "description": "A mixer of twenty-four strips, each stereo or mono as it is patched, on a worn desk. Every strip has a fader, mute and solo, a low and a high cut, two sends, a CV input for its level and one that can be pointed at any other control, and four knobs for how it is worn: levels that drift, tape that wobbles, heat, and dirt. The desk adds bleed between neighbouring strips, a supply that sags under a loud mix, ducking, overload, and eight scenes with a CV input that moves the whole desk from one mix to another",
+      "tags": [
+        "Mixer",
+        "Panning",
+        "Effect",
+        "Distortion"
+      ]
     }
   ]
 }

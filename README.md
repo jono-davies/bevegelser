@@ -266,6 +266,41 @@ A bowed string is at exactly the pitch asked for, like a struck one. The buzz an
 
 Plug into L / MONO alone for everything in mono. Nothing far under a string's note is let into it, so the wet sound is only what rings; the dry sound is untouched. Each string is held under 6 V by a soft ceiling in its loop, and nothing but the bow makes a ring larger.
 
+## Blandan: ultrawide mix degrader
+
+The plugin's sixth module is a mixer of twenty-four strips, each stereo or mono as it is patched, 112 HP wide. (The name is Old English: to blend, to mix.) Clean, it changes nothing it was not asked to: in its tests what goes into a strip comes out to the sample. Its difference is that every strip can be worn in four ways of its own, and the desk has faults of its own. The full description is in [blandan-spec.md](blandan-spec.md).
+
+Every strip is the same. From the top:
+
+| Control | Does |
+|---|---|
+| IN L, IN R | The strip's inputs. One cable, in either, makes it a mono strip |
+| VCA | CV for the level, 0 to 10 V |
+| CV | A second CV input. Right-click it to point it at PAN, a send, a cut, or one of the four wear knobs; what it is pointed at is written under it. 10 V is the whole of the knob |
+| LOW CUT, HIGH CUT | A high-pass up to 1 kHz and a low-pass down to 1 kHz, each off when fully down |
+| DRIFT | The strip's level and place wander, slowly and at random |
+| WOW | Its pitch wobbles as tape does, up to 25 cents either way |
+| HEAT | Tape pushed hard: fuller, duller at the top, and hissing a little |
+| DIRT | Scratchy controls, which crackle when the fader, pan or sends are moved, and bad contacts, which cut the strip out for a moment now and then |
+| SEND A, SEND B | How much of the strip goes to each send |
+| PAN | Where it sits, or the balance of a stereo strip |
+| The fader, MUTE, SOLO | Level from nothing to +6 dB (0 dB three quarters of the way up); the fader's light shows what is passing it |
+
+On the right, the desk:
+
+| Control | Does |
+|---|---|
+| WEAR, and its CV | How much of every strip's drift, wow, heat and dirt is let through. At nothing the desk is clean whatever the strips say |
+| BLEED | The top of each strip's sound leaks into the strips either side, so a muted strip is not quite silent |
+| SAG | The desk's supply gives way under a loud mix, and comes back when it is quiet. The bar under the knob shows it |
+| SEND A, SEND B, RETURN A, RETURN B | Two stereo sends and their returns, each return with a LEVEL. A return's left jack alone goes to both sides |
+| SCENE, STORE, GLIDE, and CV | Eight stored mixes. STORE writes the desk to the scene shown; turning SCENE, or a voltage at its jack (1 V a scene), moves the faders and knobs themselves to the mix there over the GLIDE time. A voltage between two scenes gives the mix between them |
+| DUCK | Everything else dips under one strip, chosen in the module's menu |
+| OVERLOAD | The mix driven into a soft limit |
+| MASTER | The output level, with a meter for each side |
+
+While any strip's WOW is up, every strip is held back by the same 6 ms so that they stay in step. The module's menu also sets each send to be taken before or after the fader.
+
 ## Layout
 
 | Path | Contents |
@@ -284,7 +319,9 @@ Plug into L / MONO alone for everything in mono. Nothing far under a string's no
 | `src/Hearm.cpp` | The Hearm module: panel and jacks |
 | `src/resonator/` | Resonans's sound engine. No Rack dependencies; unit-tested in `test/test_resonans.cpp` |
 | `src/Resonans.cpp` | The Resonans module: panel and jacks |
-| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/Hearm.svg`, `res/Resonans.svg` | Panel artwork (shapes only; lettering is drawn in code) |
+| `src/mixer/` | Blandan's mixer. No Rack dependencies; unit-tested in `test/test_blandan.cpp` |
+| `src/Blandan.cpp` | The Blandan module: panel, jacks, scenes, menus |
+| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/Hearm.svg`, `res/Resonans.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
 | `res/bevegelser-tree.png` | The linoprint behind Bevegelser's lanes (by Jonathan Davies), prepared and drawn the same way |
 | `res/endebyrdnes-landscape.png` | The linoprint behind Endebyrdnes's grid (by Jonathan Davies), prepared and drawn the same way |
 | `res/hearm-bird.png` | The linoprint behind Hearm's panel (by Jonathan Davies), prepared and drawn the same way |

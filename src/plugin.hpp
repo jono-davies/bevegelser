@@ -10,3 +10,4 @@ extern Model* modelGuthan;
 extern Model* modelEndebyrdnes;
 extern Model* modelHearm;
 extern Model* modelResonans;
+extern Model* modelBlandan;
