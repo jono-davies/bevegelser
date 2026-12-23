@@ -20,6 +20,7 @@ SOURCES += $(wildcard src/core/*.cpp)
 SOURCES += $(wildcard src/voice/*.cpp)
 SOURCES += $(wildcard src/seq/*.cpp)
 SOURCES += $(wildcard src/drum/*.cpp)
+SOURCES += $(wildcard src/resonator/*.cpp)
 
 DISTRIBUTABLES += res
 DISTRIBUTABLES += $(wildcard LICENSE*)

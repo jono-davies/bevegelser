@@ -1,0 +1,193 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Jonathan Davies (Raskeld Modular)
+//
+// Resonans: a bank of tuned resonators. Plain C++, no Rack, so that it can be
+// tested by itself. Levels are in units of 5 V: 1.0 is a Rack audio signal at
+// full height.
+#pragma once
+#include <cstdint>
+#include <vector>
+
+namespace resonans {
+
+const int MAX_RESONATORS = 8;
+const int CHORD_RESONATORS = 3;
+const int NUM_CHORDS = 12;
+
+// Pitch is in volts per octave with C4 at 0. A resonator can sit anywhere
+// from C0 to C8.
+const float LOW_PITCH = -4.f;
+const float HIGH_PITCH = 4.f;
+
+// The most one resonator can put out, and the most the whole bank can.
+const float CEILING = 1.2f;
+const float OUT_CEILING = 2.f;
+
+// ---------------------------------------------------------------- mappings
+
+float pitchHz(float pitch);
+// DECAY: the time for a ring to fall by 60 dB, and whether it never does.
+float decaySeconds(float decay);
+bool decayForever(float decay);
+// What is kept of the fundamental on each trip round the loop.
+float keptPerTrip(float decay, float hz);
+// DAMP: how many times the pitch the loop's low-pass sits at.
+float dampSpan(float damp);
+float detuneCents(float detune);
+const char* chordName(int chord);
+// Semitones above the root for the second (1) and third (2) resonators.
+int chordSteps(int chord, int which);
+
+// RUST: how many steps are kept of each period (0 is all of them), and how
+// many bits.
+int rustSteps(float rust);
+float rustBits(float rust);
+// How hard DRIVE pushes the sound into the loop.
+float driveGain(float drive);
+// The shape in the loop. It never makes anything larger, so a ring cannot grow.
+float overdrive(float x, float drive);
+// A soft limit: nothing below the knee is touched, nothing passes the top.
+float ceiling(float x, float knee, float top);
+// Where a resonator sits: -1 left, 0 centre, 1 right. A centred one is at 1.0
+// in both.
+void panGains(float position, float& left, float& right);
+
+// ---------------------------------------------------------------- parts
+
+struct Rng {
+	uint32_t state = 0x9e3779b9u;
+	void seed(uint32_t s) { state = s ? s : 0x9e3779b9u; }
+	uint32_t next() {
+		state ^= state << 13;
+		state ^= state >> 17;
+		state ^= state << 5;
+		return state;
+	}
+	// -1 to 1
+	float bipolar() { return (float) (next() >> 8) * (2.f / 16777216.f) - 1.f; }
+};
+
+// What one resonator is asked for.
+struct Tone {
+	float pitch = 0.f; // volts per octave, C4 at 0
+	float decay = 0.5f;
+	float damp = 0.4f;
+	float drive = 0.f;
+	float rust = 0.f;
+	bool hold = false;
+};
+
+// One string: a delay a period long, with a low-pass in its loop. The length
+// and the loop's gain are worked out together, from everything that is in the
+// loop, so that the note rings at exactly the pitch asked for and dies away in
+// exactly the time asked for.
+struct Resonator {
+	void setSampleRate(float sampleRate);
+	void reset();
+	// Fires the exciter. strength 1 is a full strike. shape runs from a dull
+	// thump (0), through a click (0.5), to a period of noise (1).
+	void strike(float strength, float shape);
+	float process(float in, const Tone& tone);
+
+	bool asleep() const { return sleeping; }
+	// How hard it is ringing, for a light.
+	float level = 0.f;
+	// The pitch it is at now, after gliding.
+	float pitchNow = 0.f;
+
+private:
+	void update(const Tone& tone);
+	void startStrike();
+	float read() const;
+	void refresh();
+
+	std::vector<float> buffer;
+	int mask = 0;
+	int at = 0;
+	float sampleRate = 0.f;
+
+	bool started = false;
+	bool sleeping = true;
+	int untilUpdate = 0;
+	int silent = 0;
+
+	float delay = 2.f;
+	float delayStep = 0.f;
+	float loop = 0.f;   // gain round the loop
+	float inGain = 1.f; // keeps a long ring from being louder than a short one
+	float lowG = 0.f, lowState = 0.f;
+	// What is in the delay, added up: its average is taken off what goes
+	// round, so that the loop cannot drift off centre.
+	double sum = 0.0;
+	int untilRefresh = 0;
+	// What the loop was last worked out for, so that it is only done again
+	// when something has changed.
+	float madePitch = 0.f, madeDamp = -1.f, madeDecay = -1.f, madeWant = 2.f;
+	bool madeHold = false, made = false;
+	float inG = 0.f, inState1 = 0.f, inState2 = 0.f; // keeps what is under the note out
+	float pre = 1.f, post = 1.f;
+	float driveNow = 0.f;
+	// What DRIVE's shape takes out of the ring is put back, so that a driven
+	// ring lasts as long as a clean one: how big the ring was going into the
+	// shape and coming out of it, lately. Under HOLD the note itself (picked
+	// out by a narrow filter at the pitch) is kept the size it was when HOLD
+	// began.
+	float wentIn = 0.f, cameOut = 0.f, lately = 0.f, makeUp = 1.f;
+	float band1 = 0.f, band2 = 0.f, band3 = 0.f;
+	float inA = 0.f, inB = 0.f, note = 0.f, noteLately = 0.f, pinned = -1.f;
+	int noteFor = 0;
+	bool stepping = false; // RUST's steps
+	float stepRate = 1.f, stepPhase = 0.f, stepSum = 0.f, stepValue = 0.f;
+	int stepCount = 0;
+	float grid = 0.f; // RUST's bit depth; 0 is off
+	float open = 1.f;  // the way in, shut by HOLD
+	float openTarget = 1.f;
+
+	Rng rng;
+	bool pending = false;
+	float pendingStrength = 0.f, pendingShape = 0.f;
+	int strikeAt = 0, strikeLength = 0, pulseLength = 0;
+	float strikeLevel = 0.f, noiseMix = 0.f;
+	float periodNow = 100.f;
+
+	friend struct Bank;
+};
+
+struct Controls {
+	// Channels at V/OCT. With none or one, there are three resonators and
+	// CHORD places the second and third; with more, one for each channel.
+	int channels = 1;
+	float pitch[MAX_RESONATORS] = {};
+	int chord = 0;
+	float detune = 0.f;
+	float decay = 0.5f;
+	float damp = 0.4f;
+	float drive = 0.f;
+	float rust = 0.f;
+	float spread = 0.5f;
+	float mix = 0.5f;
+	bool hold = false;
+};
+
+struct Bank {
+	Resonator resonators[MAX_RESONATORS];
+
+	Bank();
+	// Gives each resonator's noise its own start.
+	void seed(uint32_t seed);
+	void setSampleRate(float sampleRate);
+	void reset();
+	static int count(const Controls& c);
+	// The pitch asked of resonator k, before any gliding.
+	static float pitchOf(const Controls& c, int k);
+	static float positionOf(int k, int count, bool chord);
+	void strike(int k, float strength, float shape);
+	void process(float inLeft, float inRight, const Controls& c, float& outLeft, float& outRight);
+
+private:
+	float sampleRate = 0.f;
+	float place[MAX_RESONATORS] = {};
+	float blockLeft = 0.f, blockRight = 0.f, blockRate = 0.f;
+};
+
+} // namespace resonans

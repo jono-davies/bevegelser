@@ -237,6 +237,31 @@ A newly chosen pattern takes over at the next step, carrying on from the same pl
 
 The voices' TRIG jacks work alongside the sequencer, so triggers from elsewhere can be added to a pattern or used instead of it. Sequenced hits go through the random loops, SKIP and ACC like any other hit. The patterns are saved with the patch.
 
+## Resonans: a resonator that plays in tune
+
+The plugin's fifth module is a resonator: three tuned strings that sound takes on the pitch of when it is played through them, and that can be struck to play as a voice. (The name is Norwegian for resonance.) It follows 1 V/oct: in its tests every C from C0 to C8 is within 0.04 cents of the pitch asked for, and its harmonics are within half a cent of the note's own multiples. The full description is in [resonans-spec.md](resonans-spec.md).
+
+Each knob in the top two rows has its CV jack directly underneath it.
+
+| Control | Does |
+|---|---|
+| TUNE, and V/OCT under it | The pitch of the first string, ±3 octaves around C4; 0 V at V/OCT is C4 |
+| CHORD | Where the second and third strings sit above the first: Unison, Octaves, Fifths, Fourths, Major, Minor, Sus 2, Sus 4, Seventh, Minor 7th, Diminished or Cluster. The name is shown in red; 10 V at its jack steps through the whole list |
+| DETUNE | Pulls the second string sharp and the third flat, up to 50 cents |
+| DECAY | How long a ring lasts: the time to fall by 60 dB, from 50 ms to 30 s, the same for low notes and high. At full it never dies |
+| DAMP | How quickly the top of the ring dies away compared with the bottom: bright and wiry to dull and soft |
+| DRIVE | An overdrive inside the loop, so it bites again on every trip round. A driven ring still falls at the rate DECAY sets, and under HOLD it stays |
+| RUST | Keeps only so many steps of each period (64 down to 3) and so many bits (14 down to 6). The steps are tied to the pitch, so what they add is in tune |
+| MIX | Dry to wet |
+| STRIKE, and TRIG under it | A trigger at TRIG strikes the strings; its height is how hard (10 V is full). The knob is the sound of the strike: a dull thump, through a click, to a period of noise (a pluck) |
+| HOLD, and GATE under it | Keeps what is ringing and shuts the way in, strikes included |
+| SPREAD | With both outputs in use, how far apart the strings sit: the first in the middle, the others either side |
+| RING | A light for each string, the first at the bottom |
+
+With two or more channels at V/OCT there is one string for each (up to eight), at that channel's own pitch, so a chord from a sequencer or keyboard is heard exactly; CHORD is then not used, and the panel shows the number of notes in its place. A polyphonic TRIG cable strikes each string by its own channel.
+
+Plug into L / MONO alone for everything in mono. Nothing far under a string's note is let into it, so the wet sound is only what rings; the dry sound is untouched. Each string is held under 6 V by a soft ceiling in its loop, and nothing grows by itself.
+
 ## Layout
 
 | Path | Contents |
@@ -253,10 +278,13 @@ The voices' TRIG jacks work alongside the sequencer, so triggers from elsewhere 
 | `src/Endebyrdnes.cpp` | The Endebyrdnes module: grid, lanes, panel |
 | `src/drum/` | Hearm's sound engine. No Rack dependencies; unit-tested in `test/test_hearm.cpp` |
 | `src/Hearm.cpp` | The Hearm module: panel and jacks |
-| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/Hearm.svg` | Panel artwork (shapes only; lettering is drawn in code) |
+| `src/resonator/` | Resonans's sound engine. No Rack dependencies; unit-tested in `test/test_resonans.cpp` |
+| `src/Resonans.cpp` | The Resonans module: panel and jacks |
+| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/Hearm.svg`, `res/Resonans.svg` | Panel artwork (shapes only; lettering is drawn in code) |
 | `res/bevegelser-tree.png` | The linoprint behind Bevegelser's lanes (by Jonathan Davies), prepared and drawn the same way |
 | `res/endebyrdnes-landscape.png` | The linoprint behind Endebyrdnes's grid (by Jonathan Davies), prepared and drawn the same way |
 | `res/hearm-bird.png` | The linoprint behind Hearm's panel (by Jonathan Davies), prepared and drawn the same way |
+| `res/resonans-owl.png` | The linoprint behind Resonans's panel (by Jonathan Davies), prepared and drawn the same way |
 | `res/guthan-figure.png` | The linoprint behind Guthan's panel (by Jonathan Davies), pale on transparent, drawn faintly in code |
 | `res/raskeld-logo.png` | The Raskeld logo, white on transparent, drawn on the panel in code |
 

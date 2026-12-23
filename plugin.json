@@ -67,6 +67,17 @@
         "Sequencer",
         "Distortion"
       ]
+    },
+    {
+      "slug": "Resonans",
+      "name": "Resonans",
+      "description": "A resonator that plays in tune: three tuned strings that sound takes on the pitch of when it is played through them, following 1 V/oct to within a few cents over eight octaves, or one string for each note of a polyphonic pitch cable. A chord for the strings, detune, decay as a time up to for ever, damping, an overdrive inside the loop, a pitch-locked sample-rate and bit reducer, a built-in exciter to strike it as a voice, hold, and a stereo spread",
+      "tags": [
+        "Physical modeling",
+        "Effect",
+        "Synth voice",
+        "Polyphonic"
+      ]
     }
   ]
 }

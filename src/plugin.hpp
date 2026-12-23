@@ -9,3 +9,4 @@ extern Model* modelMovementsExpander;
 extern Model* modelGuthan;
 extern Model* modelEndebyrdnes;
 extern Model* modelHearm;
+extern Model* modelResonans;

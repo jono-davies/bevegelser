@@ -9,4 +9,5 @@ void init(Plugin* p) {
 	p->addModel(modelGuthan);
 	p->addModel(modelEndebyrdnes);
 	p->addModel(modelHearm);
+	p->addModel(modelResonans);
 }
