@@ -33,6 +33,11 @@ bool decayForever(float decay);
 float keptPerTrip(float decay, float hz);
 // DAMP: how many times the pitch the loop's low-pass sits at.
 float dampSpan(float damp);
+// DAMP's other way: the note dies before its overtones. The loop's losses
+// are leant over so that this harmonic is the one kept longest; the lean is
+// how far.
+const int OVERTONE = 4;
+float overtoneLean(float over);
 float detuneCents(float detune);
 const char* chordName(int chord);
 // Semitones above the root for the second (1) and third (2) resonators.
@@ -46,6 +51,12 @@ float rustBits(float rust);
 float driveGain(float drive);
 // The shape in the loop. It never makes anything larger, so a ring cannot grow.
 float overdrive(float x, float drive);
+// BOW: the size a bowed string is brought to and kept at.
+float bowLevel(float bow, float drive);
+// PREPARE. How high the bridge sits that the string buzzes against, and how
+// loud the string must be before it throws off what is lying on it.
+float buzzHeight(float buzz);
+float rattleHeight(float rattle);
 // A soft limit: nothing below the knee is touched, nothing passes the top.
 float ceiling(float x, float knee, float top);
 // Where a resonator sits: -1 left, 0 centre, 1 right. A centred one is at 1.0
@@ -71,9 +82,14 @@ struct Rng {
 struct Tone {
 	float pitch = 0.f; // volts per octave, C4 at 0
 	float decay = 0.5f;
-	float damp = 0.4f;
+	float damp = 0.4f;  // how much sooner the top dies than the note
+	float over = 0.f;   // how much sooner the note dies than its overtones
 	float drive = 0.f;
 	float rust = 0.f;
+	float bow = 0.f;    // the string is kept sounding at this size
+	float shape = 0.5f; // the bow's sound, as for a strike
+	float buzz = 0.f;   // a bridge the string buzzes against
+	float rattle = 0.f; // something loose lying on the string
 	bool hold = false;
 };
 
@@ -98,7 +114,7 @@ struct Resonator {
 private:
 	void update(const Tone& tone);
 	void startStrike();
-	float read() const;
+	float read(float length) const;
 	void refresh();
 
 	std::vector<float> buffer;
@@ -122,7 +138,11 @@ private:
 	int untilRefresh = 0;
 	// What the loop was last worked out for, so that it is only done again
 	// when something has changed.
-	float madePitch = 0.f, madeDamp = -1.f, madeDecay = -1.f, madeWant = 2.f;
+	float madePitch = 0.f, madeDamp = -1.f, madeDecay = -1.f, madeOver = -1.f, madeWant = 2.f;
+	// DAMP's other way: two more readings of the delay, either side of the
+	// first, taken off it.
+	float lean = 0.f, leanGap = 0.f;
+	float keptNow = 1.f; // what is kept each trip of what lasts longest
 	bool madeHold = false, made = false;
 	float inG = 0.f, inState1 = 0.f, inState2 = 0.f; // keeps what is under the note out
 	float pre = 1.f, post = 1.f;
@@ -133,9 +153,30 @@ private:
 	// out by a narrow filter at the pitch) is kept the size it was when HOLD
 	// began.
 	float wentIn = 0.f, cameOut = 0.f, lately = 0.f, makeUp = 1.f;
+	float keptIn = 0.f, keptOut = 0.f; // each as DAMP will leave it next time round
+	float meanIn = 0.f, meanOut = 0.f; // and what of each is steady, which will be taken off
+	float sized = 0.f;                 // how big the ring is, for the bow
+	float perSample = 0.f, turn = 0.f; // of a period, and of a circle
 	float band1 = 0.f, band2 = 0.f, band3 = 0.f;
 	float inA = 0.f, inB = 0.f, note = 0.f, noteLately = 0.f, pinned = -1.f;
 	int noteFor = 0;
+	bool shaping = false, measuring = false;
+	// BOW: a small strike on every period, sized to bring the ring to the
+	// size asked for and keep it there.
+	bool bowing = false;
+	float bowAim = 0.f, bowNow = 0.f, bowEase = 0.f, bowTrim = 1.f;
+	float bowWidth = 0.75f, bowNoise = 0.f;
+	// Where in the period the bow is. It is kept going whether or not the bow
+	// is doing anything, and closely, so that when the bow comes back to a
+	// string that is still ringing it comes back in step with it.
+	double bowPhase = 0.0, perTrip = 0.0;
+	// PREPARE: the bridge, and what lies on the string.
+	float bridge = 0.f, last = 0.f, chatter = 4.f, chatterMost = 4.f, chatterAt = 0.f;
+	bool touching = false;
+	float fall = 0.f, closing = 1.f, knock = 0.f, knockDepth = 0.f;
+	int knockLength = 0, knockLeft = 0;
+	bool flying = false;
+	float height = 0.f, rising = 0.f, before1 = 0.f, before2 = 0.f;
 	bool stepping = false; // RUST's steps
 	float stepRate = 1.f, stepPhase = 0.f, stepSum = 0.f, stepValue = 0.f;
 	int stepCount = 0;
@@ -162,8 +203,13 @@ struct Controls {
 	float detune = 0.f;
 	float decay = 0.5f;
 	float damp = 0.4f;
+	float over = 0.f;
 	float drive = 0.f;
 	float rust = 0.f;
+	float bow = 0.f;
+	float shape = 0.5f;
+	float buzz = 0.f;
+	float rattle = 0.f;
 	float spread = 0.5f;
 	float mix = 0.5f;
 	bool hold = false;

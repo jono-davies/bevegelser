@@ -1018,6 +1018,456 @@ TEST(bank_survives_anything) {
 	}
 }
 
+// How big a stretch of a recording is, as the height of a plain wave of the
+// same strength.
+static double sizeOf(const std::vector<float>& x, int from, int length) {
+	double sum = 0.0;
+	for (int i = 0; i < length; i++)
+		sum += (double) x[from + i] * x[from + i];
+	return std::sqrt(2.0 * sum / length);
+}
+
+static std::vector<float> run(Resonator& r, const Tone& tone, int samples) {
+	std::vector<float> out(samples);
+	for (int i = 0; i < samples; i++)
+		out[i] = r.process(0.f, tone);
+	return out;
+}
+
+// DAMP's other way: the note dies first and leaves its fourth harmonic, two
+// octaves up, which is exactly in tune and lasts as long as DECAY says.
+TEST(overtones) {
+	CHECK_EQ(overtoneLean(0.f), 0.f);
+	CHECK_NEAR(overtoneLean(1.f), 1.0, 1e-6);
+	CHECK(overtoneLean(0.3f) < overtoneLean(0.6f));
+
+	double worst = 0.0;
+	for (float sampleRate : {44100.f, 48000.f, 96000.f}) {
+		for (float pitch : {-2.f, 0.f, 2.f}) {
+			for (float over : {0.4f, 0.7f, 1.f}) {
+				if (sampleRate != 48000.f && over != 0.7f)
+					continue;
+				Tone t;
+				t.pitch = pitch;
+				t.decay = 0.7f;
+				t.damp = 0.f;
+				t.over = over;
+				Resonator r;
+				r.setSampleRate(sampleRate);
+				int second = (int) sampleRate;
+				std::vector<float> x = ring(r, t, 4 * second);
+				double hz = pitchHz(pitch);
+				char what[160];
+				double cents = centsOff(x, second / 2, 4.0 * hz, sampleRate, (int) (2.0 * hz));
+				worst = std::max(worst, std::fabs(cents));
+				std::snprintf(what, sizeof(what), "pitch %.0f over %.1f at %.0f Hz: the fourth harmonic is %.4f cents off", pitch, over,
+					sampleRate, cents);
+				check(std::fabs(cents) < 0.1, what);
+				double note1 = heightAt(x, second / 10, hz, sampleRate, 20), fourth1 = heightAt(x, second / 10, 4.0 * hz, sampleRate, 80);
+				double note2 = heightAt(x, second, hz, sampleRate, 20), fourth2 = heightAt(x, second, 4.0 * hz, sampleRate, 80);
+				double fourth3 = heightAt(x, 2 * second, 4.0 * hz, sampleRate, 80);
+				std::snprintf(what, sizeof(what), "pitch %.0f over %.1f: note %.5f then %.5f, fourth %.5f then %.5f", pitch, over, note1,
+					note2, fourth1, fourth2);
+				check(note2 / fourth2 < 0.5 * note1 / fourth1 + 1e-3 && note2 < 0.2 * fourth2, std::string("the note dies first: ") + what);
+				double fell = 20.0 * std::log10(fourth2 / fourth3), want = 60.0 / decaySeconds(0.7f);
+				std::snprintf(what, sizeof(what), "pitch %.0f over %.1f: the fourth fell %.2f dB in a second, for %.2f", pitch, over, fell, want);
+				check(fell > 0.85 * want && fell < 1.15 * want, what);
+			}
+		}
+	}
+	std::printf("  the overtone left ringing: worst %.4f cents\n", worst);
+
+	// At full DECAY that harmonic is kept, and never grows.
+	for (float pitch : {-2.f, 1.f}) {
+		Tone t;
+		t.pitch = pitch;
+		t.decay = 1.f;
+		t.damp = 0.f;
+		t.over = 0.7f;
+		Resonator r;
+		r.setSampleRate(48000.f);
+		std::vector<float> x = ring(r, t, 48000 * 61);
+		double hz = pitchHz(pitch);
+		double early = heightAt(x, 48000, 4.0 * hz, 48000.0, 200), late = heightAt(x, 48000 * 60, 4.0 * hz, 48000.0, 200);
+		char what[120];
+		std::snprintf(what, sizeof(what), "pitch %.0f: kept for ever, %.5f then %.5f a minute on", pitch, early, late);
+		check(late > 0.9 * early && late < 1.0005 * early, what);
+	}
+	Rng rng;
+	for (float pitch : {-4.f, -2.f, 0.f, 2.5f, 4.f}) {
+		for (float over : {0.2f, 0.6f, 1.f}) {
+			for (float damp : {0.f, 1.f}) {
+				for (float drive : {0.f, 1.f}) {
+					Resonator r;
+					r.setSampleRate(48000.f);
+					Tone t;
+					t.pitch = pitch;
+					t.over = over;
+					t.damp = damp;
+					t.drive = drive;
+					t.decay = 1.f;
+					for (int i = 0; i < 48000; i++)
+						r.process(2.f * rng.bipolar(), t);
+					float early = 0.f, late = 0.f;
+					for (int i = 0; i < 48000 * 6; i++) {
+						float y = std::fabs(r.process(0.f, t));
+						if (i < 48000)
+							early = std::max(early, y);
+						if (i >= 48000 * 5)
+							late = std::max(late, y);
+					}
+					char what[160];
+					std::snprintf(what, sizeof(what), "not growing: pitch %.1f over %.1f damp %.0f drive %.0f: %.4f then %.4f", pitch, over,
+						damp, drive, early, late);
+					check(late <= early * 1.02f + 1e-4f && late <= CEILING, what);
+				}
+			}
+		}
+	}
+}
+
+// BOW: the string is brought to a size and kept there, at exactly the pitch.
+TEST(bow) {
+	float sampleRate = 48000.f;
+	CHECK_EQ(bowLevel(0.f, 0.f), 0.f);
+	CHECK_NEAR(bowLevel(1.f, 0.f), 0.5, 1e-6);
+	CHECK(bowLevel(0.5f, 0.5f) > bowLevel(0.5f, 0.f));
+	CHECK(bowLevel(1.f, 1.f) <= 1.f);
+
+	// Not bowed, and never struck, it is silent.
+	{
+		Resonator r;
+		r.setSampleRate(sampleRate);
+		Tone t;
+		std::vector<float> x = run(r, t, 4800);
+		check(peak(x, 0, 4800) == 0.f && r.asleep(), "no bow, no sound");
+	}
+
+	double worstSize = 0.0, worstCents = 0.0;
+	for (float pitch : {-3.f, -1.f, 0.f, 2.f, 3.5f}) {
+		for (float decay : {0.2f, 0.6f, 1.f}) {
+			for (float shape : {0.f, 0.4f}) {
+				Tone t;
+				t.pitch = pitch;
+				t.decay = decay;
+				t.bow = 0.6f;
+				t.shape = shape;
+				Resonator r;
+				r.setSampleRate(sampleRate);
+				std::vector<float> x = run(r, t, 48000 * 5);
+				double aim = bowLevel(0.6f, 0.f), hz = pitchHz(pitch);
+				double size = sizeOf(x, 48000 * 4, 24000), most = 0.0;
+				for (int at = 24000; at + 4800 <= 48000 * 5; at += 4800)
+					most = std::max(most, sizeOf(x, at, 4800));
+				worstSize = std::max(worstSize, std::fabs(size / aim - 1.0));
+				char what[160];
+				std::snprintf(what, sizeof(what), "pitch %.1f decay %.1f shape %.1f: bowed to %.3f for %.3f, at most %.3f", pitch, decay,
+					shape, size, aim, most);
+				check(size > 0.8 * aim && size < 1.2 * aim && most < 1.6 * aim && peak(x, 0, 48000 * 5) <= CEILING, what);
+				double cents = centsOff(x, 48000 * 3, hz, sampleRate, (int) (0.9 * hz));
+				worstCents = std::max(worstCents, std::fabs(cents));
+				std::snprintf(what, sizeof(what), "pitch %.1f decay %.1f shape %.1f: bowed %.4f cents off", pitch, decay, shape, cents);
+				check(std::fabs(cents) < 0.1, what);
+			}
+		}
+	}
+	std::printf("  bowed: within %.1f%% of the size asked for, worst %.4f cents\n", 100.0 * worstSize, worstCents);
+
+	// It swells in a fraction of a second, and when the bow is lifted the
+	// ring dies as DECAY says.
+	{
+		Tone t;
+		t.pitch = 0.f;
+		t.decay = 0.5f;
+		t.bow = 0.6f;
+		t.shape = 0.f;
+		Resonator r;
+		r.setSampleRate(sampleRate);
+		std::vector<float> x = run(r, t, 48000);
+		double aim = bowLevel(0.6f, 0.f);
+		check(sizeOf(x, 2400, 2400) < 0.8 * aim, "it swells: not there at once");
+		check(sizeOf(x, 24000, 4800) > 0.8 * aim, "it swells: there in half a second");
+		t.bow = 0.f;
+		std::vector<float> y = run(r, t, 96000);
+		double after = sizeOf(y, (int) (0.5f * decaySeconds(0.5f) * 48000.f), 2400);
+		char what[120];
+		std::snprintf(what, sizeof(what), "the bow lifted: %.4f half-way through DECAY's time, from %.3f", after, aim);
+		check(after < 0.06 * aim && after > 0.015 * aim, what);
+	}
+
+	// Noise for a bow: it sounds, breathily, and stays under the ceiling.
+	{
+		Tone t;
+		t.pitch = -1.f;
+		t.decay = 0.7f;
+		t.bow = 0.6f;
+		t.shape = 1.f;
+		Resonator r;
+		r.setSampleRate(sampleRate);
+		std::vector<float> x = run(r, t, 48000 * 4);
+		double size = sizeOf(x, 48000 * 3, 48000);
+		char what[120];
+		std::snprintf(what, sizeof(what), "bowed with noise: %.3f for %.3f", size, bowLevel(0.6f, 0.f));
+		check(size > 0.4 * bowLevel(0.6f, 0.f) && size < 1.5 * bowLevel(0.6f, 0.f) && peak(x, 0, 48000 * 4) <= CEILING, what);
+	}
+
+	// HOLD shuts the bow out with everything else.
+	{
+		Tone t;
+		t.bow = 1.f;
+		t.hold = true;
+		Resonator r;
+		r.setSampleRate(sampleRate);
+		std::vector<float> x = run(r, t, 48000);
+		check(peak(x, 0, 48000) == 0.f, "held, a bow makes no sound");
+	}
+
+	// A ring louder than the bow asks for is left alone.
+	{
+		Tone plain;
+		plain.pitch = -1.f;
+		plain.decay = 0.8f;
+		Tone bowed = plain;
+		bowed.bow = 0.1f;
+		Resonator a, b;
+		a.setSampleRate(sampleRate);
+		b.setSampleRate(sampleRate);
+		std::vector<float> x = ring(a, plain, 9600, 1.f, 0.f), y = ring(b, bowed, 9600, 1.f, 0.f);
+		double left = sizeOf(y, 4800, 4800) / sizeOf(x, 4800, 4800);
+		char what[120];
+		std::snprintf(what, sizeof(what), "a louder ring is left alone (%.3f of it there)", left);
+		check(left > 0.97 && left < 1.1, what);
+	}
+
+	// Driven, it is bowed harder, and stays under the ceiling.
+	for (float drive : {0.3f, 0.6f, 1.f}) {
+		for (float pitch : {-2.f, 1.f}) {
+			Tone t;
+			t.pitch = pitch;
+			t.decay = 0.6f;
+			t.bow = 0.8f;
+			t.drive = drive;
+			Resonator r;
+			r.setSampleRate(sampleRate);
+			std::vector<float> x = run(r, t, 48000 * 4);
+			double inside = sizeOf(x, 48000 * 3, 48000) / std::pow(driveGain(drive), -0.4f), aim = bowLevel(0.8f, drive);
+			char what[160];
+			std::snprintf(what, sizeof(what), "drive %.1f pitch %.0f: bowed to %.3f inside the loop for %.3f, peak %.2f", drive, pitch, inside,
+				aim, peak(x, 0, 48000 * 4));
+			check(inside > 0.7 * aim && inside < 1.3 * aim && peak(x, 0, 48000 * 4) <= CEILING, what);
+		}
+	}
+
+	// A whole chord, bowed: each string at its own note.
+	{
+		Bank bank;
+		bank.setSampleRate(sampleRate);
+		Controls c;
+		c.channels = 1;
+		c.pitch[0] = -1.f;
+		c.chord = 4; // Major
+		c.decay = 0.6f;
+		c.bow = 0.6f;
+		c.shape = 0.f;
+		c.mix = 1.f;
+		c.spread = 0.f;
+		std::vector<float> x(48000 * 3);
+		bool fine = true;
+		for (int i = 0; i < (int) x.size(); i++) {
+			float l, r;
+			bank.process(0.f, 0.f, c, l, r);
+			x[i] = l;
+			if (!(l == l) || std::fabs(l) > OUT_CEILING)
+				fine = false;
+		}
+		check(fine, "a bowed chord stays under the ceiling");
+		for (int k = 0; k < 3; k++) {
+			double hz = pitchHz(Bank::pitchOf(c, k));
+			double cents = centsOff(x, 48000, hz, sampleRate, (int) (0.9 * hz)), tall = heightAt(x, 96000, hz, sampleRate, 100);
+			char what[120];
+			std::snprintf(what, sizeof(what), "bowed chord, string %d: %.4f cents off, %.3f tall", k + 1, cents, tall);
+			check(std::fabs(cents) < 0.1 && tall > 0.1, what);
+		}
+	}
+}
+
+// How unlike the period after it each period of a recording is: nothing for
+// a steady note, more for anything that does not repeat.
+static double unlike(const std::vector<float>& x, int from, int period, int length) {
+	double same = 0.0, a = 0.0, b = 0.0;
+	for (int i = 0; i < length; i++) {
+		same += (double) x[from + i] * x[from + i + period];
+		a += (double) x[from + i] * x[from + i];
+		b += (double) x[from + i + period] * x[from + i + period];
+	}
+	return 1.0 - same / std::sqrt(a * b + 1e-30);
+}
+
+// PREPARE: a bridge the string buzzes against, and something loose lying on it.
+TEST(prepared) {
+	float sampleRate = 48000.f;
+	CHECK_NEAR(buzzHeight(0.f), 1.2, 1e-6);
+	CHECK_NEAR(buzzHeight(1.f), 0.01, 1e-6);
+	CHECK(buzzHeight(0.3f) > buzzHeight(0.6f));
+	CHECK_NEAR(rattleHeight(1.f), 0.02, 1e-6);
+	CHECK(rattleHeight(0.3f) > rattleHeight(0.6f));
+
+	// A period of exactly 400 samples, so that one period can be laid on the next.
+	float note = std::log2(120.f / 261.6256f);
+	Tone clean;
+	clean.pitch = note;
+	clean.decay = 0.8f;
+	clean.damp = 0.3f;
+
+	// A ring too quiet to reach the bridge, or to throw anything off, is not
+	// touched at all.
+	for (int kind = 0; kind < 2; kind++) {
+		Tone t = clean;
+		t.damp = 0.8f;
+		Tone same = t;
+		if (kind == 0)
+			t.buzz = 0.2f;
+		else
+			t.rattle = 0.15f;
+		Resonator a, b;
+		a.setSampleRate(sampleRate);
+		b.setSampleRate(sampleRate);
+		std::vector<float> x = ring(a, same, 24000, 0.2f, 0.f), y = ring(b, t, 24000, 0.2f, 0.f);
+		bool alike = true;
+		for (int i = 0; i < 24000; i++)
+			if (x[i] != y[i])
+				alike = false;
+		check(alike && peak(x, 0, 24000) > 0.02f, kind == 0 ? "a quiet ring does not reach the bridge" : "a quiet ring throws nothing off");
+	}
+
+	Resonator plain;
+	plain.setSampleRate(sampleRate);
+	std::vector<float> x = ring(plain, clean, 96000, 1.f, 0.3f);
+	double cleanHigh = 0.0;
+	for (int n = 8; n <= 30; n++)
+		cleanHigh += std::pow(heightAt(x, 24000, 120.0 * n, sampleRate, 20), 2.0);
+	cleanHigh = std::sqrt(cleanHigh);
+	double cleanUnlike = unlike(x, 24000, 400, 8000);
+
+	// The bridge: a buzz high in the sound, in tune, for as long as the
+	// string reaches it.
+	for (float buzz : {0.7f, 1.f}) {
+		Tone t = clean;
+		t.buzz = buzz;
+		Resonator r;
+		r.setSampleRate(sampleRate);
+		std::vector<float> y = ring(r, t, 96000, 1.f, 0.3f);
+		double high = 0.0;
+		for (int n = 8; n <= 30; n++)
+			high += std::pow(heightAt(y, 24000, 120.0 * n, sampleRate, 20), 2.0);
+		high = std::sqrt(high);
+		double cents = centsOff(y, 12000, 120.0, sampleRate, 60);
+		char what[160];
+		std::snprintf(what, sizeof(what), "buzz %.1f: %.4f high in the sound against %.5f without, the note %.3f cents off", buzz, high,
+			cleanHigh, cents);
+		check(high > 20.0 * cleanHigh && high > 0.005 && std::fabs(cents) < 1.0, what);
+		check(peak(y, 0, 96000) <= CEILING, "buzzing, under the ceiling");
+	}
+
+	// What lies on the string: knocks that do not come round the same each
+	// period.
+	for (float rattle : {0.5f, 1.f}) {
+		Tone t = clean;
+		t.rattle = rattle;
+		Resonator r;
+		r.setSampleRate(sampleRate);
+		std::vector<float> y = ring(r, t, 96000, 1.f, 0.3f);
+		double rough = unlike(y, 24000, 400, 8000);
+		char what[160];
+		std::snprintf(what, sizeof(what), "rattle %.1f: each period %.5f unlike the next, against %.6f without", rattle, rough, cleanUnlike);
+		check(rough > 20.0 * cleanUnlike && rough > 5e-4, what);
+		check(peak(y, 0, 96000) <= CEILING, "rattling, under the ceiling");
+	}
+
+	// Bowed, a buzz goes on for as long as the bow does.
+	{
+		Tone t = clean;
+		t.buzz = 0.8f;
+		t.bow = 0.7f;
+		t.shape = 0.f;
+		Resonator r;
+		r.setSampleRate(sampleRate);
+		std::vector<float> y = run(r, t, 48000 * 5);
+		double high = 0.0;
+		for (int n = 8; n <= 30; n++)
+			high += std::pow(heightAt(y, 48000 * 4, 120.0 * n, sampleRate, 20), 2.0);
+		high = std::sqrt(high);
+		char what[120];
+		std::snprintf(what, sizeof(what), "bowed against the bridge: %.4f high in the sound after four seconds", high);
+		check(high > 0.01, what);
+	}
+
+	// Nothing they do makes a ring grow.
+	Rng rng;
+	for (float pitch : {-4.f, -2.f, 0.f, 2.5f, 4.f}) {
+		for (int kind = 0; kind < 2; kind++) {
+			for (float amount : {0.3f, 0.7f, 1.f}) {
+				for (float drive : {0.f, 0.6f}) {
+					Resonator r;
+					r.setSampleRate(sampleRate);
+					Tone t;
+					t.pitch = pitch;
+					t.decay = 1.f;
+					t.drive = drive;
+					if (kind == 0)
+						t.buzz = amount;
+					else
+						t.rattle = amount;
+					float most = 0.f;
+					for (int i = 0; i < 48000; i++)
+						most = std::max(most, std::fabs(r.process(2.f * rng.bipolar(), t)));
+					float early = 0.f, late = 0.f;
+					for (int i = 0; i < 48000 * 6; i++) {
+						float y = std::fabs(r.process(0.f, t));
+						if (i < 48000)
+							early = std::max(early, y);
+						if (i >= 48000 * 5)
+							late = std::max(late, y);
+					}
+					char what[160];
+					std::snprintf(what, sizeof(what), "not growing: pitch %.1f %s %.1f drive %.1f: %.4f then %.4f", pitch,
+						kind == 0 ? "buzz" : "rattle", amount, drive, early, late);
+					check(late <= early * 1.02f + 1e-4f && most <= CEILING && late <= CEILING, what);
+				}
+			}
+		}
+	}
+
+	// Everything at once, with anything coming in.
+	{
+		Bank bank;
+		bank.setSampleRate(sampleRate);
+		Controls c;
+		c.channels = 8;
+		for (int k = 0; k < 8; k++)
+			c.pitch[k] = -4.f + k;
+		c.decay = 1.f;
+		c.damp = 0.f;
+		c.over = 1.f;
+		c.drive = 1.f;
+		c.rust = 1.f;
+		c.bow = 1.f;
+		c.shape = 1.f;
+		c.buzz = 1.f;
+		c.rattle = 1.f;
+		c.mix = 1.f;
+		bool fine = true;
+		for (int i = 0; i < 48000 * 4; i++) {
+			float in = (i / 20000) % 2 ? 100.f * rng.bipolar() : 0.f, l, r;
+			c.hold = (i / 50000) % 2 == 1;
+			bank.process(in, -in, c, l, r);
+			if (!(l == l) || !(r == r) || std::fabs(l) > OUT_CEILING || std::fabs(r) > OUT_CEILING)
+				fine = false;
+		}
+		check(fine, "everything at full, with anything coming in: numbers under the ceiling");
+	}
+}
+
 int main() {
 	RUN(mappings);
 	RUN(shapes);
@@ -1041,5 +1491,8 @@ int main() {
 	RUN(bank_mix_and_stereo);
 	RUN(bank_resonates_input);
 	RUN(bank_survives_anything);
+	RUN(overtones);
+	RUN(bow);
+	RUN(prepared);
 	return report();
 }

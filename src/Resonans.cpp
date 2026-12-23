@@ -12,12 +12,13 @@ struct Resonans : Module {
 	enum ParamId {
 		TUNE_PARAM, CHORD_PARAM, DETUNE_PARAM, DECAY_PARAM,
 		DAMP_PARAM, DRIVE_PARAM, RUST_PARAM, MIX_PARAM,
-		STRIKE_PARAM, SPREAD_PARAM, HOLD_PARAM,
+		STRIKE_PARAM, SPREAD_PARAM, HOLD_PARAM, BOW_PARAM, PREPARE_PARAM,
 		PARAMS_LEN
 	};
 	enum InputId {
 		LEFT_INPUT, RIGHT_INPUT, VOCT_INPUT, STRIKE_INPUT, HOLD_INPUT,
 		CHORD_INPUT, DETUNE_INPUT, DECAY_INPUT, DAMP_INPUT, DRIVE_INPUT, RUST_INPUT, MIX_INPUT,
+		BOW_INPUT, PREPARE_INPUT,
 		INPUTS_LEN
 	};
 	enum OutputId { LEFT_OUTPUT, RIGHT_OUTPUT, OUTPUTS_LEN }; // LEFT_OUTPUT is mono when R is not used
@@ -30,6 +31,23 @@ struct Resonans : Module {
 				return "for ever";
 			float seconds = decaySeconds(v);
 			return seconds < 1.f ? string::f("%.0f ms", seconds * 1000.f) : string::f("%.1f s", seconds);
+		}
+	};
+	struct DampQuantity : ParamQuantity {
+		std::string getDisplayValueString() override {
+			float v = getValue();
+			if (std::fabs(v) < 0.005f)
+				return "even";
+			return v < 0.f ? string::f("the top dies first, %.0f%%", -100.f * v) : string::f("the note dies first, %.0f%%", 100.f * v);
+		}
+	};
+	struct PrepareQuantity : ParamQuantity {
+		std::string getDisplayValueString() override {
+			float v = getValue();
+			if (std::fabs(v) < 0.005f)
+				return "nothing";
+			return v < 0.f ? string::f("a bridge the strings buzz against, %.0f%%", -100.f * v)
+				: string::f("something loose lying on the strings, %.0f%%", 100.f * v);
 		}
 	};
 	struct RustQuantity : ParamQuantity {
@@ -62,6 +80,7 @@ struct Resonans : Module {
 	int count = CHORD_RESONATORS; // how many resonators are in use, for the panel
 	int chordShown = 2;
 	bool chordUsed = true;
+	int prepareShown = 0; // -1 the bridge, 1 what lies on the strings
 
 	Resonans() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
@@ -73,11 +92,13 @@ struct Resonans : Module {
 		paramQuantities[CHORD_PARAM]->snapEnabled = true;
 		configParam(DETUNE_PARAM, 0.f, 1.f, 0.f, "Detune", " cents", 0.f, 50.f);
 		configParam<DecayQuantity>(DECAY_PARAM, 0.f, 1.f, 0.5766f, "Decay: the time to fall by 60 dB");
-		configParam(DAMP_PARAM, 0.f, 1.f, 0.4f, "Damp", "%", 0.f, 100.f);
+		configParam<DampQuantity>(DAMP_PARAM, -1.f, 1.f, -0.4f, "Damp");
 		configParam(DRIVE_PARAM, 0.f, 1.f, 0.f, "Drive, in the loop", "%", 0.f, 100.f);
 		configParam<RustQuantity>(RUST_PARAM, 0.f, 1.f, 0.f, "Rust");
 		configParam(MIX_PARAM, 0.f, 1.f, 0.5f, "Mix: dry to wet", "%", 0.f, 100.f);
-		configParam<StrikeQuantity>(STRIKE_PARAM, 0.f, 1.f, 0.5f, "Strike");
+		configParam<StrikeQuantity>(STRIKE_PARAM, 0.f, 1.f, 0.5f, "Strike, and the bow's sound");
+		configParam(BOW_PARAM, 0.f, 1.f, 0.f, "Bow: the strings are kept sounding, this loud", "%", 0.f, 100.f);
+		configParam<PrepareQuantity>(PREPARE_PARAM, -1.f, 1.f, 0.f, "Prepare");
 		configParam(SPREAD_PARAM, 0.f, 1.f, 0.5f, "Stereo spread (when both outputs are used)", "%", 0.f, 100.f);
 		configSwitch(HOLD_PARAM, 0.f, 1.f, 0.f, "Hold: keep the ring and shut the way in", {"Off", "On"});
 		getParamQuantity(HOLD_PARAM)->randomizeEnabled = false;
@@ -90,10 +111,14 @@ struct Resonans : Module {
 		configInput(CHORD_INPUT, "Chord CV (10 V steps through the whole list)");
 		configInput(DETUNE_INPUT, "Detune CV (10 V = the whole knob)");
 		configInput(DECAY_INPUT, "Decay CV (10 V = the whole knob)");
-		configInput(DAMP_INPUT, "Damp CV (10 V = the whole knob)");
+		configInput(DAMP_INPUT, "Damp CV (10 V = the whole knob, left to right)");
 		configInput(DRIVE_INPUT, "Drive CV (10 V = the whole knob)");
 		configInput(RUST_INPUT, "Rust CV (10 V = the whole knob)");
 		configInput(MIX_INPUT, "Mix CV (10 V = the whole knob)");
+		configInput(BOW_INPUT, "Bow CV (10 V = the whole knob)");
+		configInput(PREPARE_INPUT, "Prepare CV (10 V = the whole knob, left to right)");
+		for (int k = 0; k < MAX_RESONATORS; k++)
+			configLight(RING_LIGHT + k, string::f("String %d", k + 1));
 		configOutput(LEFT_OUTPUT, "Left, or mono when R is not used");
 		configOutput(RIGHT_OUTPUT, "Right");
 		configBypass(LEFT_INPUT, LEFT_OUTPUT);
@@ -124,7 +149,17 @@ struct Resonans : Module {
 			NUM_CHORDS - 1);
 		c.detune = knob(DETUNE_PARAM, DETUNE_INPUT);
 		c.decay = knob(DECAY_PARAM, DECAY_INPUT);
-		c.damp = knob(DAMP_PARAM, DAMP_INPUT);
+		// DAMP goes both ways from the middle: left, the top dies first;
+		// right, the note does.
+		float damp = clamp(params[DAMP_PARAM].getValue() + inputs[DAMP_INPUT].getVoltage() * 0.2f, -1.f, 1.f);
+		c.damp = damp < 0.f ? -damp : 0.f;
+		c.over = damp > 0.f ? damp : 0.f;
+		c.bow = knob(BOW_PARAM, BOW_INPUT);
+		c.shape = params[STRIKE_PARAM].getValue();
+		// So does PREPARE: left, a bridge; right, something loose.
+		float prepare = clamp(params[PREPARE_PARAM].getValue() + inputs[PREPARE_INPUT].getVoltage() * 0.2f, -1.f, 1.f);
+		c.buzz = prepare < 0.f ? -prepare : 0.f;
+		c.rattle = prepare > 0.f ? prepare : 0.f;
 		c.drive = knob(DRIVE_PARAM, DRIVE_INPUT);
 		c.rust = knob(RUST_PARAM, RUST_INPUT);
 		c.mix = knob(MIX_PARAM, MIX_INPUT);
@@ -167,6 +202,7 @@ struct Resonans : Module {
 			count = n;
 			chordShown = c.chord;
 			chordUsed = c.channels < 2;
+			prepareShown = prepare < 0.f ? -1 : (prepare > 0.f ? 1 : 0);
 			for (int k = 0; k < MAX_RESONATORS; k++)
 				lights[RING_LIGHT + k].setBrightness(clamp(bank.resonators[k].level * 1.5f, 0.f, 1.f));
 			lights[HOLD_LIGHT].setBrightness(c.hold ? 1.f : 0.f);
@@ -193,8 +229,9 @@ const float COL[4] = {39.f, 103.f, 167.f, 231.f};
 const float KNOB_Y[3] = {66.f, 154.f, 246.f};
 const float JACK_Y[3] = {105.f, 193.f, 283.f};
 const float ROW_IO = 346.f;
-const float IN_L_X = 27.f, IN_R_X = 63.f, LOGO_X = 124.f, OUT_L_X = 203.f, OUT_R_X = 243.f;
-const float RING_TOP = 238.f, RING_PITCH = 7.f;
+const float IN_L_X = 27.f, IN_R_X = 63.f, SPREAD_X = 101.f, LOGO_X = 146.f, OUT_L_X = 203.f, OUT_R_X = 243.f;
+// A light for each string, in a row over the logo.
+const float RING_Y = 314.f, RING_PITCH = 7.f;
 const float PRINT_STRENGTH = 0.10f; // how visible the background print is, 0 to 1
 
 std::string upper(std::string s) {
@@ -266,10 +303,10 @@ struct ResonansLabels : TransparentWidget {
 		static const struct { float x, y; const char* text; } names[] = {
 			{COL[0], KNOB_Y[0] - 23.f, "TUNE"}, {COL[1], KNOB_Y[0] - 23.f, "CHORD"}, {COL[2], KNOB_Y[0] - 23.f, "DETUNE"}, {COL[3], KNOB_Y[0] - 23.f, "DECAY"},
 			{COL[0], KNOB_Y[1] - 23.f, "DAMP"}, {COL[1], KNOB_Y[1] - 23.f, "DRIVE"}, {COL[2], KNOB_Y[1] - 23.f, "RUST"}, {COL[3], KNOB_Y[1] - 23.f, "MIX"},
-			{COL[0], KNOB_Y[2] - 21.f, "STRIKE"}, {COL[1], KNOB_Y[2] - 21.f, "HOLD"}, {COL[2], KNOB_Y[2] - 21.f, "SPREAD"}, {COL[3], KNOB_Y[2] - 21.f, "RING"},
+			{COL[0], KNOB_Y[2] - 21.f, "STRIKE"}, {COL[1], KNOB_Y[2] - 21.f, "BOW"}, {COL[2], KNOB_Y[2] - 21.f, "PREPARE"}, {COL[3], KNOB_Y[2] - 21.f, "HOLD"},
 			{COL[0], JACK_Y[0] - 16.f, "V/OCT"},
-			{COL[0], JACK_Y[2] - 16.f, "TRIG"}, {COL[1], JACK_Y[2] - 16.f, "GATE"},
-			{IN_L_X, ROW_IO - 17.5f, "IN L"}, {IN_R_X, ROW_IO - 17.5f, "IN R"},
+			{COL[0], JACK_Y[2] - 16.f, "TRIG"}, {COL[3], JACK_Y[2] - 16.f, "GATE"},
+			{IN_L_X, ROW_IO - 17.5f, "IN L"}, {IN_R_X, ROW_IO - 17.5f, "IN R"}, {SPREAD_X, ROW_IO - 17.5f, "SPREAD"},
 		};
 		for (const auto& n : names)
 			nvgText(vg, n.x + 0.75f, n.y, n.text, NULL);
@@ -288,6 +325,10 @@ struct ResonansLabels : TransparentWidget {
 			for (int col = 0; col < 4; col++)
 				if (!(band == 0 && col < 2))
 					nvgText(vg, COL[col] + 0.6f, JACK_Y[band] - 16.f, "CV", NULL);
+		nvgText(vg, COL[1] + 0.6f, JACK_Y[2] - 16.f, "CV", NULL);
+		int prepared = module ? module->prepareShown : 0;
+		if (prepared == 0)
+			nvgText(vg, COL[2] + 0.6f, JACK_Y[2] - 16.f, "CV", NULL);
 
 		// The chord, in red where the other jacks say CV. With several notes
 		// at V/OCT it is not used: then how many resonators there are.
@@ -304,6 +345,9 @@ struct ResonansLabels : TransparentWidget {
 		nvgTextLetterSpacing(vg, 1.2f);
 		std::string shown = used ? upper(chordName(chord)) : string::f("%d NOTES", count);
 		nvgText(vg, COL[1] + 0.6f, JACK_Y[0] - 16.f, shown.c_str(), NULL);
+		// And what PREPARE has put on the strings.
+		if (prepared != 0)
+			nvgText(vg, COL[2] + 0.6f, JACK_Y[2] - 16.f, prepared < 0 ? "BUZZ" : "RATTLE", NULL);
 		nvgRestore(vg);
 	}
 };
@@ -341,21 +385,25 @@ struct ResonansWidget : ModuleWidget {
 			}
 		}
 
-		// The third band: the exciter, HOLD, the stereo spread, and a light
-		// for each resonator.
+		// The third band: the ways of setting the strings going and keeping
+		// them going. The exciter, the bow, what is put on the strings, HOLD.
 		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(COL[0], KNOB_Y[2]), module, Resonans::STRIKE_PARAM));
 		addInput(createInputCentered<PJ301MPort>(Vec(COL[0], JACK_Y[2]), module, Resonans::STRIKE_INPUT));
-		addParam(createLightParamCentered<VCVLightLatch<MediumSimpleLight<TRBoneLight<>>>>(Vec(COL[1], KNOB_Y[2]), module,
+		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(COL[1], KNOB_Y[2]), module, Resonans::BOW_PARAM));
+		addInput(createInputCentered<PJ301MPort>(Vec(COL[1], JACK_Y[2]), module, Resonans::BOW_INPUT));
+		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(COL[2], KNOB_Y[2]), module, Resonans::PREPARE_PARAM));
+		addInput(createInputCentered<PJ301MPort>(Vec(COL[2], JACK_Y[2]), module, Resonans::PREPARE_INPUT));
+		addParam(createLightParamCentered<VCVLightLatch<MediumSimpleLight<TRBoneLight<>>>>(Vec(COL[3], KNOB_Y[2]), module,
 			Resonans::HOLD_PARAM, Resonans::HOLD_LIGHT));
-		addInput(createInputCentered<PJ301MPort>(Vec(COL[1], JACK_Y[2]), module, Resonans::HOLD_INPUT));
-		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(COL[2], KNOB_Y[2]), module, Resonans::SPREAD_PARAM));
-		// The first resonator at the bottom, like the lowest string.
+		addInput(createInputCentered<PJ301MPort>(Vec(COL[3], JACK_Y[2]), module, Resonans::HOLD_INPUT));
+		// A light for each string, the first on the left.
 		for (int k = 0; k < MAX_RESONATORS; k++)
-			addChild(createLightCentered<SmallLight<TRBloodLight<>>>(Vec(COL[3], RING_TOP + RING_PITCH * (MAX_RESONATORS - 1 - k)), module,
+			addChild(createLightCentered<SmallLight<TRBloodLight<>>>(Vec(LOGO_X + RING_PITCH * ((float) k - 3.5f), RING_Y), module,
 				Resonans::RING_LIGHT + k));
 
 		addInput(createInputCentered<PJ301MPort>(Vec(IN_L_X, ROW_IO), module, Resonans::LEFT_INPUT));
 		addInput(createInputCentered<PJ301MPort>(Vec(IN_R_X, ROW_IO), module, Resonans::RIGHT_INPUT));
+		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(SPREAD_X, ROW_IO), module, Resonans::SPREAD_PARAM));
 		addOutput(createOutputCentered<PJ301MPort>(Vec(OUT_L_X, ROW_IO), module, Resonans::LEFT_OUTPUT));
 		addOutput(createOutputCentered<PJ301MPort>(Vec(OUT_R_X, ROW_IO), module, Resonans::RIGHT_OUTPUT));
 	}
@@ -450,7 +498,7 @@ struct ResonansWidget : ModuleWidget {
 
 		// One string, dull, so that what is measured is the note.
 		set(Resonans::CHORD_PARAM, 0.f);
-		set(Resonans::DAMP_PARAM, 0.9f);
+		set(Resonans::DAMP_PARAM, -0.9f);
 		set(Resonans::DECAY_PARAM, 1.f);
 		set(Resonans::STRIKE_PARAM, 0.f);
 		set(Resonans::TUNE_PARAM, 0.f);
@@ -671,6 +719,76 @@ struct ResonansWidget : ModuleWidget {
 		check(changes > 20 && changes <= 3 * 28, string::f("10 V at the RUST jack: three steps to a period (%d changes in 26 periods)", changes));
 		unplug(Resonans::RUST_INPUT);
 		run(96000);
+
+		// BOW: no strike and nothing coming in, and it sounds, in tune.
+		set(Resonans::STRIKE_PARAM, 0.f);
+		m->onReset();
+		plug(Resonans::BOW_INPUT, 6.f);
+		run(96000);
+		h = run(48000);
+		check(h.finite && h.peak > 0.8f && h.peak < 4.f, string::f("6 V at the BOW jack and nothing else: it sounds (peak %.2f V)", h.peak));
+		check(std::fabs(cents(h.hz, 261.6256)) < 1.0, string::f("bowed, 0 V at V/OCT is C4 (%.3f cents off)", cents(h.hz, 261.6256)));
+		unplug(Resonans::BOW_INPUT);
+		run(96000);
+		h = run(4800);
+		check(h.peak < 0.01f, string::f("the bow lifted, it dies away (peak %.4f V)", h.peak));
+
+		// DAMP the other way: the note dies and leaves its fourth harmonic.
+		set(Resonans::DAMP_PARAM, 0.8f);
+		set(Resonans::STRIKE_PARAM, 0.5f);
+		set(Resonans::DECAY_PARAM, 0.8f);
+		m->onReset();
+		strike(10.f);
+		run(48000);
+		h = run(24000);
+		check(std::fabs(cents(h.hz, 4.0 * 261.6256)) < 1.0,
+			string::f("DAMP to the right: what is left is two octaves up (%.3f Hz, %.3f cents off)", h.hz, cents(h.hz, 4.0 * 261.6256)));
+		set(Resonans::DAMP_PARAM, -0.9f);
+		set(Resonans::DECAY_PARAM, 0.5f);
+
+		// PREPARE by its jack, both ways.
+		auto record = [&](int samples) {
+			std::vector<float> heard(samples);
+			for (int i = 0; i < samples; i++) {
+				m->process(args);
+				heard[i] = m->outputs[Resonans::LEFT_OUTPUT].getVoltage();
+			}
+			return heard;
+		};
+		auto turns = [](const std::vector<float>& x) {
+			int count = 0;
+			for (size_t i = 2; i < x.size(); i++)
+				if ((x[i] - x[i - 1]) * (x[i - 1] - x[i - 2]) < 0.f)
+					count++;
+			return count;
+		};
+		auto apart = [](const std::vector<float>& a, const std::vector<float>& b) {
+			double differ = 0.0, size = 0.0;
+			for (size_t i = 0; i < a.size(); i++) {
+				differ += std::fabs(a[i] - b[i]);
+				size += std::fabs(a[i]);
+			}
+			return differ / std::max(size, 1e-9);
+		};
+		m->onReset();
+		strike(10.f);
+		std::vector<float> bare = record(9600);
+		m->onReset();
+		plug(Resonans::PREPARE_INPUT, -4.f);
+		strike(10.f);
+		std::vector<float> buzzing = record(9600);
+		check(turns(buzzing) > 2 * turns(bare) && apart(bare, buzzing) > 0.05,
+			string::f("-4 V at the PREPARE jack: the strings buzz (%d turns in the sound against %d)", turns(buzzing), turns(bare)));
+		check(m->prepareShown == -1, "and the panel says so");
+		m->onReset();
+		plug(Resonans::PREPARE_INPUT, 4.f);
+		strike(10.f);
+		std::vector<float> rattling = record(9600);
+		check(apart(bare, rattling) > 0.05 && apart(buzzing, rattling) > 0.05,
+			string::f("+4 V at the PREPARE jack: something rattles (%.0f%% apart from the bare strings)", 100.0 * apart(bare, rattling)));
+		check(m->prepareShown == 1, "and the panel says so");
+		unplug(Resonans::PREPARE_INPUT);
+		m->onReset();
 
 		// Mono and stereo.
 		set(Resonans::CHORD_PARAM, 4.f);

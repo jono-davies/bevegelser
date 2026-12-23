@@ -42,6 +42,11 @@ float keptPerTrip(float decay, float hz) {
 float dampSpan(float damp) { return 64.f * std::pow(2.f, -5.f * clamp01(damp)); }
 float detuneCents(float detune) { return 50.f * clamp01(detune); }
 
+float overtoneLean(float over) {
+	over = clamp01(over);
+	return over * over * over * over;
+}
+
 namespace {
 struct Chord {
 	const char* name;
@@ -96,6 +101,15 @@ float overdrive(float x, float drive) {
 	return x + wet * (shaped - x);
 }
 
+float bowLevel(float bow, float drive) {
+	// Driven, the string is bowed harder, so that the drive has something to
+	// bite on.
+	return std::min(1.f, 0.5f * clamp01(bow) * std::pow(driveGain(drive), 0.75f));
+}
+
+float buzzHeight(float buzz) { return 1.2f * std::pow(0.01f / 1.2f, clamp01(buzz)); }
+float rattleHeight(float rattle) { return 0.8f * std::pow(0.02f / 0.8f, clamp01(rattle)); }
+
 float ceiling(float x, float knee, float top) {
 	float size = std::fabs(x);
 	if (size <= knee)
@@ -120,8 +134,9 @@ void Resonator::setSampleRate(float rate) {
 		return;
 	sampleRate = rate;
 	made = false;
-	// Room for the lowest note, and a little over for the interpolation.
-	int need = (int) std::ceil(rate / pitchHz(LOW_PITCH)) + 8;
+	// Room for the lowest note and the reading beyond it that DAMP's other
+	// way takes, and a little over for the interpolation.
+	int need = (int) std::ceil(rate / pitchHz(LOW_PITCH) * (1.0 + 0.5 / OVERTONE)) + 8;
 	int size = 64;
 	while (size < need)
 		size *= 2;
@@ -146,6 +161,17 @@ void Resonator::reset() {
 	pinned = -1.f;
 	noteFor = 0;
 	makeUp = 1.f;
+	bowAim = bowNow = 0.f;
+	bowPhase = 0.0;
+	bowTrim = 1.f;
+	bowing = false;
+	keptIn = keptOut = sized = 0.f;
+	meanIn = meanOut = 0.f;
+	touching = false;
+	last = 0.f;
+	flying = false;
+	knockLeft = 0;
+	before1 = before2 = 0.f;
 	stepPhase = stepSum = stepValue = 0.f;
 	stepCount = 0;
 	open = openTarget = 1.f;
@@ -187,10 +213,10 @@ void readWeights(T d, T h[4]) {
 } // namespace
 
 // The delay is read between samples, through four of them.
-float Resonator::read() const {
-	int whole = (int) delay;
+float Resonator::read(float length) const {
+	int whole = (int) length;
 	float h[4];
-	readWeights(delay - (float) whole, h);
+	readWeights(length - (float) whole, h);
 	return buffer[(at - whole + 1) & mask] * h[0] + buffer[(at - whole) & mask] * h[1]
 		+ buffer[(at - whole - 1) & mask] * h[2] + buffer[(at - whole - 2) & mask] * h[3];
 }
@@ -230,16 +256,17 @@ void Resonator::update(const Tone& tone) {
 
 	periodNow = (float) (sampleRate / (C4_HZ * std::pow(2.0, (double) target)));
 	openTarget = tone.hold ? 0.f : 1.f;
-	float damp = clamp01(tone.damp), decay = clamp01(tone.decay);
+	float damp = clamp01(tone.damp), decay = clamp01(tone.decay), over = clamp01(tone.over);
 	double hz = C4_HZ * std::pow(2.0, (double) pitchNow);
 	hz = std::min(hz, 0.45 * sampleRate);
 	double period = sampleRate / hz;
 
-	if (!made || pitchNow != madePitch || damp != madeDamp || decay != madeDecay || tone.hold != madeHold) {
+	if (!made || pitchNow != madePitch || damp != madeDamp || decay != madeDecay || over != madeOver || tone.hold != madeHold) {
 		made = true;
 		madePitch = pitchNow;
 		madeDamp = damp;
 		madeDecay = decay;
+		madeOver = over;
 		madeHold = tone.hold;
 		double w = 2.0 * PI / period;
 
@@ -254,40 +281,97 @@ void Resonator::update(const Tone& tone) {
 		double gi = 0.5 * t;
 		inG = (float) (gi / (1.0 + gi));
 
-		// How much of the note is to be left after each trip round.
-		double keep = tone.hold ? 1.0 : (double) keptPerTrip(decay, (float) hz);
+		// DAMP's other way. The delay is read twice more, an eighth of a
+		// period either side of the first reading, and those are taken off
+		// it. Being even either side, that holds nothing up and hurries
+		// nothing, so every harmonic stays in tune; but it takes most from
+		// the note and least from its fourth harmonic.
+		double leaning = overtoneLean(over);
+		double gap = period / (2.0 * OVERTONE);
+		if (gap < 1.0 || period - gap < 4.0)
+			leaning = 0.0;
+		double least = leaning > 0.0 ? 2.0 + gap : 2.0;
+		double most = leaning > 0.0 ? (double) (mask - 5) - gap : (double) (mask - 4);
 
-		// Three things sit in the loop besides the delay: the low-pass, the
-		// reading of the delay between samples, and the taking off of the
-		// delay's average. Each holds the note up or hurries it a little,
-		// and takes a little off it or adds a little. So the length of the
-		// delay and the gain of the loop are found together, by asking what
-		// the whole loop does to a note at exactly this pitch, dying at
+		// How much is to be left after each trip round, of what lasts longest.
+		double keep = tone.hold ? 1.0 : (double) keptPerTrip(decay, (float) hz);
+		keptNow = (float) keep;
+
+		// Several things sit in the loop besides the delay: the low-pass, the
+		// reading of the delay between samples, the taking off of the delay's
+		// average, and DAMP's other way. Each holds the note up or hurries it
+		// a little, and takes a little off it or adds a little. So the length
+		// of the delay and the gain of the loop are found together, by asking
+		// what the whole loop does to a note at exactly this pitch, dying at
 		// exactly this rate, and setting the two so that such a note comes
 		// round unchanged. The harmonics above it then fall in tune with it.
 		double grow = -std::log(keep) / period; // per sample back, for that note
+		// What the loop does to harmonic n of such a note, with the delay at
+		// a given length.
+		auto roundAt = [&](int n, double length) -> Complex {
+			double wn = w * n;
+			Complex back = std::polar(std::exp(grow), -wn);
+			Complex low = lowPart * (1.0 + back) / (1.0 - (1.0 - 2.0 * lowPart) * back);
+			auto across = [&](double d) -> Complex {
+				double whole = std::floor(d);
+				double h[4];
+				readWeights(d - whole, h);
+				return std::polar(std::exp(grow * (whole - 1.0)), -wn * (whole - 1.0)) * (h[0] + back * (h[1] + back * (h[2] + back * h[3])));
+			};
+			Complex centre = across(length);
+			Complex average = back * (1.0 - centre) / (length * (1.0 - back));
+			Complex through = centre;
+			if (leaning > 0.0)
+				through -= 0.5 * leaning * (across(length - gap) + across(length + gap));
+			return low * through / (1.0 + average);
+		};
 		Complex back = std::polar(std::exp(grow), -w);
 		Complex low = lowPart * (1.0 + back) / (1.0 - (1.0 - 2.0 * lowPart) * back);
 		double want = period * (1.0 + std::arg(low) / (2.0 * PI));
 		Complex round(1.0, 0.0);
 		for (int pass = 0; pass < 12; pass++) {
-			want = std::min(std::max(want, 2.0), (double) (mask - 4));
-			double whole = std::floor(want);
-			double h[4];
-			readWeights(want - whole, h);
-			Complex across = std::polar(std::exp(grow * (whole - 1.0)), -w * (whole - 1.0))
-				* (h[0] + back * (h[1] + back * (h[2] + back * h[3])));
-			Complex average = back * (1.0 - across) / (want * (1.0 - back));
-			round = low * across / (1.0 + average);
+			want = std::min(std::max(want, least), most);
+			round = roundAt(1, want);
 			double off = std::arg(round);
 			if (std::fabs(off) < 1e-13)
 				break;
 			want += off / w;
 		}
-		madeWant = (float) std::min(std::max(want, 2.0), (double) (mask - 4));
+		want = std::min(std::max(want, least), most);
+		double size = std::abs(round);
+		if (leaning > 0.0) {
+			// The loop no longer loses least at the note itself. Find the
+			// harmonic it does lose least at, put that one exactly in tune,
+			// and set the gain by it: DECAY is then how long the last of the
+			// ring lasts, and nothing can grow. (It is never one above the
+			// fourth: the lean takes the same from those as from the ones as
+			// far below it, and everything else in the loop takes more.)
+			int last = OVERTONE, best = 1;
+			for (int n = 2; n <= last && w * n < 0.9 * PI; n++) {
+				double here = std::abs(roundAt(n, want));
+				if (here > size) {
+					size = here;
+					best = n;
+				}
+			}
+			if (best > 1) {
+				for (int pass = 0; pass < 8; pass++) {
+					double off = std::arg(roundAt(best, want));
+					if (std::fabs(off) < 1e-13)
+						break;
+					want = std::min(std::max(want + off / (w * best), least), most);
+				}
+			}
+			size = 0.0;
+			for (int n = 1; n <= last && w * n < 0.9 * PI; n++)
+				size = std::max(size, std::abs(roundAt(n, want)));
+		}
+		madeWant = (float) want;
+		lean = (float) leaning;
+		leanGap = (float) gap;
 		// A hair under, so that what cannot be worked out exactly errs
 		// towards dying away, never towards growing.
-		loop = (float) ((1.0 - 8e-8) / std::max(std::abs(round), 1e-9));
+		loop = (float) ((1.0 - 8e-8) / std::max(size, 1e-9));
 		// A long ring adds up more of what comes in than a short one does.
 		inGain = (float) std::max(0.05, std::sqrt(std::max(0.0, 1.0 - keep * keep)));
 	}
@@ -307,20 +391,61 @@ void Resonator::update(const Tone& tone) {
 	float push = driveGain(driveNow);
 	pre = push;
 	post = std::pow(push, -0.4f);
-	// The shape only ever takes away. What it has taken, over the last
-	// couple of periods, is given back to the whole ring alike, so the ring
-	// keeps its size and DECAY still means what it says; what the shape adds
-	// in harmonics it adds afresh on every trip. Giving back no more than was
-	// taken, it cannot make a ring grow.
+
+	perSample = (float) (1.0 / period);
+	perTrip = 1.0 / period;
+	turn = (float) (2.0 * PI / period);
+
+	// PREPARE. A bridge the string buzzes against. While the string is past
+	// it, what is past it chatters: the harder the string met the bridge, the
+	// faster. Each touch comes at the same place in every period, so what the
+	// chatter adds is in tune with the note, and it moves down as the ring
+	// dies away, until the string no longer reaches the bridge.
+	float buzz = clamp01(tone.buzz), loose = clamp01(tone.rattle);
+	bridge = buzz > 0.f ? buzzHeight(buzz) : 0.f;
+	chatterMost = (float) (0.4 * period);
+	if (bridge <= 0.f) {
+		touching = false;
+		last = 0.f;
+	}
+	// And something loose lying on the string. It stays there until the
+	// string drops away under it faster than it can fall, which a string
+	// swinging more than a certain height does; then it is thrown, and knocks
+	// the string where it lands. How fast it falls is set by the pitch, so
+	// the same swing throws it off a low string and a high one.
+	if (loose > 0.f) {
+		float lift = rattleHeight(loose);
+		fall = lift * turn * turn;
+		closing = 2.f * lift * turn;
+		knock = 0.35f + 0.45f * loose;
+		knockLength = std::max(2, (int) (period / 16.0));
+	}
+	else {
+		fall = 0.f;
+		flying = false;
+		knockLeft = 0;
+		before1 = before2 = 0.f;
+	}
+
+	// DRIVE's shape, the bridge and the knocks only ever take away, and much
+	// of what they leave is harmonics that DAMP will take on the next trip.
+	// So the ring is measured going in and coming out, each as DAMP will
+	// leave it, and what has been lost over the last couple of periods is
+	// given back to the whole ring alike. The ring then keeps its size and
+	// DECAY still means what it says, and what the shape adds in harmonics it
+	// adds afresh on every trip. Giving back no more than was taken, it
+	// cannot make a ring grow.
 	lately = (float) (0.5 / period);
 	noteLately = (float) (0.25 / period);
-	if (driveNow > 0.f) {
-		makeUp = cameOut > 1e-14f ? std::min(3.f, std::sqrt(std::max(1.f, wentIn / cameOut))) : 1.f;
-		// That is right for the ring as a whole, but the harmonics the shape
-		// makes die sooner than the note, so the note itself still sinks,
-		// slowly. Under HOLD, where nothing else can change it, the note is
-		// kept the size it was when HOLD began: it is picked out by a narrow
-		// band-pass at the pitch, and nudged by at most a hundredth a trip.
+	shaping = driveNow > 0.f || bridge > 0.f || fall > 0.f;
+	if (shaping) {
+		float in = wentIn - meanIn * meanIn, out = cameOut - meanOut * meanOut;
+		makeUp = out > 1e-14f ? std::min(3.f, std::sqrt(std::max(1.f, in / out))) : 1.f;
+		// That is right for the ring as a whole, but the harmonics so made
+		// die sooner than the note, so the note itself still sinks, slowly.
+		// Under HOLD, where nothing else can change it, the note is kept the
+		// size it was when HOLD began: it is picked out by a narrow band-pass
+		// at the pitch, and nudged by at most a hundredth a trip.
 		double g = std::tan(PI / period), k = 1.0 / 8.0;
 		band1 = (float) (1.0 / (1.0 + g * (g + k)));
 		band2 = (float) (g * band1);
@@ -339,7 +464,57 @@ void Resonator::update(const Tone& tone) {
 		pinned = -1.f;
 		noteFor = 0;
 		inA = inB = note = 0.f;
+		keptIn = keptOut = meanIn = meanOut = 0.f;
 	}
+
+	// BOW. The exciter's pulse, once in every period: each one lands on the
+	// last, a trip round later, so they add up to a steady note at exactly
+	// the pitch. How big the pulses are is worked out from how big the ring
+	// is and how big it is wanted: enough to make up what dies away on each
+	// trip, and a share of what is still missing. HOLD shuts the bow out with
+	// everything else.
+	float bow = clamp01(tone.bow);
+	if (bow > 0.f && !tone.hold) {
+		float shape = clamp01(tone.shape);
+		float narrow = std::min(1.f, shape * 2.f);
+		float width = 0.75f * std::pow(0.1f / 0.75f, narrow);
+		bowWidth = std::min(0.9f, std::max(width, (float) (2.0 / period)));
+		bowNoise = std::max(0.f, shape * 2.f - 1.f);
+		bowEase = 1.f - std::exp(-1.f / (0.005f * sampleRate));
+		// What a pulse of that width, once a period, comes to: how much of
+		// the note is in it, which adds up trip after trip, and how big it
+		// is by itself, which is all there is of it once DECAY is short.
+		float reach = 0.8f * pre;
+		float inPulse = std::sin((float) PI * bowWidth) / ((float) PI * (1.f - bowWidth * bowWidth));
+		float adds = std::max(0.05f, inPulse * (1.f - bowNoise)) * reach;
+		float lost = 1.f - keptNow;
+		float again = 1.f / (1.f - 0.7f * keptNow); // the harmonics come round a few times too
+		float plain = reach * std::sqrt(0.75f * bowWidth * (1.f - bowNoise) * (1.f - bowNoise) * again * again
+			+ 0.2f * bowNoise * bowNoise / (lost * (2.f - lost) + 1e-3f));
+		float aim = bowLevel(bow, driveNow);
+		float size = std::sqrt(2.f * sized);
+		float trips = std::max(12.f, 0.12f * (float) hz);
+		// Enough to hold the ring at the size wanted, and a share of what is
+		// still missing.
+		float holds = aim * lost / std::sqrt(adds * adds + lost * lost * plain * plain);
+		float need = (aim - size) / (trips * adds) + holds;
+		// That sum takes the ring for something simpler than it is, so the
+		// answer is slowly put right by how far the ring is from the size
+		// wanted, unless the bow is already doing all or nothing.
+		float wrong = std::min(1.f, std::max(-1.f, (aim - size) / aim));
+		if (!(bowAim >= 1.f && wrong > 0.f) && !(bowAim <= 0.f && wrong < 0.f)) {
+			bowTrim *= 1.f + wrong * (float) UPDATE_EVERY / sampleRate;
+			bowTrim = std::min(20.f, std::max(0.05f, bowTrim));
+		}
+		bowAim = std::min(1.f, std::max(0.f, need * bowTrim));
+	}
+	else {
+		bowAim = 0.f;
+	}
+	bowing = bowAim > 0.f || bowNow > 1e-6f;
+	if (!bowing)
+		bowNow = 0.f;
+	measuring = shaping || bow > 0.f;
 
 	// RUST, on the way out: only so many steps of each period are kept, each
 	// one the average of what fell in it, and only so many bits. The steps
@@ -365,7 +540,7 @@ void Resonator::update(const Tone& tone) {
 
 float Resonator::process(float in, const Tone& tone) {
 	if (sleeping) {
-		if (in == 0.f && !pending) {
+		if (in == 0.f && !pending && !(tone.bow > 0.f && !tone.hold)) {
 			level = 0.f;
 			return 0.f;
 		}
@@ -373,6 +548,7 @@ float Resonator::process(float in, const Tone& tone) {
 		sleeping = false;
 		started = false;
 		untilUpdate = 0;
+		bowPhase = 0.0;
 	}
 	if (untilUpdate <= 0)
 		update(tone);
@@ -385,17 +561,76 @@ float Resonator::process(float in, const Tone& tone) {
 	moved = delay - moved;
 	if (--untilRefresh <= 0)
 		refresh();
-	float x = read();
+	float x = read(delay);
+	float through = x;
+	if (lean > 0.f)
+		through -= 0.5f * lean * (read(delay - leanGap) + read(delay + leanGap));
 
 	// DAMP
-	float v = (x - lowState) * lowG;
+	float v = (through - lowState) * lowG;
 	float y = v + lowState;
 	lowState = y + v;
 
-	if (driveNow > 0.f) {
-		float shaped = overdrive(y, driveNow);
-		wentIn += (y * y - wentIn) * lately;
-		cameOut += (shaped * shaped - cameOut) * lately;
+	if (measuring)
+		sized += (y * y - sized) * lately;
+	if (shaping) {
+		float shaped = y;
+		if (bridge > 0.f) {
+			if (y > bridge) {
+				if (!touching) {
+					touching = true;
+					chatterAt = 0.f;
+					float met = std::max(0.f, y - last) / (bridge * turn);
+					chatter = std::min(chatterMost, 4.f + 20.f * std::tanh(met / 6.f));
+				}
+				shaped = bridge + (y - bridge) * std::cos((float) (2.0 * PI) * chatter * chatterAt);
+				chatterAt += perSample;
+			}
+			else {
+				touching = false;
+			}
+			last = y;
+		}
+		if (fall > 0.f) {
+			float speed = shaped - before1;
+			if (!flying) {
+				if (shaped - 2.f * before1 + before2 < -fall) {
+					flying = true;
+					height = shaped;
+					rising = speed;
+				}
+			}
+			else {
+				rising -= fall;
+				height += rising;
+				if (height <= shaped) {
+					// It lands: a knock, the harder the faster they met.
+					flying = false;
+					knockDepth = knock * std::min(1.f, std::max(0.f, speed - rising) / closing);
+					knockLeft = knockLength;
+				}
+			}
+			before2 = before1;
+			before1 = shaped;
+			if (knockLeft > 0) {
+				int into = std::max(0, knockLength - knockLeft);
+				float window = 0.5f - 0.5f * std::cos((float) (2.0 * PI) * ((float) into + 0.5f) / (float) knockLength);
+				shaped *= 1.f - knockDepth * window;
+				knockLeft--;
+			}
+		}
+		if (driveNow > 0.f)
+			shaped = overdrive(shaped, driveNow);
+		float w = (y - keptIn) * lowG;
+		float left = w + keptIn;
+		keptIn = left + w;
+		wentIn += (left * left - wentIn) * lately;
+		meanIn += (left - meanIn) * lately;
+		w = (shaped - keptOut) * lowG;
+		left = w + keptOut;
+		keptOut = left + w;
+		cameOut += (left * left - cameOut) * lately;
+		meanOut += (left - meanOut) * lately;
 		float d = y - inB;
 		float b = band1 * inA + band2 * d;
 		float l = inB + band2 * inA + band3 * d;
@@ -417,6 +652,16 @@ float Resonator::process(float in, const Tone& tone) {
 		float noise = noiseMix > 0.f ? rng.bipolar() : 0.f;
 		hit = strikeLevel * (pulse * (1.f - noiseMix) + noise * noiseMix);
 		strikeAt++;
+	}
+	bowPhase += perTrip;
+	if (bowPhase >= 1.0)
+		bowPhase -= 1.0;
+	if (bowing) {
+		bowNow += (bowAim - bowNow) * bowEase;
+		float into = ((float) bowPhase - 0.5f) / bowWidth + 0.5f;
+		float pulse = into > 0.f && into < 1.f ? 0.5f - 0.5f * std::cos((float) (2.0 * PI) * into) : 0.f;
+		float noise = bowNoise > 0.f ? rng.bipolar() : 0.f;
+		hit += bowNow * (pulse * (1.f - bowNoise) + noise * bowNoise);
 	}
 
 	// HOLD shuts the way in, over a few milliseconds.
@@ -448,16 +693,23 @@ float Resonator::process(float in, const Tone& tone) {
 	// Once a whole trip round the loop has been silent, with nothing coming
 	// in, the ring is over: clear it out so that silence is exactly silence.
 	if (std::fabs(feed) < SILENCE * 1e-3f && size < SILENCE && strikeAt >= strikeLength) {
-		if (++silent > (int) delay + 64) {
+		if (++silent > (int) (delay + leanGap) + 64) {
 			std::fill(buffer.begin(), buffer.end(), 0.f);
 			lowState = 0.f;
 			sum = 0.0;
 			inState1 = inState2 = 0.f;
 			wentIn = cameOut = 0.f;
+			keptIn = keptOut = sized = 0.f;
+			meanIn = meanOut = 0.f;
 			inA = inB = note = 0.f;
-	pinned = -1.f;
-	noteFor = 0;
+			pinned = -1.f;
+			noteFor = 0;
 			makeUp = 1.f;
+			touching = false;
+			last = 0.f;
+			flying = false;
+			knockLeft = 0;
+			before1 = before2 = 0.f;
 			stepPhase = stepSum = stepValue = 0.f;
 			stepCount = 0;
 			silent = 0;
@@ -551,10 +803,15 @@ void Bank::process(float inLeft, float inRight, const Controls& c, float& outLef
 		}
 		Tone tone;
 		tone.damp = c.damp;
+		tone.over = c.over;
 		tone.drive = c.drive;
 		tone.rust = c.rust;
+		tone.buzz = c.buzz;
+		tone.rattle = c.rattle;
 		float in = 0.f;
 		if (used) {
+			tone.bow = c.bow;
+			tone.shape = c.shape;
 			place[k] = positionOf(k, n, chord) * spread;
 			tone.pitch = pitchOf(c, k);
 			tone.decay = c.decay;

@@ -22,9 +22,9 @@ STRIKE ──► exciter ───────┤                               
           └─► RESONATOR 3 (CHORD's second) ─┘
 
 each resonator:
-  in ─► (nothing far under the note) ─► (+) ─► delay, set by pitch ─► DAMP ─► DRIVE ─► ceiling ─┬─► RUST ─► out
-                                         ▲                                                      │
-                                         └──────────── × the loop's gain, less the delay's average ◄──┘
+  in, strike, BOW ─► (nothing far under the note) ─► (+) ─► delay, set by pitch ─► DAMP ─► PREPARE ─► DRIVE ─► ceiling ─┬─► RUST ─► out
+                                                      ▲                                                                 │
+                                                      └───────────── × the loop's gain, less the delay's average ◄──────┘
 
 V/OCT + TUNE ─► pitch of the root      CHORD + DETUNE ─► pitch of the other two
 HOLD ─► the ring is kept, and the way in is shut
@@ -42,7 +42,7 @@ HOLD ─► the ring is kept, and the way in is shut
 | CHORD | The intervals of the second and third resonators above the root (see the table). Its name is shown in red | Fifths | 10 V steps through the whole list |
 | DETUNE | Pulls the second resonator sharp and the third flat, 0 to 50 cents; with several notes at V/OCT, alternate ones | 0 | 10 V = the whole knob |
 | DECAY | How long a ring lasts: the time to fall by 60 dB, 50 ms to 30 s; at full it never dies | 2 s | 10 V = the whole knob |
-| DAMP | How quickly the top of the ring dies away compared with the bottom: bright and wiry to dull and soft | 40% | 10 V = the whole knob |
+| DAMP | Which part of the ring dies first. Left of the middle, the top: bright and wiry to dull and soft. Right of it, the note itself, leaving its fourth harmonic | 40% to the left | 10 V = the whole knob, left to right |
 | DRIVE | An overdrive inside the loop, so it bites again on every trip | 0 | 10 V = the whole knob |
 | RUST | Keeps only so many steps of each period, and so many bits | 0 | 10 V = the whole knob |
 | MIX | Dry to wet | 50% | 10 V = the whole knob |
@@ -54,9 +54,13 @@ CV is added to the knob's position, with no attenuators on the panel.
 | Control | Type | Does | Default |
 |---|---|---|---|
 | STRIKE | knob, with a TRIG jack | The sound of the built-in exciter: a dull thump, through a click, to a period of noise (a pluck) | click |
+| BOW | knob, with a CV jack | Keeps the strings sounding, this loud, with no strike and nothing coming in | 0 |
+| PREPARE | knob, with a CV jack | Left of the middle, a bridge the strings buzz against; right of it, something loose lying on them. Which is shown in red | middle: nothing |
 | HOLD | latching button, with a GATE jack | Keeps the ring going and shuts the way in, so what is ringing is kept as it is | off |
-| SPREAD | knob | How far apart the resonators sit between the two outputs | 50% |
-| RING | eight lights | How hard each resonator is ringing, the first at the bottom | |
+
+SPREAD (how far apart the resonators sit between the two outputs, 50%) is in
+the bottom row beside the inputs, and a row of eight lights over the logo
+shows how hard each resonator is ringing, the first on the left.
 
 ### Chords *(start)*
 
@@ -83,7 +87,7 @@ Unison with DETUNE up is one thick, beating string.
 ### Jacks
 
 Inputs: IN L and IN R (R takes L's signal when empty), V/OCT, TRIG (the
-strike), GATE (hold), and seven CV inputs. Outputs: L / MONO and R.
+strike), GATE (hold), and nine CV inputs. Outputs: L / MONO and R.
 
 ## Behaviour
 
@@ -148,19 +152,79 @@ turned down as DECAY goes up, to keep the two about as loud.
 
 ### Damp
 
-A low-pass in the loop whose cutoff follows the resonator's pitch, so the same
-setting gives the same tone across the keyboard: from 64 times the pitch
-(bright) down to twice it (dull) *(start)*.
+To the left of the middle: a low-pass in the loop whose cutoff follows the
+resonator's pitch, so the same setting gives the same tone across the
+keyboard: from 64 times the pitch (bright) down to twice it (dull) *(start)*.
+
+To the right: the note dies before its overtones, which no real string does.
+The delay is read twice more, an eighth of a period either side of the first
+reading, and those two are taken off it. Being even either side, that holds
+nothing up and hurries nothing, so every harmonic stays exactly in tune; but
+it takes most from the note and least from its fourth harmonic, two octaves
+up, and the knob sets how much. The loop is then tuned and its gain set by
+whichever harmonic it loses least at, so DECAY is how long the last of the
+ring lasts and nothing can grow. A pluck melts upward into a whistle two
+octaves above; near the top of the knob there is little but the whistle.
+Measured: the harmonic left ringing is within 0.001 cents of four times the
+note, and falls at the rate DECAY sets.
+
+### Bow
+
+The exciter's pulse, once in every period. Each pulse lands on the last, a
+trip round the loop later, so they add up to a steady note at exactly the
+pitch: a bowed string is driven, and cannot be anywhere but where the bow
+puts it (within 0.03 cents in the tests, from C1 to F#7). How big the pulses
+are is worked out every few samples from how big the ring is and how big it is
+wanted: enough to make up what dies on each trip, and a share of what is still
+missing. So the ring swells to the size the knob asks for in a fraction of a
+second (a dozen periods at the least), settles within about 5% of it in the
+tests whatever DECAY and the pitch are, and is never pushed past it; when the
+bow is turned down the ring dies as DECAY says. A bright bow on a short DECAY
+overshoots for the first second or two. A ring already louder than the bow
+asks for is left alone.
+
+STRIKE sets the bow's sound as it sets a strike's: a thump gives something
+near a flute, a click something reedy and bright, noise a breath. With DRIVE
+up the string is bowed harder, so that the drive has something to bite on.
+HOLD shuts the bow out with everything else.
+
+### Prepare
+
+Two things that can be put on the strings, either side of the middle of one
+knob. Neither touches a ring too quiet to reach it: below that, not a sample
+is changed.
+
+**A bridge, to the left.** While the string is past the bridge, what is past
+it chatters, and the harder the string met the bridge the faster (from 4 to 24
+times the note). Each touch comes at the same place in every period, so what
+the chatter adds is in tune with the note. As the ring dies the chatter slows,
+and it stops when the string no longer reaches: a buzz that starts high and
+falls. The knob lowers the bridge, from the height of the ceiling to 50 mV.
+
+**Something loose, to the right.** It lies on the string until the string
+drops away under it faster than it can fall, which a string swinging more than
+a certain height does; then it is thrown, and knocks the string where it
+lands, the harder the faster they met. How long it is in the air depends on
+how hard it was thrown, so the knocks do not come round the same each period:
+a rattle, not a tone. How fast it falls is set by the pitch, so the same swing
+throws it off a low string and a high one. The knob lowers the height at which
+it is thrown, from 4 V to 100 mV, and deepens the knocks.
+
+Both take from the ring. What they take is made up as DRIVE's is, but much of
+what they leave is high in the sound and DAMP has it on the next trip, so a
+buzzing or rattling ring wears down sooner than a clean one, as a real one
+does, until it no longer reaches. The bow keeps it up.
 
 ### Drive
 
 In the loop, so it acts again on every trip. It pushes what comes in up to 16
 times harder into a lopsided soft clip that never makes anything larger, so a
 ring cannot grow. By itself such a shape would also drain a loud ring within a
-few trips, so what it has taken out over the last couple of periods is given
-back to the whole ring alike, and no more than was taken: a driven ring falls
-at the rate DECAY sets (tested low and high), and the shape adds its harmonics
-afresh on every trip.
+few trips. So the ring is measured going into the shape and coming out, each
+as DAMP will leave it on the next trip, and what has been lost over the last
+couple of periods is given back to the whole ring alike, and no more: a driven
+ring falls at the rate DECAY sets (tested low and high), and the shape adds
+its harmonics afresh on every trip.
 
 Those harmonics die sooner than the note, as DAMP says, so over a long time
 the note itself still sinks a little towards where the shape no longer bites.
@@ -216,7 +280,7 @@ side it sits. Rack's bypass passes IN straight to OUT.
 
 ## Tests
 
-`test/test_resonans.cpp`, 1148 checks:
+`test/test_resonans.cpp`, 1416 checks:
 
 - Pitch, as above, and the measuring itself checked against notes known to be off.
 - Harmonics in tune with the note; nothing ringing under it.
@@ -231,8 +295,17 @@ side it sits. Rack's bypass passes IN straight to OUT.
 - Chords measured from each resonator's own ring; several notes at V/OCT.
 - Mix at zero is the input untouched; spread; sound played through takes on
   the note; anything put in, at any extreme, gives a number under the ceiling.
+- DAMP to the right: the fourth harmonic in tune at three sample rates, the
+  note dying first, the harmonic falling at DECAY's rate, kept at full DECAY,
+  nothing growing.
+- BOW: silent when off; the size asked for, at every pitch and DECAY; its
+  pitch; the swell and the dying away; noise for a bow; shut out by HOLD; a
+  louder ring left alone; with DRIVE; a bowed chord.
+- PREPARE: a quiet ring untouched; the buzz high in the sound and the note
+  still in tune; the rattle not repeating; a bowed buzz going on; nothing
+  growing; everything at full at once.
 
-And an in-Rack self-test of the jacks (35 checks), as for the other modules.
+And an in-Rack self-test of the jacks (43 checks), as for the other modules.
 
 ## Later, not in the first version
 
@@ -255,6 +328,13 @@ And an in-Rack self-test of the jacks (35 checks), as for the other modules.
 5. **Oversampling.** DRIVE in the loop at high pitches will alias a little.
 6. **An input level knob.** How hard the input meets DRIVE and the ceiling
    depends on how loud it arrives.
+7. **Which overtone DAMP leaves.** The fourth is built: two octaves up, with
+   the third and fifth harmonics beside it on the way. It could be chosen.
+8. **A bow put to a string that is already ringing** starts wherever it is in
+   its own period, so the ring can dip before it swells. It could be brought
+   in in step with the string.
+9. **A mute** was the third preparation proposed. It is left out: it would do
+   what DECAY and DAMP already do.
 
 ## Notes
 
