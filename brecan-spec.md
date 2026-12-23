@@ -143,7 +143,7 @@ voice, with no input at all.
 | V/OCT | Added to TUNE, 1 V an octave. 0 V is C4 with TUNE at its middle, as on Guthan and Resonans |
 | DAMP | How closely the loop is held to its note, by a band-pass in the loop centred on it: open, wide, with more of what the circuits add going round again; closed, narrow, nearer a hum |
 | INVERT | Which way up it comes back. Turned over, the loop sounds an octave lower and hollow |
-| The note | The note the loop sounds, written between the knobs: red while the loop is on. It shows cents when TUNE is between notes |
+| The screen | A small screen under the knobs with the note the loop sounds, how many cents it is from that note, and its frequency. Lit red while the loop is on, a dim ghost while it is not |
 
 Staying in tune is the hard part and the point of it. The split, the circuits
 and their filters each turn the phase of the note by an amount that changes

@@ -319,7 +319,7 @@ The plugin's seventh module is a distortion, 30 HP wide. (The name is Old Englis
 | STARVE | Runs the supply down: squashed, then sputtering, then quiet passages cut out |
 | SAG | Loud playing pulls the supply down, and it blooms back after. The bar shows what is left of the supply |
 | AMOUNT | Feedback round the circuits. Low, it rings at a note; higher, it holds itself up and can be played with nothing coming in (from about 65% at the DRIVE a new module starts with, and from less with more drive) |
-| TUNE, and V/OCT | The loop's note, ±3 octaves around C4 (it starts at C3); 0 V at V/OCT is C4 with TUNE in the middle. The note is written under the knobs, red while the loop is on |
+| TUNE, and V/OCT | The loop's note, ±3 octaves around C4 (it starts at C3); 0 V at V/OCT is C4 with TUNE in the middle. The small screen under the knobs shows the note the loop sounds, how many cents it is from that note, and its frequency: lit while the loop is on, dim while it is not |
 | DAMP | How closely the loop is held to its note: open, a scream; closed, nearer a hum |
 | INVERT | Turns the loop over: an octave lower, and hollow |
 | ENV | How far the follower moves the drive. Right: loud playing drives harder. Left: it backs off, so a hit is clean and its tail is driven |

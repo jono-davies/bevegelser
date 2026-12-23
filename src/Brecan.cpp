@@ -51,19 +51,24 @@ struct Brecan : Module {
 		}
 	};
 
-	// A pitch as a note and how many cents it is from it: "C3 +12".
-	static std::string noteName(float hz) {
+	// A pitch as the nearest note, "C3", and how many cents it is from it.
+	static std::string nearestNote(float hz, int& cents) {
 		static const char* const names[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+		cents = 0;
 		if (!(hz > 0.f))
 			return "";
 		float semis = 12.f * std::log2(hz / 261.6256f);
 		int nearest = (int) std::round(semis);
-		int cents = (int) std::round(100.f * (semis - nearest));
+		cents = (int) std::round(100.f * (semis - nearest));
 		int note = ((nearest % 12) + 12) % 12;
 		int octave = 4 + (nearest - note) / 12;
-		if (cents == 0)
-			return string::f("%s%d", names[note], octave);
-		return string::f("%s%d %+d", names[note], octave, cents);
+		return string::f("%s%d", names[note], octave);
+	}
+	// The two together: "C3 +12".
+	static std::string noteName(float hz) {
+		int cents = 0;
+		std::string name = nearestNote(hz, cents);
+		return cents == 0 ? name : name + string::f(" %+d", cents);
 	}
 
 	brecan::Engine engine; // Rack has an Engine of its own
@@ -222,6 +227,8 @@ inline float col(int i) { return 27.f + 44.f * i; }
 const float Y_HEAD = 41.f, Y_A = 78.f, Y_B = 146.f, Y_C = 198.f, Y_D = 244.f, Y_JACK = 283.f, ROW_IO = 346.f;
 const int C_IN = 0, C_DRIVE = 1, C_BAND = 2, C_SUPPLY = 5, C_LOOP = 6, C_TUNE = 7, C_ENV = 8, C_OUT = 9;
 const float METER_TOP = 180.f, METER_BOTTOM = 258.f;
+// The screen that shows the loop's note, under the feedback's knobs.
+const float SCREEN_X = 275.f, SCREEN_Y = 182.f, SCREEN_W = 76.f, SCREEN_H = 36.f;
 
 // A button that steps through the four circuits; the name under it says which.
 struct CircuitButton : VCVButton {
@@ -331,13 +338,50 @@ struct BrecanLabels : TransparentWidget {
 			nvgText(vg, col(C_BAND + b) + 0.6f, Y_C + 17.f, circuits[clamp(circuit, 0, CIRCUITS - 1)], NULL);
 		}
 
-		// The note the loop sounds: red while it is running.
-		bool looping = module ? module->loopShown : false;
+		// The note the loop sounds, on a small screen: lit while the loop is
+		// running, a ghost of itself while it is not.
+		bool looping = module ? module->loopShown : true;
 		float hz = module ? module->loopHzShown : 130.8128f;
-		nvgFillColor(vg, looping ? blood : ash);
-		nvgFontSize(vg, 9.f);
-		nvgTextLetterSpacing(vg, 1.5f);
-		nvgText(vg, 0.5f * (col(C_LOOP) + col(C_TUNE)) + 0.75f, Y_C + 3.f, Brecan::noteName(hz).c_str(), NULL);
+		nvgBeginPath(vg);
+		nvgRoundedRect(vg, SCREEN_X + 0.5f, SCREEN_Y + 0.5f, SCREEN_W - 1.f, SCREEN_H - 1.f, 2.5f);
+		nvgFillColor(vg, nvgRGB(0x04, 0x03, 0x03));
+		nvgFill(vg);
+		// the glass is set back a little: darker along the top, and a faint red on it while it is lit
+		nvgBeginPath(vg);
+		nvgRoundedRect(vg, SCREEN_X + 1.f, SCREEN_Y + 1.f, SCREEN_W - 2.f, SCREEN_H - 2.f, 2.f);
+		nvgFillPaint(vg, nvgLinearGradient(vg, 0.f, SCREEN_Y, 0.f, SCREEN_Y + SCREEN_H, nvgRGBA(0, 0, 0, 0),
+			looping ? nvgRGBA(0xe0, 0x1c, 0x26, 0x16) : nvgRGBA(0xff, 0xff, 0xff, 0x05)));
+		nvgFill(vg);
+		nvgBeginPath(vg);
+		nvgRoundedRect(vg, SCREEN_X + 0.5f, SCREEN_Y + 0.5f, SCREEN_W - 1.f, SCREEN_H - 1.f, 2.5f);
+		nvgStrokeColor(vg, nvgRGB(0x3a, 0x38, 0x32));
+		nvgStrokeWidth(vg, 1.f);
+		nvgStroke(vg);
+
+		std::shared_ptr<window::Font> mono = APP->window->loadFont(asset::system("res/fonts/ShareTechMono-Regular.ttf"));
+		if (mono && mono->handle >= 0)
+			nvgFontFaceId(vg, mono->handle);
+		int cents = 0;
+		std::string note = Brecan::nearestNote(hz, cents);
+		std::string off = string::f("%+d ct", cents);
+		std::string pitch = string::f(hz < 1000.f ? "%.1f Hz" : "%.0f Hz", hz);
+		const NVGcolor lit = looping ? blood : nvgRGB(0x52, 0x12, 0x16);
+		// twice while it is lit: once blurred, for the glow
+		for (int pass = looping ? 0 : 1; pass < 2; pass++) {
+			nvgFontBlur(vg, pass == 0 ? 2.5f : 0.f);
+			nvgFillColor(vg, pass == 0 ? nvgRGBA(0xe0, 0x1c, 0x26, 0x90) : lit);
+			nvgTextLetterSpacing(vg, 0.f);
+			nvgFontSize(vg, 17.f);
+			nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+			nvgText(vg, SCREEN_X + 6.f, SCREEN_Y + SCREEN_H / 2.f + 0.5f, note.c_str(), NULL);
+			nvgFontSize(vg, 7.5f);
+			nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
+			nvgText(vg, SCREEN_X + SCREEN_W - 6.f, SCREEN_Y + 11.5f, off.c_str(), NULL);
+			nvgText(vg, SCREEN_X + SCREEN_W - 6.f, SCREEN_Y + SCREEN_H - 10.5f, pitch.c_str(), NULL);
+		}
+		nvgFontBlur(vg, 0.f);
+		nvgFontFaceId(vg, font->handle);
+		nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_BASELINE);
 
 		// How much of the supply is left: a bar that empties, red once it is under half.
 		float supply = module ? module->supplyShown : 1.f;
