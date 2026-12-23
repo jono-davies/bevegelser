@@ -349,6 +349,7 @@ const float DESK[4] = {1550.f, 1586.f, 1622.f, 1658.f};
 const float Y_COND = 60.f, Y_SENDS = 117.f, Y_RETURNS = 160.f, Y_RETURN_LEVEL = 196.f, Y_SCENE = 242.f;
 const float Y_DUCK = 300.f; // DUCK and OVERLOAD, side by side, over the logo
 const float LOGO_X = 1568.f, LOGO_Y = 343.f;
+const float PRINT_STRENGTH = 0.11f; // how visible the print behind the strips is, 0 to 1
 const float MASTER_X = 1623.f, Y_MASTER = 318.f;
 const float METER_X = 1638.f, METER_TOP = 280.f, METER_BOTTOM = 356.f;
 const float OUT_X = 1662.f, Y_OUT_L = 307.f, Y_OUT_R = 341.f;
@@ -424,6 +425,18 @@ struct BlandanPanel : Widget {
 		fill(vg, 12.f, 30.f, PANEL_W - 24.f, 1.f, strong); // under the title
 		// the band behind the four knobs of wear, DRIFT and WOW over HEAT and DIRT
 		fill(vg, STRIP_LEFT, Y_DRIFT - 15.f, stripsRight - STRIP_LEFT, Y_HEAT - Y_DRIFT + 30.f, band);
+		// the linoprint, pale and very faint, behind all twenty-four strips: it
+		// keeps its own shape (1922 by 453), which is as wide as they are when it
+		// is as tall as they are, near enough
+		std::shared_ptr<window::Image> print = APP->window->loadImage(asset::plugin(pluginInstance, "res/blandan-hills.png"));
+		if (print && print->handle >= 0) {
+			const float w = stripsRight - STRIP_LEFT, h = w * 453.f / 1922.f;
+			const float top = 36.f, tall = 332.f;
+			nvgBeginPath(vg);
+			nvgRect(vg, STRIP_LEFT, top, w, tall);
+			nvgFillPaint(vg, nvgImagePattern(vg, STRIP_LEFT, top + (tall - h) / 2.f, w, h, 0.f, print->handle, PRINT_STRENGTH));
+			nvgFill(vg);
+		}
 		// a line between every strip, stronger every four
 		for (int i = 0; i <= STRIPS; i++)
 			fill(vg, STRIP_LEFT + STRIP_PITCH * i - 0.5f, 36.f, 1.f, 332.f, i % 4 == 0 ? strong : faint);

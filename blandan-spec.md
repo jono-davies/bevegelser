@@ -124,7 +124,8 @@ nothing clicks; having got there they are exactly there.
 The module's menu has what DUCK follows, and whether each send is taken
 before or after the fader.
 
-There is no linoprint behind this panel yet.
+A linoprint by the user, a line of hills, lies behind all twenty-four strips,
+pale and very faint (`res/blandan-hills.png`, added 2026-12-23).
 
 ## The desk's condition
 
@@ -250,7 +251,8 @@ controls, and saving and loading (45 checks), as for the other modules.
 2. **How far the wear goes.** Every amount above marked *(start)* is a first
    value. Whether each knob at full should be subtle and usable on
    everything, or able to wreck a channel, is to settle by ear.
-3. **A linoprint for the panel,** as the other modules have.
+3. **A linoprint for the panel:** settled, the user's print of hills is behind
+   the strips. How strongly it shows (11%) is still to judge by eye.
 4. **How the rows are named.** Once at each end of the strips, twelve strips
    from the middle. The names could be repeated between the groups.
 5. **Scenes and the CV jacks.** A scene moves the knobs; a voltage at a
