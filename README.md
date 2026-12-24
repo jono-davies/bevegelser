@@ -368,6 +368,34 @@ Chopping a loop is the same thing with long grains: SIZE up, RATE IS at CLOCK, S
 
 The patch remembers where the file is, and the wear, the pattern and the eight selections with it; the menu can keep a copy of the file with the patch as well. None of its amounts has been tuned by ear yet.
 
+## Swearm: supersaw voice
+
+The plugin's ninth module is a supersaw voice, 33 HP wide: seven saws round one pitch, then a filter, an ADSR and three LFOs, as Guthan is a voice in one module. (The name is Old English: a swarm.) Four things are its own. The saws' beating can be held to a clock, so that the swell of the sound comes round once a beat or once a bar. A gate can gather the saws into one and let them bloom apart. SPREAD goes on past detune into a chord in the chosen scale. And each saw wanders on a random pattern that repeats.
+
+The screen shows the seven saws as lines where they sit in pitch, the note in red in the middle, a few cents and an octave both in view; they brighten as they come into line. With nothing patched it sounds: the envelope stands open until there is a cable in GATE.
+
+| Control | Does |
+|---|---|
+| TUNE, SCALE, ROOT, and V/OCT | V/OCT goes through a quantiser (the same scales as Guthan, or OFF), then TUNE is added: three octaves either way, C3 with nothing patched. A polyphonic cable at V/OCT gives a swarm for each channel, up to sixteen, each with its own gate and CVs |
+| SPREAD | How far apart the saws are. In its first half, detune: fine at first and wide at the end, a semitone at half way. In its second half the pairs leave for a chord, the outer pair to octaves, then the next to fifths, then the inner pair to thirds, the third and fifth being the ones the scale has over that note |
+| WIDTH | How far left and right the pairs are placed. At nothing the module is mono |
+| WANDER, NEW | How far each saw is pushed off its place, up to 40 cents, on a path that goes round every sixteen steps (a step is a beat of the clock, or half a second without one). NEW makes another path; the patch keeps it |
+| BLOOM, GATHER | With GATHER on, every gate pulls the saws together, so every note begins the same way, a single saw, and not at whatever point the swarm had reached. BLOOM is how long SPREAD then takes to open, from at once to 8 s |
+| MIX | From the middle saw alone to the six round it alone |
+| SUB | A sine an octave down, in the middle, after the filter and the drive |
+| IN TIME | FREE, or 1 BEAT, 2 BEATS, 1 BAR, 2 BARS, 4 BARS (a bar being four beats of the clock). Each saw is then held a whole number of cycles away from the note in that time, so the beating repeats exactly. The detune is moved to the nearest that fits, which at low notes and short times is a wide one. The screen says so if there is no clock |
+| DRIVE | The swarm into a soft clipper, up to 30 dB, held to the same loudness |
+| GRIT | In its first half the saws lose their smoothing and fold back, as a plain digital saw does. In its second the whole swarm is held, as an old machine with a slow clock would hold it, down to a twelfth of the sample rate |
+| CUTOFF, RES, ENV | A low-pass at 24 dB an octave, 20 Hz to 20 kHz, 1 V/oct at its jack; ENV is how far the envelope opens it, up to five octaves |
+| ATTACK, DECAY, SUSTAIN, RELEASE | The envelope: 1 ms to 5 s, and 5 ms to 10 s for the other two times |
+| The LFOs: SPREAD, CUTOFF, WIDTH | One for each, OFF, SLOW, MEDIUM or FAST, named in red. Each only ever adds to its knob: a fifth of SPREAD, two octaves of CUTOFF, half of WIDTH |
+| SYNC | FREE or CLOCK: with CLOCK each LFO's cycle is a whole number of beats and begins on one |
+| The row of CV jacks | Each is the CV for the knob at the top of its column, 10 V the whole knob (CUTOFF's is 1 V/oct) |
+| GATE, CLOCK | The gate for the envelope, GATHER and BLOOM; and a pulse a beat, for IN TIME, WANDER's steps and SYNC |
+| ENV, OUT L, OUT R | The envelope, 0 to 10 V, and the sound. With a cable in only one of the two outs it carries both sides |
+
+None of its amounts has been tuned by ear yet. The design, what was measured and what is still open are in `swearm-spec.md`.
+
 ## Layout
 
 | Path | Contents |
@@ -392,7 +420,9 @@ The patch remembers where the file is, and the wear, the pattern and the eight s
 | `src/Brecan.cpp` | The Brecan module: panel, jacks, menu |
 | `src/sampler/` | Snæd's sampler: its own reader for WAV and AIFF files, the finding of hits, and the player, grains and wear. No Rack dependencies; unit-tested in `test/test_snaed.cpp` |
 | `src/Snaed.cpp` | The Snæd module: panel, screen, jacks, menu, loading of files |
-| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
+| `src/swarm/` | Swearm's sound engine: the saws, the clock, the drive, the filter and the envelope. No Rack dependencies; unit-tested in `test/test_swearm.cpp` |
+| `src/Swearm.cpp` | The Swearm module: panel, screen, jacks, polyphony |
+| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg`, `res/Swearm.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
 | `res/bevegelser-tree.png` | The linoprint behind Bevegelser's lanes (by Jonathan Davies), prepared and drawn the same way |
 | `res/endebyrdnes-landscape.png` | The linoprint behind Endebyrdnes's grid (by Jonathan Davies), prepared and drawn the same way |
 | `res/hearm-bird.png` | The linoprint behind Hearm's panel (by Jonathan Davies), prepared and drawn the same way |
@@ -400,6 +430,7 @@ The patch remembers where the file is, and the wear, the pattern and the eight s
 | `res/blandan-hills.png` | The linoprint behind Blandan's twenty-four strips (by Jonathan Davies), prepared and drawn the same way |
 | `res/brecan-farm.png` | The drawing behind Brecan's panel (by Jonathan Davies), prepared and drawn the same way, with the dots of the paper it was drawn on taken out |
 | `res/snaed-corn.png` | The print behind Snæd's panel (by Jonathan Davies), prepared and drawn the same way |
+| `res/swearm-bees.png` | The picture behind Swearm's panel: a skep and seven bees. Unlike the others it is not a print: it was drawn by a program, `tools/swearm-bees.py`, in the manner of the prints, and is drawn on the panel the same way |
 | `res/guthan-figure.png` | The linoprint behind Guthan's panel (by Jonathan Davies), pale on transparent, drawn faintly in code |
 | `res/raskeld-logo.png` | The Raskeld logo, white on transparent, drawn on the panel in code |
 

@@ -8,7 +8,7 @@ BUILD := build
 ENGINE_SRC := ../src/core/Compiled.cpp ../src/core/Engine.cpp
 ENGINE_HDR := $(wildcard ../src/core/*.hpp) check.hpp
 
-all: engine json guthan endebyrdnes hearm resonans blandan brecan snaed
+all: engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm
 
 engine: $(BUILD)/test_engine
 	./$(BUILD)/test_engine
@@ -74,7 +74,14 @@ $(BUILD)/test_snaed: test_snaed.cpp ../src/sampler/Snaed.cpp ../src/sampler/Snae
 	@mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) -o $@ test_snaed.cpp ../src/sampler/Snaed.cpp ../src/sampler/SampleFile.cpp
 
+swearm: $(BUILD)/test_swearm
+	./$(BUILD)/test_swearm
+
+$(BUILD)/test_swearm: test_swearm.cpp ../src/swarm/Swearm.cpp ../src/swarm/Swearm.hpp
+	@mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) -o $@ test_swearm.cpp ../src/swarm/Swearm.cpp
+
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all engine json guthan endebyrdnes hearm resonans blandan brecan snaed clean
+.PHONY: all engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm clean

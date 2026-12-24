@@ -111,6 +111,18 @@
         "Clock modulator",
         "Effect"
       ]
+    },
+    {
+      "slug": "Swearm",
+      "name": "Swearm",
+      "description": "A supersaw voice: seven saws round one pitch, with a filter, an ADSR and three LFOs. The saws' beating can be held to a clock so that it repeats once a beat or a bar; a gate can gather them into one saw and let them bloom apart; SPREAD goes on past detune into a chord in the chosen scale; and each saw wanders on a random pattern that repeats. With a mono sub, grit, a drive, a scale quantiser, polyphony and a screen that shows where each saw sits",
+      "tags": [
+        "Oscillator",
+        "Synth voice",
+        "Polyphonic",
+        "Quantizer",
+        "Clock modulator"
+      ]
     }
   ]
 }

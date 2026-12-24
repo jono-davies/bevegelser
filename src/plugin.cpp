@@ -13,4 +13,5 @@ void init(Plugin* p) {
 	p->addModel(modelBlandan);
 	p->addModel(modelBrecan);
 	p->addModel(modelSnaed);
+	p->addModel(modelSwearm);
 }

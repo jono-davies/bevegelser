@@ -13,3 +13,4 @@ extern Model* modelResonans;
 extern Model* modelBlandan;
 extern Model* modelBrecan;
 extern Model* modelSnaed;
+extern Model* modelSwearm;
