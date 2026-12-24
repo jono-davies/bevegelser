@@ -700,6 +700,72 @@ TEST(sag_duck_overload) {
 
 // ---------------------------------------------------------------- scenes
 
+TEST(stems) {
+	// For a recorder: each strip and return as it goes into the mix. With no
+	// OVERLOAD they add up to the mix, whatever else the desk is doing; and
+	// asking for them changes nothing that comes out.
+	uint32_t state = 777;
+	auto random = [&]() {
+		state = state * 1664525u + 1013904223u;
+		return (float) (state >> 8) / 16777216.f;
+	};
+	Rig rig, plain;
+	rig.frame.tap = true;
+	double worst = 0.0, loudest = 0.0, mostDuck = 1.0;
+	bool same = true, silentMuted = true, unusedSilent = true;
+	for (int i = 0; i < 96000; i++) {
+		if (i % 4000 == 0) {
+			for (Rig* r : {&rig, &plain}) {
+				uint32_t keep = state;
+				for (int s = 0; s < STRIPS; s++) {
+					StripControls& k = r->c.strip[s];
+					k.used = s % 5 != 4;
+					k.stereo = s % 2 == 0;
+					k.level = random();
+					k.pan = 2.f * random() - 1.f;
+					k.vca = random() < 0.3f ? random() : 1.f;
+					k.sendA = random(), k.sendB = random();
+					k.lowCut = random() < 0.3f ? random() : 0.f, k.highCut = random() < 0.3f ? random() : 0.f;
+					k.drift = random(), k.wow = random() < 0.3f ? random() : 0.f, k.heat = random() < 0.5f ? random() : 0.f, k.dirt = random() < 0.3f ? random() : 0.f;
+					k.mute = s == 6, k.solo = false;
+				}
+				DeskControls& d = r->c.desk;
+				d.wear = random(), d.bleed = random(), d.sag = random();
+				d.returnA = random(), d.returnB = random();
+				d.duck = 0.9f, d.overload = 0.f, d.master = 0.3f + 0.6f * random();
+				d.key = 0;
+				if (r == &rig)
+					state = keep; // the same again for the other
+			}
+		}
+		for (int s = 0; s < STRIPS; s++)
+			for (int ch = 0; ch < 2; ch++)
+				rig.frame.in[s][ch] = plain.frame.in[s][ch] = 1.2f * random() - 0.6f + (s == 0 ? 3.f * (float) std::sin(2.0 * PI * 3.0 * i / 48000.0) : 0.f);
+		for (int which = 0; which < 2; which++)
+			for (int side = 0; side < 2; side++)
+				rig.frame.returns[which][side] = plain.frame.returns[which][side] = 2.f * random() - 1.f;
+		rig.step();
+		plain.step();
+		for (int side = 0; side < 2; side++) {
+			double sum = rig.frame.returnStems[0][side] + rig.frame.returnStems[1][side];
+			for (int s = 0; s < STRIPS; s++)
+				sum += rig.frame.stems[s][side];
+			worst = std::max(worst, std::fabs(sum - rig.frame.out[side]));
+			loudest = std::max(loudest, (double) std::fabs(rig.frame.out[side]));
+			same = same && rig.frame.out[side] == plain.frame.out[side] && rig.frame.sends[0][side] == plain.frame.sends[0][side];
+			silentMuted = silentMuted && (i < 4800 || rig.frame.stems[6][side] == 0.f);
+			unusedSilent = unusedSilent && rig.frame.stems[4][side] == 0.f;
+		}
+		if (i > 48000)
+			mostDuck = std::min(mostDuck, (double) std::fabs(rig.frame.stems[1][0]) / std::max(1e-9, (double) std::fabs(plain.frame.in[1][0])));
+	}
+	check(loudest > 2.0 && loudest < 12.0 && worst < 2e-4, f("the strips and returns add up to the mix with DUCK, SAG and MASTER at work (out by %.6f V at most, the mix as loud as %.1f V)", worst, loudest));
+	check(same, "asking for the stems changes nothing that comes out");
+	check(silentMuted, "a muted strip's stem is silence");
+	check(unusedSilent, "a strip with nothing in it gives nothing");
+	check(mostDuck < 0.5, f("a ducked strip's stem is ducked (down to %.2f of what came in)", mostDuck));
+}
+
 TEST(scenes) {
 	Scenes scenes;
 	scenes.reset();
@@ -904,6 +970,7 @@ int main() {
 	RUN(heat_and_dirt);
 	RUN(bleed);
 	RUN(sag_duck_overload);
+	RUN(stems);
 	RUN(scenes);
 	RUN(repeatable);
 	RUN(survives_anything);

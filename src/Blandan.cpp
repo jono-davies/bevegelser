@@ -5,6 +5,7 @@
 // src/mixer/Blandan.cpp; this is the module and its panel.
 #include "plugin.hpp"
 #include "mixer/Blandan.hpp"
+#include "StilkLink.hpp"
 #include <cstring>
 
 using namespace blandan;
@@ -84,6 +85,7 @@ struct Blandan : Module {
 	int duckKey = -1;
 	bool preA = false, preB = false;
 	int divider = 0, lightDivider = 0;
+	uint32_t handed = 0;
 	dsp::SchmittTrigger storeTrigger;
 	float stored = 0.f;       // how long ago STORE was pressed, for its light
 	int sceneShown = 0;       // the scene nearest to where the desk is
@@ -248,7 +250,17 @@ struct Blandan : Module {
 			(which ? controls.desk.returnB : controls.desk.returnA) = params[RETURN_A_PARAM + which].getValue() * open;
 		}
 
+		// A Stilk on either side is handed every strip, each return and the mix.
+		Module* const left = leftExpander.module && leftExpander.module->model == modelStilk ? leftExpander.module : NULL;
+		Module* const right = rightExpander.module && rightExpander.module->model == modelStilk ? rightExpander.module : NULL;
+		frame.tap = left || right;
+
 		mixer.process(controls, frame);
+
+		if (left)
+			hand(left->rightExpander, args.sampleRate);
+		if (right)
+			hand(right->leftExpander, args.sampleRate);
 
 		outputs[SEND_A_L_OUTPUT].setVoltage(frame.sends[0][0]);
 		outputs[SEND_A_R_OUTPUT].setVoltage(frame.sends[0][1]);
@@ -268,6 +280,53 @@ struct Blandan : Module {
 			lights[STORE_LIGHT].setBrightness(stored > 0.f ? 1.f : 0.f);
 		}
 		lightDivider--;
+	}
+
+	// What a recorder beside the mixer is given: each strip as it goes into
+	// the mix and as it came in, the returns likewise, and the mix.
+	void hand(Module::Expander& theirs, float sampleRate) {
+		static_assert((int) stilk::STRIPS == (int) STRIPS, "Stilk has a place for each strip");
+		StilkLink* link = (StilkLink*) theirs.producerMessage;
+#ifdef MOVEMENTS_SELFTEST
+		if (stilkDirect)
+			link = (StilkLink*) theirs.consumerMessage;
+#endif
+		if (!link)
+			return;
+		stilk::Moment& m = link->moment;
+		m.used = m.stereo = 0;
+		for (int i = 0; i < STRIPS; i++) {
+			const StripControls& s = controls.strip[i];
+			if (s.used)
+				m.used |= 1u << i;
+			if (s.stereo)
+				m.stereo |= 1u << i;
+			m.wet[i][0] = frame.stems[i][0];
+			m.wet[i][1] = frame.stems[i][1];
+			m.dry[i][0] = s.used ? frame.in[i][0] : 0.f;
+			m.dry[i][1] = s.used ? frame.in[i][1] : 0.f;
+		}
+		for (int which = 0; which < 2; which++) {
+			const int at = stilk::RETURN_A + which;
+			const bool l = inputs[RETURN_A_L_INPUT + 2 * which].isConnected(), r = inputs[RETURN_A_R_INPUT + 2 * which].isConnected();
+			if (l || r)
+				m.used |= 1u << at;
+			if (r)
+				m.stereo |= 1u << at;
+			for (int side = 0; side < 2; side++) {
+				m.wet[at][side] = frame.returnStems[which][side];
+				m.dry[at][side] = frame.returns[which][side];
+			}
+		}
+		m.mix[0] = frame.out[0];
+		m.mix[1] = frame.out[1];
+		link->sampleRate = sampleRate;
+		link->count = ++handed;
+#ifdef MOVEMENTS_SELFTEST
+		if (stilkDirect)
+			return;
+#endif
+		theirs.requestMessageFlip();
 	}
 
 	json_t* dataToJson() override {

@@ -3,6 +3,7 @@
 #include "Blandan.hpp"
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 namespace blandan {
 
@@ -460,6 +461,8 @@ void Mixer::process(const Controls& c, Frame& f) {
 	// fader to its place in the mix and to the sends.
 	float rest[2] = {0.f, 0.f}, key[2] = {0.f, 0.f};
 	float sends[2][2] = {{0.f, 0.f}, {0.f, 0.f}};
+	if (f.tap)
+		std::memset(f.stems, 0, sizeof f.stems);
 	for (int i = 0; i < STRIPS; i++) {
 		Strip& s = strips[i];
 		if (!s.active)
@@ -482,6 +485,10 @@ void Mixer::process(const Controls& c, Frame& f) {
 		float size = std::max(std::fabs(p0), std::fabs(p1));
 		s.peak = size > s.peak ? size : s.peak * meterKeep;
 		float l = p0 * pl, r = p1 * pr;
+		if (f.tap) {
+			f.stems[i][0] = l;
+			f.stems[i][1] = r;
+		}
 		if (i == d.key) {
 			key[0] += l;
 			key[1] += r;
@@ -507,16 +514,20 @@ void Mixer::process(const Controls& c, Frame& f) {
 			float x = f.returns[which][side];
 			if (!std::isfinite(x))
 				x = 0.f;
-			rest[side] += back[which] * clamp(x, -100.f, 100.f);
+			x = back[which] * clamp(x, -100.f, 100.f);
+			rest[side] += x;
+			f.returnStems[which][side] = x;
 		}
 	}
 	// DUCK: everything else dips under the strip chosen.
+	float ducked = 1.f, sagged = 1.f;
 	if (d.duck > 0.f && d.key >= 0 && d.key < STRIPS) {
 		float size = std::max(std::fabs(key[0]), std::fabs(key[1]));
 		duckEnv += (size > duckEnv ? duckUp : duckDown) * (size - duckEnv);
 		float g = 1.f - clamp01(d.duck) * std::min(1.f, duckEnv / 5.f);
 		rest[0] *= g;
 		rest[1] *= g;
+		ducked = g;
 	}
 	else {
 		duckEnv = 0.f;
@@ -530,11 +541,36 @@ void Mixer::process(const Controls& c, Frame& f) {
 		float g = 1.f - 0.7f * sagging;
 		out[0] *= g;
 		out[1] *= g;
+		sagged = g;
 	}
 	else {
 		sagEnv = sagging = 0.f;
 	}
 	float m = master.tick();
+	if (f.tap) {
+		// A strip with nothing in it still passes what BLEED leaks into it.
+		// That is its neighbour's sound, so it goes with the neighbour.
+		for (int i = 0; i < STRIPS; i++) {
+			if (strips[i].used || (f.stems[i][0] == 0.f && f.stems[i][1] == 0.f))
+				continue;
+			int to = i > 0 && strips[i - 1].used ? i - 1 : i + 1;
+			if (to < STRIPS && strips[to].used) {
+				f.stems[to][0] += f.stems[i][0] * (to == d.key ? ducked : 1.f) / (i == d.key ? ducked > 0.f ? ducked : 1.f : 1.f);
+				f.stems[to][1] += f.stems[i][1] * (to == d.key ? ducked : 1.f) / (i == d.key ? ducked > 0.f ? ducked : 1.f : 1.f);
+				f.stems[i][0] = f.stems[i][1] = 0.f;
+			}
+		}
+		// The same levels on each strip and return as on the mix they make.
+		for (int i = 0; i < STRIPS; i++) {
+			float g = (i == d.key ? 1.f : ducked) * sagged * m;
+			f.stems[i][0] *= g;
+			f.stems[i][1] *= g;
+		}
+		for (int which = 0; which < 2; which++) {
+			f.returnStems[which][0] *= ducked * sagged * m;
+			f.returnStems[which][1] *= ducked * sagged * m;
+		}
+	}
 	for (int side = 0; side < 2; side++) {
 		float x = out[side];
 		if (d.overload > 0.f)

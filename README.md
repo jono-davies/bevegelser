@@ -303,6 +303,8 @@ On the right, the desk:
 
 While any strip's WOW is up, every strip is held back by the same 6 ms so that they stay in step. The module's menu also sets each send to be taken before or after the fader.
 
+With a Stilk standing against either side, every strip, both returns and the mix can be recorded to files of their own: see [Stilk](#stilk-stem-recorder) below.
+
 ## Brecan: three-band distortion
 
 The plugin's seventh module is a distortion, 30 HP wide. (The name is Old English: to break.) The sound is split into three bands and each is driven by a circuit of its own choosing; a band with no drive comes through untouched, so the low end can stay whole under a wrecked top. Round the three: a supply that can be starved, a feedback loop that sounds a note and follows 1 V/oct, and a follower that lets the playing, or another signal, move the drive. The full description, with what was measured, is in [brecan-spec.md](brecan-spec.md).
@@ -396,6 +398,25 @@ The screen shows the seven saws as lines where they sit in pitch, the note in re
 
 None of its amounts has been tuned by ear yet. The design, what was measured and what is still open are in `swearm-spec.md`.
 
+## Stilk: stem recorder
+
+The plugin's tenth module stands beside Blandan and records it, 8 HP wide: every strip with a cable in it, the two effect returns and the mix, each to a WAV file of its own, all starting on the same sample. (The name is Norwegian: a stalk, a stem.) Put it against either side of the mixer; the MIXER light comes on when the two are joined. It needs no cables for the sound. Press REC and a take begins; press it again and the files are there to be dropped into a DAW, or kept as they are.
+
+| Control | Does |
+|---|---|
+| The screen | READY, REC or SAVED, and the time the take has run; how many files; how long the disk has left at the rate the take is using it (how much room, when nothing is being recorded); and the sample rate, bit depth and kind of stem. In place of those it says what is wrong: NO MIXER, NO FOLDER, DISK FULL, CAN'T WRITE |
+| REC, and its jack | The button starts a take and stops it. At the jack a trigger does the same; or, by the module's menu, a gate records while it is high. Either can come from Bevegelser, so that a take begins with the song and ends with it |
+| MIXER, DROPPED | MIXER: a Blandan is beside it. DROPPED: the disk could not keep up for a moment, and that part of the take is silence in every file (see below) |
+| RUN | 10 V while a take is being recorded |
+
+**Wet, dry, or both** (the module's menu). Wet is the usual one: each strip as it goes into the mix, after its cuts, its wear, its fader, VCA, mute, solo and pan, and with DUCK, SAG and MASTER as the desk applied them; each return after its LEVEL. Every wet file is stereo. Laid back together at unity they are the mix: with OVERLOAD at nothing, to the sample. What a strip sent to an effect is in that effect's return file, not in the strip's own. Dry is each strip as it arrives at its jacks, before anything, in a file with `dry` in its name: one channel for a strip with one cable. Both records the two side by side.
+
+**The files.** Each take has a folder of its own, named for when it began (`2026-12-24 14.05.33`), inside the folder chosen in the menu; until one is chosen, that is `recordings` in Rack's user folder. In it are `strip 01.wav` to `strip 24.wav` for the strips in use, `return A.wav`, `return B.wav`, `mix.wav`, and `take.txt`, which says what the take is. Files are at Rack's own sample rate, 24 bits unless the menu says 16 or 32 (floating point), with 10 V as full scale. A strip patched part of the way through a take gets a file with silence before it, so that every file starts together. All of it at 48 kHz and 24 bits, every strip in use, is about 470 MB a minute.
+
+**What it does when things go wrong.** The sound never waits for the disk: the mixer hands over each sample, and a separate writer puts it in the files. If the disk falls behind for longer than the two seconds that can be held in memory, what could not be kept is written as silence, so that the files stay in line; DROPPED lights and `take.txt` says where. Each file is brought up to date every two seconds, so a take cut off by a crash still opens, less its last moments. A take is closed, whole, when the disk has under 500 MB left, when Rack's sample rate changes, and when the mixer is taken away. A WAV file cannot pass 4 GB (about four hours of stereo at 48 kHz and 24 bits); there the take goes on, with no sample lost, in another folder.
+
+It has been through its tests but not yet through a long take on a real disk. The design, what was measured and what is still open are in `stilk-spec.md`.
+
 ## Layout
 
 | Path | Contents |
@@ -422,7 +443,9 @@ None of its amounts has been tuned by ear yet. The design, what was measured and
 | `src/Snaed.cpp` | The Snæd module: panel, screen, jacks, menu, loading of files |
 | `src/swarm/` | Swearm's sound engine: the saws, the clock, the drive, the filter and the envelope. No Rack dependencies; unit-tested in `test/test_swearm.cpp` |
 | `src/Swearm.cpp` | The Swearm module: panel, screen, jacks, polyphony |
-| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg`, `res/Swearm.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
+| `src/recorder/` | Stilk's recorder: its own writer of WAV files, the buffer between the audio thread and the disk, and the writer that empties it. No Rack dependencies; unit-tested in `test/test_stilk.cpp` |
+| `src/Stilk.cpp`, `src/StilkLink.hpp` | The Stilk module: panel, screen, menu; and what Blandan hands it each sample |
+| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg`, `res/Swearm.svg`, `res/Stilk.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
 | `res/bevegelser-tree.png` | The linoprint behind Bevegelser's lanes (by Jonathan Davies), prepared and drawn the same way |
 | `res/endebyrdnes-landscape.png` | The linoprint behind Endebyrdnes's grid (by Jonathan Davies), prepared and drawn the same way |
 | `res/hearm-bird.png` | The linoprint behind Hearm's panel (by Jonathan Davies), prepared and drawn the same way |

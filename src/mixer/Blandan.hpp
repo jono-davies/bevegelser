@@ -83,6 +83,12 @@ struct Frame {
 	float returns[2][2]; // A and B, left and right
 	float sends[2][2];
 	float out[2];
+	// For a recorder standing beside the mixer. Set `tap`, and each strip and
+	// each return is given as it goes into the mix, at the level DUCK, SAG and
+	// MASTER leave it: with OVERLOAD at nothing they add up to `out`.
+	bool tap = false;
+	float stems[STRIPS][2];
+	float returnStems[2][2];
 };
 
 // ---------------------------------------------------------------- the mixer

@@ -25,6 +25,7 @@ SOURCES += $(wildcard src/mixer/*.cpp)
 SOURCES += $(wildcard src/drive/*.cpp)
 SOURCES += $(wildcard src/sampler/*.cpp)
 SOURCES += $(wildcard src/swarm/*.cpp)
+SOURCES += $(wildcard src/recorder/*.cpp)
 
 DISTRIBUTABLES += res
 DISTRIBUTABLES += $(wildcard LICENSE*)

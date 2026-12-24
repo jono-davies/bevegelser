@@ -123,6 +123,16 @@
         "Quantizer",
         "Clock modulator"
       ]
+    },
+    {
+      "slug": "Stilk",
+      "name": "Stilk",
+      "description": "A stem recorder that stands beside Blandan: every strip in use, the two effect returns and the mix, each to a WAV file of its own, all starting on the same sample, so a patch can be taken into a DAW later or never. Stems are recorded wet (as each strip goes into the mix, so that together they are the mix), dry (as each arrives), or both; at 16, 24 or 32 bits; started by the button, a trigger or a gate",
+      "tags": [
+        "Recording",
+        "Expander",
+        "Utility"
+      ]
     }
   ]
 }
