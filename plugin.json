@@ -100,6 +100,17 @@
         "Waveshaper",
         "Dynamics"
       ]
+    },
+    {
+      "slug": "Snaed",
+      "name": "Snæd",
+      "description": "A sample player and chopper for one sample. A trigger plays a stretch of it, set by START and LENGTH on a screen that shows the whole file, and that can snap to the hits found in it. The same stretch can be read as grains: their order is a random pattern that repeats until you ask for another, and their rate can be free, a division of a clock, or a note at 1 V/oct. Whatever is played wears the sample where it was played, until you restore it. Eight stretches can be kept under eight keys and chosen by voltage; QUALITY keeps the sample as an old sampler would, and a filter follows the mix",
+      "tags": [
+        "Sampler",
+        "Granular",
+        "Clock modulator",
+        "Effect"
+      ]
     }
   ]
 }

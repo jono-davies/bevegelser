@@ -333,6 +333,41 @@ The loop is held in tune by listening to itself: in its tests every C from C1 to
 
 Every circuit runs at 4 times the sample rate; the module's menu has 2 times (lighter) and 8 times (cleanest, for high sounds driven hard). The module holds the sound back by 16 samples. One cable, in IN L, makes it mono and both outputs carry the same. None of its amounts has been tuned by ear yet.
 
+## Snæd: sample mangler
+
+The plugin's eighth module plays and chops one sample, 36 HP wide. (The name is Old English: a piece cut off.) A trigger plays a stretch of the sample; the same stretch can be read as grains, whose order is a random pattern that repeats until you ask for another, and whose rate can be free, a division of a clock, or a note. Whatever is played wears the sample where it was played. Eight stretches of the sample can be kept, each under a key, and chosen by hand or by a voltage. The full description, with what was measured, is in [snaed-spec.md](snaed-spec.md).
+
+Load a WAV or AIFF file from the module's menu, or drop one on the panel. The screen shows the whole of it: bright where it will be played, ticks along the top at the hits found in it, a red line where it is playing and short red marks where each grain is reading, a red stain where it is worn, and a number where each selection begins. Dragging across the screen sets START and LENGTH. With every other knob where it starts, and a file at Rack's own sample rate, what comes out is the file, to the sample.
+
+| Control | Does |
+|---|---|
+| START, LENGTH | Where playing begins and how much is played, each with a CV jack |
+| The eight keys under the screen | Eight selections, each its own setting of every knob and switch on the panel but MODE: the stretch, PITCH, the grains, the pattern, WEAR, QUALITY, the filter, MIX and LEVEL. Pressing a key brings the panel to what was last set under it; a key not used before starts as a new module does. The menu copies the chosen selection to another key. A key's number is red while its selection plays, and pale once something has been set under it |
+| SELECT | A voltage that says which selection plays: 0 V the first, and each 1.25 V the next, so 10 V covers the eight. The keys then choose only which one the panel sets and shows, so one can be changed while a sequence runs through them all |
+| PITCH, and V/OCT | Speed and pitch together, two octaves either way; V/OCT is added, 0 V being the sample as recorded |
+| MODE | Steps through what a trigger does, named in red: SHOT (plays the stretch once), GATE (plays while the gate is high) or LOOP (round and round) |
+| SNAP | OFF, the stretch begins and ends anywhere; HITS, at the hits found in the sample; GRID, at equal divisions of it (8, 16 or 32, in the menu). With SNAP on, a voltage at START steps through the slices; the menu can make that a semitone a slice, for a keyboard |
+| REVERSE | Plays backwards. A gate at REV turns the button's choice round |
+| PLAY | The trigger by hand. In LOOP it starts the loop and stops it |
+| SIZE | How long each grain is, 5 ms to 2 s |
+| RATE, and RATE IS | How often a grain starts. The button under it sets what that means: FREE, 0.5 to 200 a second; CLOCK, from one in eight beats of the clock to sixteen a beat; NOTE, the pitch at V/OCT, so the grains sound that note whatever the sample is (the knob then moves it by octaves) |
+| SCATTER | How far each grain is thrown from where it would be |
+| SHAPE, EDGE | Where a grain is loudest, from its start to its end, and how hard its edges are, from a bell to a box that clicks |
+| TRAVEL | How fast the place the grains read from moves through the stretch, from twice the sample's speed backwards, through standing still, to twice forwards. It is not the pitch: a sound can be slowed without falling, or held still |
+| STEPS | How many grains before the pattern repeats, 2 to 32, and at the top never |
+| SKIP, FLIP, SPREAD | How many steps are left out, how many grains play backwards, and how far left and right they are thrown. The pattern decides which; the knobs decide how much |
+| NEW | Another pattern (a button and a trigger jack) |
+| WEAR | How fast playing wears the sample. A worn part is duller, rougher and unsteady, and at the worst it crumbles into gaps that stay where they are. At nothing no more is added, and what is there stays. The file itself is never changed |
+| RESTORE | The sample as it was loaded (a button and a trigger jack) |
+| QUALITY | The machine the sample is kept in. At the top, none. Turned down, an old sampler's: fewer frames a second, each held until the next, in fewer bits (24 kHz and 12 bits at 0.8, 6 kHz and 8 bits at 0.4, 1.5 kHz and 4 bits at the bottom). The steps belong to the sample, so played low they are longer and rougher. A voltage at its jack makes it cleaner |
+| FILTER, RES | After the mix. In the middle, none; to the left a low-pass closing to 30 Hz; to the right a high-pass opening to 8 kHz; 12 dB an octave. RES sharpens the corner. 5 V at its jack is all the way to one side |
+| MIX, LEVEL | From the plain sample to the grains, and the level out |
+| END, GRAIN | A trigger when the stretch finishes or goes round, and one as each grain starts |
+
+Chopping a loop is the same thing with long grains: SIZE up, RATE IS at CLOCK, SNAP at HITS and SCATTER up, and each grain is a whole hit of the loop thrown to another, in an order that repeats every STEPS.
+
+The patch remembers where the file is, and the wear, the pattern and the eight selections with it; the menu can keep a copy of the file with the patch as well. None of its amounts has been tuned by ear yet.
+
 ## Layout
 
 | Path | Contents |
@@ -355,13 +390,16 @@ Every circuit runs at 4 times the sample rate; the module's menu has 2 times (li
 | `src/Blandan.cpp` | The Blandan module: panel, jacks, scenes, menus |
 | `src/drive/` | Brecan's distortion. No Rack dependencies; unit-tested in `test/test_brecan.cpp` |
 | `src/Brecan.cpp` | The Brecan module: panel, jacks, menu |
-| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
+| `src/sampler/` | Snæd's sampler: its own reader for WAV and AIFF files, the finding of hits, and the player, grains and wear. No Rack dependencies; unit-tested in `test/test_snaed.cpp` |
+| `src/Snaed.cpp` | The Snæd module: panel, screen, jacks, menu, loading of files |
+| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
 | `res/bevegelser-tree.png` | The linoprint behind Bevegelser's lanes (by Jonathan Davies), prepared and drawn the same way |
 | `res/endebyrdnes-landscape.png` | The linoprint behind Endebyrdnes's grid (by Jonathan Davies), prepared and drawn the same way |
 | `res/hearm-bird.png` | The linoprint behind Hearm's panel (by Jonathan Davies), prepared and drawn the same way |
 | `res/resonans-owl.png` | The linoprint behind Resonans's panel (by Jonathan Davies), prepared and drawn the same way |
 | `res/blandan-hills.png` | The linoprint behind Blandan's twenty-four strips (by Jonathan Davies), prepared and drawn the same way |
 | `res/brecan-farm.png` | The drawing behind Brecan's panel (by Jonathan Davies), prepared and drawn the same way, with the dots of the paper it was drawn on taken out |
+| `res/snaed-corn.png` | The print behind Snæd's panel (by Jonathan Davies), prepared and drawn the same way |
 | `res/guthan-figure.png` | The linoprint behind Guthan's panel (by Jonathan Davies), pale on transparent, drawn faintly in code |
 | `res/raskeld-logo.png` | The Raskeld logo, white on transparent, drawn on the panel in code |
 
