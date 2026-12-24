@@ -133,6 +133,19 @@
         "Expander",
         "Utility"
       ]
+    },
+    {
+      "slug": "Draen",
+      "name": "Dræn",
+      "description": "A drone voice: five saws, each tuned on its own over a root that follows 1 V/oct, through a rough filter on each side, with three LFOs that can be sent to different places. Eight chords sit under eight buttons and move the knobs themselves, gliding, with a voltage to go between them; the saws can be tuned in equal or pure intervals, or freely, and kept in a scale so that one chord is right on every root. Their beating is set in Hz and can be held to a clock; they can push on each other in a ring, wander, and droop as a starved supply would. A polyphonic cable gives each saw a note of its own",
+      "tags": [
+        "Oscillator",
+        "Drone",
+        "Synth voice",
+        "Filter",
+        "Low-frequency oscillator",
+        "Quantizer"
+      ]
     }
   ]
 }

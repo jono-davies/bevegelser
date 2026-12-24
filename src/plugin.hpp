@@ -15,3 +15,4 @@ extern Model* modelBrecan;
 extern Model* modelSnaed;
 extern Model* modelSwearm;
 extern Model* modelStilk;
+extern Model* modelDraen;

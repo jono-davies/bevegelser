@@ -420,6 +420,38 @@ The plugin's tenth module stands beside Blandan and records it, 8 HP wide: every
 
 It has been through its tests but not yet through a long take on a real disk. The design, what was measured and what is still open are in `stilk-spec.md`.
 
+## Dræn: drone voice
+
+The plugin's eleventh module is a drone, 41 HP wide: five saws, each tuned on a knob of its own over one root, then a rough filter on each side and three LFOs. (The name is Old English: the drone, the male bee; a companion to Swearm.) It has no envelope: it sounds until it is told not to. Unlike the drones it takes after, the root follows 1 V/oct, so the whole chord can be played; and eight chords sit under eight buttons.
+
+The screen shows the five saws as lines where they sit over the root, from two octaves under it to three over, each as tall as it is loud, saw 1 in red; the root, the tuning and the chord above them, and each saw's note beneath.
+
+| Control | Does |
+|---|---|
+| TUNE, SCALE, ROOT, and V/OCT | V/OCT goes through a quantiser (the same scales as Guthan, or OFF), then TUNE is added: three octaves either way, C2 with nothing patched. A polyphonic cable at V/OCT gives each saw a note of its own, the first five channels, and the saws' TUNE knobs are then left out; with fewer than five channels the saws left over take them round again an octave up |
+| The five saws: TUNE, LEVEL, ON, and a jack | TUNE is where the saw sits over the root, from two octaves under to three over. LEVEL and ON are its own; the jack is its level too, 0 to 10 V, all the way up with nothing in it. Saw 1 is the root's own and red |
+| TUNING | How the TUNE knobs are read. EQUAL: in semitones. PURE: in semitones, each made its exact ratio over the root (a fifth 3:2, a major third 5:4), so a chord stands still and does not beat. FREE: as they are, and the screen then gives the cents |
+| IN KEY | Each saw is moved to the scale's own note for its place in the chord: a third stays a third and a seventh a seventh, major or minor as the scale has it over that root. So one chord, played up a scale, is the right chord on every note. In a scale of five notes each saw goes to the nearest note of it; in FREE, and with SCALE off, it does nothing |
+| The eight CHORD buttons, STORE | A chord is where the five TUNE knobs are, with the LEVELs and ONs. Pressing a button moves the knobs themselves there, over the GLIDE time, the saws sliding and not stepping; pressing the lit one again brings it back after the knobs have been moved by hand. STORE keeps the knobs as the lit chord. A new module has Octaves, Fifths, Sus 2, Sus 4, Triad, Seventh, Ninth and Harmonics; the menu lays any of twenty into the lit button, and can put the eight back |
+| CHORD (the jack) | 1 V a chord, added to the lit button. Between two chords the saws are between them |
+| GLIDE | How long a chord takes to arrive, and how long the root takes to move: at once, to 20 s |
+| BEAT | Saws 2 and 3 are moved a step above and below their notes, 4 and 5 two steps, a step being from nothing to 4 Hz. It is in Hz and not in cents, so the beating is as fast on a low root as on a high one |
+| IN TIME | FREE, or 1 BEAT, 1 BAR, 4 BARS. With a clock each saw is then a whole number of cycles from its note in that time, so the beating repeats exactly |
+| DRIFT | How far saws 2 to 5 wander, up to 20 cents, each in its own slow time. Saw 1 keeps still |
+| TANGLE | Each saw pushes the pitch of the next, round in a ring, as hard as it is loud: turn a saw down and the one after it clears |
+| STARVE | The supply is starved: the more saws are sounding the further everything droops, the higher saws further, with the filter closing and losing its edge; and it flinches when a saw is brought in. It bends the tuning on purpose |
+| FADE | How long a saw takes to come and go when its ON is pressed or a chord turns it on: 5 ms to 20 s |
+| CUTOFF, RES, DRIVE | A filter of 12 dB an octave on each side, 20 Hz to 20 kHz, 1 V/oct at its jack. From four fifths of the way up RES it sings by itself, in tune. DRIVE pushes the saws into it, up to 30 dB, made up in level after |
+| SPLIT, MODE, KEY | SPLIT moves the left side's cutoff down and the right side's up, as far as an octave each. MODE is LOW or BAND. With KEY lit the cutoff follows the root (it is where the knob says at C2) |
+| The LFOs: RATE, TO, SHAPE, DEPTH | Three, from a cycle in five minutes to 20 Hz. SHAPE: sine, triangle, ramp, square, steps (a new level each cycle) or wander (the same, smoothed). TO is where it goes: OFF, CUTOFF, RES, SPLIT, DRIVE, TANGLE, BEAT, WIDTH, STARVE, PITCH, TIDE or NEXT, as far as DEPTH says. TIDE lets each saw fall away and come back once a cycle, each a fifth of a cycle after the one before; NEXT moves the rate of the LFO after it |
+| SYNC | Lit, with a clock, each LFO's RATE is counted in beats, from sixteen bars to a quarter of a beat, and its cycle begins on one |
+| LEVEL, WIDTH | The level of the whole voice, with a jack (0 to 10 V); and how far left and right the saws are placed, saw 1 in the middle |
+| The row of CV jacks | Each is the CV for the knob at the top of its column, 10 V the whole knob (CUTOFF's is 1 V/oct); DRIVE's is on the row beneath |
+| CLOCK | A pulse a beat, for IN TIME and SYNC |
+| LFO 1, 2, 3, OUT L, OUT R | The three LFOs, -5 to 5 V whatever DEPTH is; and the sound. With a cable in only one of the two outs it carries both sides |
+
+Nobody has heard it yet, and none of its amounts has been tuned by ear. The design, what was measured and what is still open are in `draen-spec.md`.
+
 ## Layout
 
 | Path | Contents |
@@ -448,7 +480,9 @@ It has been through its tests but not yet through a long take on a real disk. Th
 | `src/Swearm.cpp` | The Swearm module: panel, screen, jacks, polyphony |
 | `src/recorder/` | Stilk's recorder: its own writer of WAV files, the buffer between the audio thread and the disk, and the writer that empties it. No Rack dependencies; unit-tested in `test/test_stilk.cpp` |
 | `src/Stilk.cpp`, `src/StilkLink.hpp` | The Stilk module: panel, screen, menu; and what Blandan hands it each sample |
-| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg`, `res/Swearm.svg`, `res/Stilk.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
+| `src/drone/` | Dræn's sound engine: the saws, the chords, the clock, the filter and the LFOs. No Rack dependencies; unit-tested in `test/test_draen.cpp` |
+| `src/Draen.cpp` | The Dræn module: panel, screen, jacks, the chord buttons and their menu |
+| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg`, `res/Swearm.svg`, `res/Stilk.svg`, `res/Draen.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
 | `res/bevegelser-tree.png` | The linoprint behind Bevegelser's lanes (by Jonathan Davies), prepared and drawn the same way |
 | `res/endebyrdnes-landscape.png` | The linoprint behind Endebyrdnes's grid (by Jonathan Davies), prepared and drawn the same way |
 | `res/hearm-bird.png` | The linoprint behind Hearm's panel (by Jonathan Davies), prepared and drawn the same way |

@@ -8,7 +8,7 @@ BUILD := build
 ENGINE_SRC := ../src/core/Compiled.cpp ../src/core/Engine.cpp
 ENGINE_HDR := $(wildcard ../src/core/*.hpp) check.hpp
 
-all: engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk
+all: engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk draen
 
 engine: $(BUILD)/test_engine
 	./$(BUILD)/test_engine
@@ -81,10 +81,17 @@ $(BUILD)/test_swearm: test_swearm.cpp ../src/swarm/Swearm.cpp ../src/swarm/Swear
 	@mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) -o $@ test_swearm.cpp ../src/swarm/Swearm.cpp
 
+draen: $(BUILD)/test_draen
+	./$(BUILD)/test_draen
+
+$(BUILD)/test_draen: test_draen.cpp ../src/drone/Draen.cpp ../src/drone/Draen.hpp check.hpp
+	@mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) -o $@ test_draen.cpp ../src/drone/Draen.cpp
+
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk clean
+.PHONY: all engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk draen clean
 
 stilk: $(BUILD)/test_stilk
 	./$(BUILD)/test_stilk
