@@ -292,6 +292,51 @@ TEST(dry_and_both) {
 	}
 }
 
+TEST(mix_only) {
+	std::string dir = fresh("mixonly");
+	Recorder r;
+	// Whatever the settings say: both kinds of stem, and the mix left out.
+	Settings s = settings(dir, BOTH, 24);
+	s.mix = false;
+	r.set(s);
+	const uint32_t used = 0x7 | (1u << RETURN_A) | (1u << RETURN_B), stereo = 0x2;
+	const uint64_t N = 20000;
+	check(r.start(48000.f, true), "a take of the mix only starts");
+	play(r, 0, N, used, stereo);
+	Status during = r.status();
+	r.stop();
+	r.wait();
+	std::string t = r.takes().empty() ? "" : r.takes()[0];
+	snaed::Sample mix;
+	bool right = read(t + "/mix.wav", mix) && mix.frames == N && mix.channels == 2;
+	for (uint64_t i = 0; right && i < N; i += 7) {
+		float want = 0.f;
+		for (int k : {0, 1, 2, (int) RETURN_A, (int) RETURN_B})
+			want += wetAt(k, 1, i);
+		right = std::fabs(mix.data[1][i] - want) < 1e-5f;
+	}
+	check(list(t) == std::vector<std::string>({"mix.wav", "take.txt"}) && right, "the mix and nothing else, though five sources had cables and the settings asked for stems and no mix");
+	check(during.files == 1 && std::fabs(during.rate - 6 * 48000.0) < 1.0 && r.status().state == SAVED && text(t + "/take.txt").find("the mix only") != std::string::npos, "one file, the disk used at one file's rate, and take.txt says so");
+	// Kept across a file's limit, and gone with the next take.
+	r.limit(6 * 8000);
+	r.start(48000.f, true);
+	play(r, 0, N, used, stereo);
+	r.stop();
+	r.wait();
+	std::vector<std::string> takes = r.takes();
+	bool only = takes.size() == 4;
+	for (size_t k = 1; only && k < takes.size(); k++)
+		only = list(takes[k]) == std::vector<std::string>({"mix.wav", "take.txt"});
+	check(only, "a mix-only take that passes a file's limit goes on as mix only");
+	r.limit(WAV_LIMIT);
+	r.start(48000.f);
+	play(r, 0, 1000, 0x1, 0);
+	r.stop();
+	r.wait();
+	takes = r.takes();
+	check(takes.size() == 5 && list(takes[4]) == std::vector<std::string>({"strip 01 dry.wav", "strip 01.wav", "take.txt"}), "and the take after it is by the settings again");
+}
+
 TEST(in_line) {
 	std::string dir = fresh("line");
 	Recorder r;
@@ -499,6 +544,7 @@ int main() {
 	RUN(wav_files);
 	RUN(a_take);
 	RUN(dry_and_both);
+	RUN(mix_only);
 	RUN(in_line);
 	RUN(slow_disk);
 	RUN(cut_off);

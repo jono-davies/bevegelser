@@ -117,7 +117,9 @@ public:
 	Settings settings() const;
 
 	// From the audio thread, none of which waits for anything.
-	bool start(float sampleRate);  // a take, from the next moment given
+	// A take, from the next moment given. `mixOnly`: the mix and nothing
+	// else, whatever the settings say of stems, returns and the mix.
+	bool start(float sampleRate, bool mixOnly = false);
 	void stop();
 	void tick();                   // once a sample, whether or not there is a moment to give
 	void give(const Moment& m);
@@ -162,6 +164,7 @@ private:
 	std::atomic<bool> active, configuring, folderKnown, failed;
 	bool startPending = false, stopPending = false;
 	float startRate = 0.f;
+	bool startMixOnly = false;
 	uint64_t lost = 0;
 	std::atomic<uint64_t> given, droppedCount;
 
@@ -177,7 +180,7 @@ private:
 	std::vector<Track*> tracks;
 	std::vector<std::string> folders, gaps;
 	std::string folder, started, ended;
-	bool open = false;
+	bool open = false, onlyMix = false;
 	float rate = 0.f;
 	uint64_t length = 0, sinceSettle = 0, sinceLook = 0;
 	std::atomic<int> stateNow, troubleNow, fileCount;
@@ -186,7 +189,7 @@ private:
 
 	void run();
 	void drain();
-	void begin(float sampleRate);
+	void begin(float sampleRate, bool mixOnly);
 	void frame(const float* record);
 	void gap(uint64_t count);
 	void finish(const char* why, State then, Trouble with);

@@ -330,7 +330,7 @@ Settings Recorder::settings() const {
 	return wanted;
 }
 
-bool Recorder::start(float sampleRate) {
+bool Recorder::start(float sampleRate, bool mixOnly) {
 	if (active.load() || configuring.load())
 		return false;
 	if (!folderKnown.load()) {
@@ -347,6 +347,7 @@ bool Recorder::start(float sampleRate) {
 	startPending = true;
 	stopPending = false;
 	startRate = sampleRate;
+	startMixOnly = mixOnly;
 	lost = 0;
 	given.store(0);
 	droppedCount.store(0);
@@ -405,6 +406,7 @@ void Recorder::give(const Moment& m) {
 			return;
 		put(r, 0, K_START);
 		std::memcpy(r + 1, &startRate, 4);
+		put(r, 3, startMixOnly ? 1u : 0u);
 		commit();
 		startPending = false;
 	}
@@ -511,7 +513,7 @@ void Recorder::drain() {
 			case K_START: {
 				float sampleRate;
 				std::memcpy(&sampleRate, r + 1, 4);
-				begin(sampleRate);
+				begin(sampleRate, get(r, 3) != 0);
 			} break;
 			case K_FRAME:
 				if (open)
@@ -563,7 +565,7 @@ void Recorder::fail(Trouble with) {
 	failed.store(true);
 }
 
-void Recorder::begin(float sampleRate) {
+void Recorder::begin(float sampleRate, bool mixOnly) {
 	if (open)
 		finish("another take was begun", SAVED, NONE);
 	{
@@ -571,6 +573,7 @@ void Recorder::begin(float sampleRate) {
 		taking = wanted;
 	}
 	rate = sampleRate;
+	onlyMix = mixOnly;
 	rateNow.store(sampleRate);
 	length = sinceSettle = sinceLook = 0;
 	gaps.clear();
@@ -597,7 +600,7 @@ void Recorder::begin(float sampleRate) {
 	}
 	open = true;
 	freeNow.store(freeBytes(path));
-	if (taking.mix && !track(0, false, true, 2))
+	if ((taking.mix || onlyMix) && !track(0, false, true, 2))
 		return;
 	notes(false);
 }
@@ -641,7 +644,7 @@ void Recorder::frame(const float* r) {
 	// and another begun, with nothing lost between them.
 	if ((length + 1) * (uint64_t) (2 * (taking.bits / 8)) > fileLimit.load()) {
 		finish("a file reached the most a WAV file can hold: the take goes on in the next folder", SAVED, NONE);
-		begin(rate);
+		begin(rate, onlyMix);
 		if (!open)
 			return;
 	}
@@ -650,7 +653,7 @@ void Recorder::frame(const float* r) {
 	const float* wet = ringStems != DRY ? p : NULL;
 	const float* dry = ringStems == WET ? NULL : ringStems == DRY ? p : p + 2 * SOURCES;
 	const float* mix = p + (ringStems == BOTH ? 4 : 2) * SOURCES;
-	for (int s = 0; s < SOURCES; s++) {
+	for (int s = 0; s < SOURCES && !onlyMix; s++) {
 		if (!((used >> s) & 1u) || (s >= STRIPS && !taking.returns))
 			continue;
 		if (wet && !wetTrack[s] && !track(s, false, false, 2))
@@ -725,7 +728,7 @@ void Recorder::notes(bool done) {
 	std::fprintf(f, "sample rate  %d Hz\n", (int) std::lrint(rate));
 	std::fprintf(f, "bit depth    %s\n", taking.bits == 32 ? "32, floating point" : taking.bits == 16 ? "16" : "24");
 	std::fprintf(f, "full scale   %g V\n", (double) FULL_SCALE);
-	std::fprintf(f, "stems        %s\n", taking.stems == DRY ? "dry: each strip as it arrives at its input" : taking.stems == BOTH ? "wet and dry" : "wet: each strip as it goes into the mix");
+	std::fprintf(f, "stems        %s\n", onlyMix ? "none: the mix only" : taking.stems == DRY ? "dry: each strip as it arrives at its input" : taking.stems == BOTH ? "wet and dry" : "wet: each strip as it goes into the mix");
 	if (done) {
 		std::fprintf(f, "length       %s (%llu samples)\n", clockTime(rate > 0.f ? (double) length / rate : 0.0).c_str(), (unsigned long long) length);
 		std::fprintf(f, "ended        %s\n", ended.c_str());

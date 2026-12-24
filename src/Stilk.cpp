@@ -14,17 +14,19 @@ bool stilkDirect = false;
 #endif
 
 struct Stilk : Module {
-	enum ParamId { REC_PARAM, PARAMS_LEN };
+	enum ParamId { REC_PARAM, MIX_ONLY_PARAM, ARM_PARAM, PARAMS_LEN };
 	enum InputId { REC_INPUT, INPUTS_LEN };
 	enum OutputId { RUNNING_OUTPUT, OUTPUTS_LEN };
-	enum LightId { REC_LIGHT, MIXER_LIGHT, DROPPED_LIGHT, LIGHTS_LEN };
+	enum LightId { REC_LIGHT, MIXER_LIGHT, DROPPED_LIGHT, MIX_ONLY_LIGHT, ARM_LIGHT, LIGHTS_LEN };
 
 	StilkLink links[4]; // what the mixer writes and this reads, for a mixer on either side
 	stilk::Recorder recorder;
 	stilk::Settings settings; // as the menu has them; the recorder takes a copy when asked
 	bool gate = false;        // the REC jack records while it is high, where a trigger starts and stops
 	bool running = false;     // a take this module began and has not asked to end
+	bool takeMixOnly = false; // that take is of the mix and nothing else
 	bool joined = false;      // a Blandan beside it, handing over
+	bool wired = false;       // a cable in the REC jack
 	float takeRate = 0.f;
 	uint32_t seen[2] = {0, 0};
 	dsp::SchmittTrigger recIn;
@@ -35,7 +37,11 @@ struct Stilk : Module {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 		configSwitch(REC_PARAM, 0.f, 1.f, 0.f, "Record", {"Off", "On"});
 		getParamQuantity(REC_PARAM)->randomizeEnabled = false;
-		configInput(REC_INPUT, "Record: a trigger starts a take and the next stops it (or, by the menu, a gate records while it is high)");
+		configSwitch(MIX_ONLY_PARAM, 0.f, 1.f, 0.f, "Mix only", {"Off: a take records the strips and returns as the menu says", "On: a take records the mix and nothing else"});
+		getParamQuantity(MIX_ONLY_PARAM)->randomizeEnabled = false;
+		configSwitch(ARM_PARAM, 0.f, 1.f, 0.f, "Arm", {"Off: the REC jack cannot start a take", "On: the REC jack starts takes"});
+		getParamQuantity(ARM_PARAM)->randomizeEnabled = false;
+		configInput(REC_INPUT, "Record, while ARM is lit: a trigger starts a take and the next stops it (or, by the menu, a gate records while it is high)");
 		configOutput(RUNNING_OUTPUT, "Running: 10 V while a take is being recorded");
 		configLight(REC_LIGHT, "Recording");
 		configLight(MIXER_LIGHT, "A Blandan beside it");
@@ -119,19 +125,29 @@ struct Stilk : Module {
 		if (inputs[REC_INPUT].isConnected()) {
 			bool rose = recIn.process(inputs[REC_INPUT].getVoltage(), 0.1f, 1.f);
 			bool now = recIn.isHigh();
+			// Only while ARM is lit can the jack start a take. It can always
+			// stop one, so that a take is never left running by letting ARM go.
+			const bool armed = params[ARM_PARAM].getValue() > 0.5f;
 			if (gate) {
-				if (rose)
-					params[REC_PARAM].setValue(1.f);
+				if (rose) {
+					if (armed)
+						params[REC_PARAM].setValue(1.f);
+				}
 				else if (high && !now)
 					params[REC_PARAM].setValue(0.f);
 			}
 			else if (rose) {
-				params[REC_PARAM].setValue(params[REC_PARAM].getValue() > 0.5f ? 0.f : 1.f);
+				if (params[REC_PARAM].getValue() > 0.5f)
+					params[REC_PARAM].setValue(0.f);
+				else if (armed)
+					params[REC_PARAM].setValue(1.f);
 			}
 			high = now;
+			wired = true;
 		}
 		else {
 			high = false;
+			wired = false;
 		}
 		const bool want = params[REC_PARAM].getValue() > 0.5f;
 
@@ -144,8 +160,12 @@ struct Stilk : Module {
 		}
 		else if (want && !running) {
 			if (!recorder.recording()) {
-				if (link && recorder.start(link->sampleRate)) {
+				// MIX ONLY is read as a take begins: pressed during one, it
+				// is for the next.
+				const bool only = params[MIX_ONLY_PARAM].getValue() > 0.5f;
+				if (link && recorder.start(link->sampleRate, only)) {
 					running = true;
+					takeMixOnly = only;
 					takeRate = link->sampleRate;
 				}
 				else {
@@ -169,6 +189,8 @@ struct Stilk : Module {
 			lightDivider = 0;
 			lights[REC_LIGHT].setBrightness(running ? 1.f : 0.f);
 			lights[MIXER_LIGHT].setBrightness(joined ? 1.f : 0.f);
+			lights[MIX_ONLY_LIGHT].setBrightness(params[MIX_ONLY_PARAM].getValue() > 0.5f ? 1.f : 0.f);
+			lights[ARM_LIGHT].setBrightness(params[ARM_PARAM].getValue() > 0.5f ? 1.f : 0.f);
 			lights[DROPPED_LIGHT].setBrightness(recorder.status().dropped > 0 ? 1.f : 0.f);
 		}
 	}
@@ -190,8 +212,8 @@ struct TRBloodLight : TBase {
 // Where things sit, in pixels (the panel is 120 by 380, 8 HP).
 const float MIDDLE = 60.f;
 const float SCREEN_X = 8.f, SCREEN_Y = 48.f, SCREEN_W = 104.f, SCREEN_H = 86.f;
-const float Y_REC = 174.f, Y_MIXER = 208.f, Y_DROPPED = 222.f, Y_LOGO = 262.f, ROW_IO = 346.f;
-const float X_IN = 32.f, X_OUT = 88.f, X_LIGHT = 30.f;
+const float Y_REC = 168.f, Y_ARM = 214.f, Y_MIXER = 207.f, Y_DROPPED = 221.f, Y_LOGO = 266.f, ROW_IO = 346.f;
+const float X_IN = 32.f, X_OUT = 88.f, X_LIGHT = 64.f, X_REC = 34.f, X_ONLY = 84.f;
 
 std::string room(double seconds) {
 	if (seconds < 60.0)
@@ -242,6 +264,10 @@ struct StilkScreen : TransparentWidget {
 				state = s.trouble == stilk::NO_FOLDER ? "NO FOLDER" : s.trouble == stilk::DISK_FULL ? "DISK FULL" : "CAN'T WRITE";
 				red = true;
 			}
+			else if (module->wired && module->params[Stilk::ARM_PARAM].getValue() > 0.5f) {
+				state = "ARMED"; // waiting on the REC jack
+				red = true;
+			}
 			else
 				state = s.state == stilk::SAVED ? "SAVED" : "READY";
 			const float rate = taking || s.state == stilk::SAVED || s.frames > 0 ? s.sampleRate : 0.f;
@@ -268,7 +294,8 @@ struct StilkScreen : TransparentWidget {
 			else
 				left = "";
 			const float sr = taking ? s.sampleRate : APP->engine->getSampleRate();
-			kind = string::f("%.4gk %s %s", sr / 1000.f, set.bits == 32 ? "32F" : set.bits == 16 ? "16" : "24", stilk::stemsName(set.stems));
+			const bool only = taking ? module->takeMixOnly : module->params[Stilk::MIX_ONLY_PARAM].getValue() > 0.5f;
+			kind = string::f("%.4gk %s %s", sr / 1000.f, set.bits == 32 ? "32F" : set.bits == 16 ? "16" : "24", only ? "MIX" : stilk::stemsName(set.stems));
 		}
 
 		std::shared_ptr<window::Font> mono = APP->window->loadFont(asset::system("res/fonts/ShareTechMono-Regular.ttf"));
@@ -334,14 +361,16 @@ struct StilkLabels : TransparentWidget {
 		nvgFontSize(vg, 6.4f);
 		nvgTextLetterSpacing(vg, 1.5f);
 		nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_BASELINE);
-		nvgText(vg, MIDDLE + 0.75f, Y_REC - 16.f, "REC", NULL);
+		nvgText(vg, X_REC + 0.75f, Y_REC - 16.f, "REC", NULL);
+		nvgText(vg, X_ONLY + 0.75f, Y_REC - 16.f, "MIX ONLY", NULL);
+		nvgText(vg, X_REC + 0.75f, Y_ARM - 16.f, "ARM", NULL);
 		nvgText(vg, X_IN + 0.75f, ROW_IO - 17.5f, "REC", NULL);
 		nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
 		nvgFillColor(vg, ash);
 		nvgFontSize(vg, 5.8f);
 		nvgTextLetterSpacing(vg, 1.6f);
-		nvgText(vg, X_LIGHT + 10.f, Y_MIXER + 0.5f, "MIXER", NULL);
-		nvgText(vg, X_LIGHT + 10.f, Y_DROPPED + 0.5f, "DROPPED", NULL);
+		nvgText(vg, X_LIGHT + 8.f, Y_MIXER + 0.5f, "MIXER", NULL);
+		nvgText(vg, X_LIGHT + 8.f, Y_DROPPED + 0.5f, "DROPPED", NULL);
 
 		// The output, on its bone plate.
 		nvgFillColor(vg, ink);
@@ -375,7 +404,9 @@ struct StilkWidget : ModuleWidget {
 		screen->box.size = Vec(SCREEN_W, SCREEN_H);
 		addChild(screen);
 
-		addParam(createLightParamCentered<VCVLightLatch<MediumSimpleLight<TRBloodLight<>>>>(Vec(MIDDLE, Y_REC), module, Stilk::REC_PARAM, Stilk::REC_LIGHT));
+		addParam(createLightParamCentered<VCVLightLatch<MediumSimpleLight<TRBloodLight<>>>>(Vec(X_REC, Y_REC), module, Stilk::REC_PARAM, Stilk::REC_LIGHT));
+		addParam(createLightParamCentered<VCVLightLatch<MediumSimpleLight<TRBoneLight<>>>>(Vec(X_ONLY, Y_REC), module, Stilk::MIX_ONLY_PARAM, Stilk::MIX_ONLY_LIGHT));
+		addParam(createLightParamCentered<VCVLightLatch<MediumSimpleLight<TRBloodLight<>>>>(Vec(X_REC, Y_ARM), module, Stilk::ARM_PARAM, Stilk::ARM_LIGHT));
 		addChild(createLightCentered<SmallSimpleLight<TRBoneLight<>>>(Vec(X_LIGHT, Y_MIXER), module, Stilk::MIXER_LIGHT));
 		addChild(createLightCentered<SmallSimpleLight<TRBloodLight<>>>(Vec(X_LIGHT, Y_DROPPED), module, Stilk::DROPPED_LIGHT));
 		addInput(createInputCentered<PJ301MPort>(Vec(X_IN, ROW_IO), module, Stilk::REC_INPUT));
@@ -403,7 +434,7 @@ struct StilkWidget : ModuleWidget {
 			system::openDirectory(m->settings.folder);
 		}));
 		menu->addChild(new MenuSeparator);
-		menu->addChild(createMenuLabel("Stems"));
+		menu->addChild(createMenuLabel(m->params[Stilk::MIX_ONLY_PARAM].getValue() > 0.5f ? "Stems (MIX ONLY is on: none are recorded)" : "Stems"));
 		static const char* const stems[stilk::NUM_STEMS] = {"Wet: each strip as it goes into the mix", "Dry: each strip as it arrives", "Both"};
 		for (int i = 0; i < stilk::NUM_STEMS; i++)
 			menu->addChild(createCheckMenuItem(stems[i], "", [=]() { return m->settings.stems == i; }, [=]() {
@@ -429,7 +460,7 @@ struct StilkWidget : ModuleWidget {
 			}, busy));
 		}
 		menu->addChild(new MenuSeparator);
-		menu->addChild(createMenuLabel("The REC jack"));
+		menu->addChild(createMenuLabel("The REC jack (it starts a take only while ARM is lit)"));
 		menu->addChild(createCheckMenuItem("A trigger starts a take, the next stops it", "", [=]() { return !m->gate; }, [=]() { m->gate = false; }));
 		menu->addChild(createCheckMenuItem("A gate records while it is high", "", [=]() { return m->gate; }, [=]() { m->gate = true; }));
 	}
@@ -572,6 +603,8 @@ struct StilkWidget : ModuleWidget {
 			"a new one: wet, 24 bits, the returns and the mix recorded, into a folder called recordings");
 		m->settings.folder = home;
 		check(m->apply(), "a folder is chosen");
+		for (int p : {(int) Stilk::REC_PARAM, (int) Stilk::MIX_ONLY_PARAM, (int) Stilk::ARM_PARAM})
+			m->params[p].setValue(0.f);
 
 		// with no mixer
 		Module* const really = side.module;
@@ -640,6 +673,33 @@ struct StilkWidget : ModuleWidget {
 		stilkDirect = true;
 		run(200);
 
+		// the mix and nothing else
+		m->params[Stilk::MIX_ONLY_PARAM].setValue(1.f);
+		press(true);
+		run(4800);
+		std::vector<float> onlyL2 = outL, onlyR2 = outR;
+		auto onlyOut = [&](const std::vector<float>& l, const std::vector<float>& r) {
+			onlyL2.insert(onlyL2.end(), l.begin(), l.end());
+			onlyR2.insert(onlyR2.end(), r.begin(), r.end());
+		};
+		m->recorder.wait();
+		const bool said = m->takeMixOnly && m->recorder.status().files == 1 && m->lights[Stilk::MIX_ONLY_LIGHT].getBrightness() == 1.f;
+		m->params[Stilk::MIX_ONLY_PARAM].setValue(0.f); // let go during the take: this take stays as it began
+		run(4800);
+		onlyOut(outL, outR);
+		press(false);
+		run(10);
+		m->recorder.wait();
+		take = last();
+		check(said && names(take) == "mix.wav, take.txt" && read(take + "/mix.wav", mix) && mix.frames == 9600 && apart(mix.data[0], onlyL2) < 2e-6 && apart(mix.data[1], onlyR2) < 2e-6,
+			"MIX ONLY: the take is the mix file and nothing else, though two strips and a return are patched (" + names(take) + ")");
+		press(true);
+		run(1000);
+		press(false);
+		run(10);
+		m->recorder.wait();
+		check(m->recorder.status().files == 4 && !m->takeMixOnly, "MIX ONLY off again: the next take has its stems");
+
 		// dry, in floating point
 		m->settings.stems = stilk::DRY;
 		m->settings.bits = 32;
@@ -683,22 +743,45 @@ struct StilkWidget : ModuleWidget {
 		m->settings.folder = home;
 		m->apply();
 
-		// the REC jack
+		// the REC jack, which starts nothing until ARM is lit (every take
+		// before this was begun by the button, with ARM off)
+		auto trigger = [&]() {
+			plug(m, Stilk::REC_INPUT, 10.f);
+			run(100);
+			plug(m, Stilk::REC_INPUT, 0.f);
+		};
+		const size_t before = m->recorder.takes().size();
 		run(100);
 		plug(m, Stilk::REC_INPUT, 0.f);
 		run(10);
-		plug(m, Stilk::REC_INPUT, 10.f);
-		run(100);
-		plug(m, Stilk::REC_INPUT, 0.f);
+		trigger();
+		run(500);
+		check(!m->running && m->params[Stilk::REC_PARAM].getValue() == 0.f && m->lights[Stilk::ARM_LIGHT].getBrightness() == 0.f && m->recorder.takes().size() == before,
+			"not armed: a trigger at REC starts nothing");
+		m->params[Stilk::ARM_PARAM].setValue(1.f);
+		run(500);
+		check(!m->running && m->wired && m->lights[Stilk::ARM_LIGHT].getBrightness() == 1.f, "ARM pressed: lit, and waiting for the next trigger");
+		trigger();
 		run(2000);
 		bool began = m->running && m->params[Stilk::REC_PARAM].getValue() == 1.f;
-		plug(m, Stilk::REC_INPUT, 10.f);
-		run(100);
-		plug(m, Stilk::REC_INPUT, 0.f);
+		m->params[Stilk::ARM_PARAM].setValue(0.f); // let go during the take
+		trigger();
 		run(10);
 		m->recorder.wait();
-		check(began && !m->running && m->params[Stilk::REC_PARAM].getValue() == 0.f && m->recorder.status().frames == 2100, "a trigger at REC starts a take, and the next stops it");
+		check(began && !m->running && m->params[Stilk::REC_PARAM].getValue() == 0.f && m->recorder.status().frames == 2100, "armed, a trigger starts a take; the next stops it, though ARM was let go meanwhile");
+		trigger();
+		run(500);
+		check(!m->running && m->recorder.takes().size() == before + 1, "and the one after that, not armed, starts nothing");
 		m->gate = true;
+		plug(m, Stilk::REC_INPUT, 10.f);
+		run(500);
+		bool held = !m->running;
+		m->params[Stilk::ARM_PARAM].setValue(1.f); // armed with the gate already high: not until it next rises
+		run(500);
+		held = held && !m->running;
+		plug(m, Stilk::REC_INPUT, 0.f);
+		run(10);
+		check(held, "as a gate, not armed: nothing; and armed while the gate is high, nothing until it next rises");
 		plug(m, Stilk::REC_INPUT, 10.f);
 		run(3000);
 		began = m->running;
@@ -707,6 +790,7 @@ struct StilkWidget : ModuleWidget {
 		m->recorder.wait();
 		check(began && !m->running && m->recorder.status().frames == 3000 && m->recorder.status().state == stilk::SAVED, "as a gate, it records while the gate is high");
 		m->gate = false;
+		m->params[Stilk::ARM_PARAM].setValue(0.f);
 		unplug(m, Stilk::REC_INPUT);
 
 		// a take that has to end by itself

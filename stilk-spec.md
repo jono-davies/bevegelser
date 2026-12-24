@@ -159,6 +159,27 @@ disk with a full patch, and how the stems sound.
 
 ## As built (2026-12-24)
 
+**MIX ONLY (added later the same day).** The user: "can we extend it to have
+a button you can press to only record the mix? Sometimes I just want that
+and not all the stems." A latching button beside REC, with a bone light.
+Lit, a take is `mix.wav` and `take.txt` and nothing else, whatever the menu
+says of stems, returns and the mix. It is read when a take begins: pressed
+during a take it is for the next. It is kept with the patch, and a trigger
+at the REC jack starts whichever kind of take the button says. The screen's
+last line reads MIX in place of WET, DRY or BOTH. That it is a setting and
+not a second record button is my reading of the request (see Open).
+
+**ARM (added after that).** The user: "Lets add an arm button too so I can
+leave it hooked up but only arm it to record when I want to record a
+session". A latching button under REC, with a red light, off in a new
+module and kept with the patch. The REC jack can start a take only while it
+is lit. The rest is mine (see Open): the jack can always *stop* a take, so
+letting ARM go during a take cannot leave one running; the REC button works
+whether armed or not; ARM stays lit after a take, for the next; armed while
+a gate is already high, nothing starts until the gate next rises. While
+armed, idle, and with a cable in REC, the screen's first line says ARMED in
+red. The lights moved to the right of it to make room.
+
 Built as above, except where this says otherwise. Nobody has yet made a real
 take with it: see the end.
 
@@ -195,7 +216,7 @@ take with it: see the end.
 
 ### What was measured
 
-- `test/test_stilk.cpp`, 69 checks: files of each depth read back by Snæd's
+- `test/test_stilk.cpp`, 74 checks (five of them for MIX ONLY): files of each depth read back by Snæd's
   reader as what was written (within one step, or exactly for 32-bit); a
   take's files, names, lengths and `take.txt`; dry and both; a strip patched
   and one unpatched during a take; a disk made too slow (the files are the
@@ -210,7 +231,8 @@ take with it: see the end.
   and OVERLOAD at nothing, the stems and returns add up to the mix to within
   0.0002 V; turning the tap on changes nothing that comes out of the mixer.
 - In Rack (a throwaway copy, a real Blandan and Stilk side by side, run by
-  the self-test and not by the engine), 25 checks: a take's mix file is what
+  the self-test and not by the engine), 31 checks (two of them for MIX
+  ONLY, five for ARM): a take's mix file is what
   came out of OUT L and OUT R (to 0.000001 V); the strip and return files
   add up to it (to 0.000003 V, in a 7 V mix); dry files are what went in at
   the jacks; a muted strip's wet file is silent and its dry file is not; the
@@ -264,3 +286,11 @@ take with it: see the end.
     it.
 11. **The buffer is a count of samples,** so it is one second at 96 kHz.
     It could be made two seconds at any rate.
+12. **MIX ONLY is a setting, not a second record button:** press it, then
+    REC. The other way would be a button that starts a mix-only take at
+    one press, leaving REC for stems; then the REC jack could only ever
+    start one kind.
+13. **What ARM governs:** the REC jack's starting of takes, and nothing
+    else. The REC button is not held back by it, the jack can stop a take
+    unarmed, and it does not let itself go after a take. It starts off, so
+    a REC cable does nothing in a new module until ARM is pressed.
