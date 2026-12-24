@@ -487,5 +487,7 @@ wear was opened and ran, but was not looked at.
   lettering, knobs and jacks.
 - 2026-12-23, later: subtitle chosen and the first version built.
 - 2026-12-23, later still: the user's print of two ears of corn is behind the
-  panel (`res/snaed-corn.png`), from under the screen to the foot, at a tenth
+  panel (`res/snaed-corn.png`), from under the keys to just above
+  the rule over the row of ins and outs (it reached the foot until
+  2026-12-24, when the user asked for it to "sit above the line"), at a tenth
   of its strength (`PRINT_STRENGTH` in `src/Snaed.cpp`).

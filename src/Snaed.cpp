@@ -1047,10 +1047,10 @@ struct SnaedLabels : TransparentWidget {
 
 		// The print behind everything, pale on the black and very faint: at
 		// its own shape (1178 by 919), in the middle of the panel, from under
-		// the keys to the foot.
+		// the keys to just above the rule over the row of ins and outs.
 		std::shared_ptr<window::Image> print = APP->window->loadImage(asset::plugin(pluginInstance, "res/snaed-corn.png"));
 		if (print && print->handle >= 0) {
-			const float y = KEYS_Y + KEY_H + 3.f, h = box.size.y - 5.f - y, w = h * 1178.f / 919.f;
+			const float y = KEYS_Y + KEY_H + 3.f, h = 301.f - y, w = h * 1178.f / 919.f;
 			const float x = (box.size.x - w) / 2.f;
 			nvgBeginPath(vg);
 			nvgRect(vg, x, y, w, h);
