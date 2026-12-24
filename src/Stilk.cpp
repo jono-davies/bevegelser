@@ -15,7 +15,7 @@ bool stilkDirect = false;
 
 struct Stilk : Module {
 	enum ParamId { REC_PARAM, MIX_ONLY_PARAM, ARM_PARAM, PARAMS_LEN };
-	enum InputId { REC_INPUT, INPUTS_LEN };
+	enum InputId { REC_INPUT, STOP_INPUT, INPUTS_LEN };
 	enum OutputId { RUNNING_OUTPUT, OUTPUTS_LEN };
 	enum LightId { REC_LIGHT, MIXER_LIGHT, DROPPED_LIGHT, MIX_ONLY_LIGHT, ARM_LIGHT, LIGHTS_LEN };
 
@@ -29,7 +29,7 @@ struct Stilk : Module {
 	bool wired = false;       // a cable in the REC jack
 	float takeRate = 0.f;
 	uint32_t seen[2] = {0, 0};
-	dsp::SchmittTrigger recIn;
+	dsp::SchmittTrigger recIn, stopIn;
 	bool high = false;
 	int lightDivider = 0;
 
@@ -42,6 +42,7 @@ struct Stilk : Module {
 		configSwitch(ARM_PARAM, 0.f, 1.f, 0.f, "Arm", {"Off: the REC jack cannot start a take", "On: the REC jack starts takes"});
 		getParamQuantity(ARM_PARAM)->randomizeEnabled = false;
 		configInput(REC_INPUT, "Record, while ARM is lit: a trigger starts a take and the next stops it (or, by the menu, a gate records while it is high)");
+		configInput(STOP_INPUT, "Stop: a trigger ends the take, however it was begun. With a cable here a trigger at REC only starts a take, and does not end one");
 		configOutput(RUNNING_OUTPUT, "Running: 10 V while a take is being recorded");
 		configLight(REC_LIGHT, "Recording");
 		configLight(MIXER_LIGHT, "A Blandan beside it");
@@ -121,7 +122,8 @@ struct Stilk : Module {
 		}
 		joined = link != NULL;
 
-		// REC: the button, and the jack that presses it.
+		// REC: the button, and the jacks that press it.
+		const bool stopWired = inputs[STOP_INPUT].isConnected();
 		if (inputs[REC_INPUT].isConnected()) {
 			bool rose = recIn.process(inputs[REC_INPUT].getVoltage(), 0.1f, 1.f);
 			bool now = recIn.isHigh();
@@ -137,8 +139,12 @@ struct Stilk : Module {
 					params[REC_PARAM].setValue(0.f);
 			}
 			else if (rose) {
-				if (params[REC_PARAM].getValue() > 0.5f)
-					params[REC_PARAM].setValue(0.f);
+				// With a cable in STOP, ending a take is left to it: a second
+				// trigger here cannot cut a take short.
+				if (params[REC_PARAM].getValue() > 0.5f) {
+					if (!stopWired)
+						params[REC_PARAM].setValue(0.f);
+				}
 				else if (armed)
 					params[REC_PARAM].setValue(1.f);
 			}
@@ -149,6 +155,10 @@ struct Stilk : Module {
 			high = false;
 			wired = false;
 		}
+		// STOP ends a take whether armed or not, and wins over a REC that
+		// comes on the same sample.
+		if (stopIn.process(stopWired ? inputs[STOP_INPUT].getVoltage() : 0.f, 0.1f, 1.f))
+			params[REC_PARAM].setValue(0.f);
 		const bool want = params[REC_PARAM].getValue() > 0.5f;
 
 		recorder.tick();
@@ -213,7 +223,7 @@ struct TRBloodLight : TBase {
 const float MIDDLE = 60.f;
 const float SCREEN_X = 8.f, SCREEN_Y = 48.f, SCREEN_W = 104.f, SCREEN_H = 86.f;
 const float Y_REC = 168.f, Y_ARM = 214.f, Y_MIXER = 207.f, Y_DROPPED = 221.f, Y_LOGO = 266.f, ROW_IO = 346.f;
-const float X_IN = 32.f, X_OUT = 88.f, X_LIGHT = 64.f, X_REC = 34.f, X_ONLY = 84.f;
+const float X_IN = 21.f, X_STOP = 59.f, X_OUT = 97.f, X_LIGHT = 64.f, X_REC = 34.f, X_ONLY = 84.f;
 
 std::string room(double seconds) {
 	if (seconds < 60.0)
@@ -365,6 +375,7 @@ struct StilkLabels : TransparentWidget {
 		nvgText(vg, X_ONLY + 0.75f, Y_REC - 16.f, "MIX ONLY", NULL);
 		nvgText(vg, X_REC + 0.75f, Y_ARM - 16.f, "ARM", NULL);
 		nvgText(vg, X_IN + 0.75f, ROW_IO - 17.5f, "REC", NULL);
+		nvgText(vg, X_STOP + 0.75f, ROW_IO - 17.5f, "STOP", NULL);
 		nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
 		nvgFillColor(vg, ash);
 		nvgFontSize(vg, 5.8f);
@@ -410,6 +421,7 @@ struct StilkWidget : ModuleWidget {
 		addChild(createLightCentered<SmallSimpleLight<TRBoneLight<>>>(Vec(X_LIGHT, Y_MIXER), module, Stilk::MIXER_LIGHT));
 		addChild(createLightCentered<SmallSimpleLight<TRBloodLight<>>>(Vec(X_LIGHT, Y_DROPPED), module, Stilk::DROPPED_LIGHT));
 		addInput(createInputCentered<PJ301MPort>(Vec(X_IN, ROW_IO), module, Stilk::REC_INPUT));
+		addInput(createInputCentered<PJ301MPort>(Vec(X_STOP, ROW_IO), module, Stilk::STOP_INPUT));
 		addOutput(createOutputCentered<PJ301MPort>(Vec(X_OUT, ROW_IO), module, Stilk::RUNNING_OUTPUT));
 	}
 
@@ -791,6 +803,50 @@ struct StilkWidget : ModuleWidget {
 		check(began && !m->running && m->recorder.status().frames == 3000 && m->recorder.status().state == stilk::SAVED, "as a gate, it records while the gate is high");
 		m->gate = false;
 		m->params[Stilk::ARM_PARAM].setValue(0.f);
+
+		// the STOP jack
+		auto stop = [&]() {
+			plug(m, Stilk::STOP_INPUT, 10.f);
+			run(100);
+			plug(m, Stilk::STOP_INPUT, 0.f);
+		};
+		plug(m, Stilk::STOP_INPUT, 0.f);
+		run(10);
+		const size_t sofar = m->recorder.takes().size();
+		stop();
+		run(100);
+		check(!m->running && m->recorder.takes().size() == sofar, "a trigger at STOP with nothing running does nothing");
+		press(true);
+		run(2000);
+		stop();
+		run(10);
+		m->recorder.wait();
+		check(!m->running && m->params[Stilk::REC_PARAM].getValue() == 0.f && m->recorder.status().frames == 2000 && m->recorder.status().state == stilk::SAVED, "a trigger at STOP ends a take begun by the button, on that sample");
+		m->params[Stilk::ARM_PARAM].setValue(1.f);
+		trigger();
+		run(1000);
+		trigger(); // REC again, with a cable in STOP: the take goes on
+		run(1000);
+		const bool still = m->running;
+		m->params[Stilk::ARM_PARAM].setValue(0.f);
+		stop();
+		run(10);
+		m->recorder.wait();
+		check(still && !m->running && m->recorder.status().frames == 2200, "with a cable in STOP a second trigger at REC does not end the take; STOP does, armed or not");
+		m->gate = true;
+		m->params[Stilk::ARM_PARAM].setValue(1.f);
+		plug(m, Stilk::REC_INPUT, 10.f);
+		run(1000);
+		began = m->running;
+		stop();
+		run(500);
+		m->recorder.wait();
+		check(began && !m->running && m->recorder.status().frames == 1000, "as a gate: STOP ends the take while the gate is still high, and nothing starts until it next rises");
+		plug(m, Stilk::REC_INPUT, 0.f);
+		run(10);
+		m->gate = false;
+		m->params[Stilk::ARM_PARAM].setValue(0.f);
+		unplug(m, Stilk::STOP_INPUT);
 		unplug(m, Stilk::REC_INPUT);
 
 		// a take that has to end by itself

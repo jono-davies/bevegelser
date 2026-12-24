@@ -180,6 +180,15 @@ a gate is already high, nothing starts until the gate next rises. While
 armed, idle, and with a cable in REC, the screen's first line says ARMED in
 red. The lights moved to the right of it to make room.
 
+**STOP (added after that).** The user: "A trigger to stop recording would
+also be useful". A jack between REC and RUN. A trigger there ends the take
+on that sample, however it was begun, armed or not; with nothing running it
+does nothing. Mine (see Open): with a cable in STOP, a trigger at REC only
+starts a take and no longer ends one; with no cable there REC still starts
+and stops by turns, as before. STOP wins over a REC trigger on the same
+sample. With REC as a gate, STOP ends the take while the gate is still
+high, and nothing starts until the gate next rises.
+
 Built as above, except where this says otherwise. Nobody has yet made a real
 take with it: see the end.
 
@@ -231,8 +240,8 @@ take with it: see the end.
   and OVERLOAD at nothing, the stems and returns add up to the mix to within
   0.0002 V; turning the tap on changes nothing that comes out of the mixer.
 - In Rack (a throwaway copy, a real Blandan and Stilk side by side, run by
-  the self-test and not by the engine), 31 checks (two of them for MIX
-  ONLY, five for ARM): a take's mix file is what
+  the self-test and not by the engine), 35 checks (two of them for MIX
+  ONLY, five for ARM, four for STOP): a take's mix file is what
   came out of OUT L and OUT R (to 0.000001 V); the strip and return files
   add up to it (to 0.000003 V, in a 7 V mix); dry files are what went in at
   the jacks; a muted strip's wet file is silent and its dry file is not; the
@@ -294,3 +303,6 @@ take with it: see the end.
     else. The REC button is not held back by it, the jack can stop a take
     unarmed, and it does not let itself go after a take. It starts off, so
     a REC cable does nothing in a new module until ARM is pressed.
+14. **A cable in STOP changes what REC does:** REC then only starts takes.
+    The other way is to leave REC starting and stopping by turns even with
+    STOP patched.
