@@ -129,6 +129,8 @@ struct Draen : Module {
 	// asked for from the menu, done between two samples
 	int presetWanted = -1;
 	int presetInto = -1;      // which chord it is for; -1, the one the buttons and the jack point at
+	int copyWanted = -1;      // the chord to copy
+	int copyInto = -1;        // and the one it is copied into
 	bool chordsBackWanted = false;
 	// for the panel and the screen
 	int scaleShown = SCALE_OFF, rootShown = 0, tuningShown = EQUAL, inTimeShown = IN_FREE, modeShown = LOW_PASS;
@@ -240,6 +242,8 @@ struct Draen : Module {
 		sliding = false;
 		presetWanted = -1;
 		presetInto = -1;
+		copyWanted = -1;
+		copyInto = -1;
 		chordsBackWanted = false;
 		stepWanted = 0;
 		prevTrigger.reset();
@@ -344,6 +348,16 @@ struct Draen : Module {
 				chords.go(position, glide, now);
 			presetWanted = -1;
 			presetInto = -1;
+		}
+		if (copyWanted >= 0) {
+			const int from = copyWanted, into = copyInto;
+			if (from < CHORDS && into >= 0 && into < CHORDS && into != from) {
+				chords.store(into, chords.chord[from]);
+				if (std::fabs((float) into - position) < 1.f)
+					chords.go(position, glide, now);
+			}
+			copyWanted = -1;
+			copyInto = -1;
 		}
 		if (chordsBackWanted) {
 			chords.reset();
@@ -526,6 +540,23 @@ struct ChordButton : VCVLightButton<MediumSimpleLight<TRBloodLight<>>> {
 		if (n < 0 || n >= CHORDS)
 			return;
 		menu->addChild(new MenuSeparator);
+		// another chord's TUNEs, LEVELs and ONs, as a place to start from
+		menu->addChild(createSubmenuItem("Copy from", "", [=](Menu* sub) {
+			for (int k = 0; k < CHORDS; k++) {
+				if (k == n)
+					continue;
+				std::string notes;
+				for (int i = 0; i < SAWS; i++) {
+					const float tune = m->chords.chord[k].tune[i];
+					const bool whole = tune == std::floor(tune);
+					notes += (i ? " " : "") + (m->chords.chord[k].on[i] < 0.5f ? std::string("-") : whole ? string::f("%+d", (int) tune) : string::f("%+.2f", tune));
+				}
+				sub->addChild(createMenuItem(string::f("Chord %d", k + 1), notes, [=]() {
+					m->copyInto = n;
+					m->copyWanted = k;
+				}));
+			}
+		}));
 		menu->addChild(createMenuLabel(string::f("Chord %d holds", n + 1)));
 		for (int p = 0; p < NUM_PRESETS; p++) {
 			std::string notes;
@@ -1188,8 +1219,32 @@ struct DraenWidget : ModuleWidget {
 				}
 			}
 			delete menu;
-			check(button && items == NUM_PRESETS && ticked == 1 && tickedName == PRESETS[4].name, string::f("the button's menu lists the %d chords (%d) and ticks the one it holds (%s)", NUM_PRESETS, items, tickedName.c_str()));
+			check(button && items == NUM_PRESETS + 1 && ticked == 1 && tickedName == PRESETS[4].name, string::f("the button's menu has Copy from and the %d chords (%d entries) and ticks the one it holds (%s)", NUM_PRESETS, items, tickedName.c_str()));
 		}
+		// a chord copied into another
+		set(Draen::SAW_TUNE_PARAM + 2, 9.f);
+		set(Draen::SAW_LEVEL_PARAM + 1, 0.25f);
+		set(Draen::SAW_ON_PARAM + 4, 0.f);
+		press(Draen::STORE_PARAM);
+		play(4 * BLOCK);
+		m->copyInto = 6;
+		m->copyWanted = 3;
+		play(4 * BLOCK);
+		check(m->chords.chord[6].tune[2] == 9.f && m->chords.chord[6].level[1] == 0.25f && m->chords.chord[6].on[4] == 0.f && m->chords.chord[6].tune[0] == m->chords.chord[3].tune[0]
+				&& m->lit == 3 && tune(2) == 9.f && m->copyWanted == -1 && m->copyInto == -1,
+			"Copy from: chord 7 holds what chord 4 does, its TUNEs, LEVELs and ONs, and the lit chord and the knobs are left alone");
+		press(Draen::CHORD_PARAM + 6);
+		play(4 * BLOCK);
+		const bool brought = tune(2) == 9.f && get(Draen::SAW_LEVEL_PARAM + 1) == 0.25f && get(Draen::SAW_ON_PARAM + 4) == 0.f;
+		set(Draen::SAW_TUNE_PARAM + 2, 10.f);
+		press(Draen::STORE_PARAM);
+		play(4 * BLOCK);
+		const bool itsOwn = m->chords.chord[6].tune[2] == 10.f && m->chords.chord[3].tune[2] == 9.f;
+		m->copyInto = 6;
+		m->copyWanted = 0;
+		play(4 * BLOCK);
+		check(brought && itsOwn && tune(0) == -12.f && tune(2) == 0.f && get(Draen::SAW_ON_PARAM + 4) == 1.f && get(Draen::SAW_LEVEL_PARAM + 1) == 1.f,
+			"pressing chord 7 brings the copy, changing it leaves chord 4 as it was, and a copy into the lit chord moves the knobs to it");
 		m->chordsBackWanted = true;
 		press(Draen::CHORD_PARAM);
 		play(4 * BLOCK);

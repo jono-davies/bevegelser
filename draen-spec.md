@@ -348,6 +348,14 @@ their own. There is no picture behind it.
   Mine, unconfirmed: which chords it knows and what it calls them; that the
   name sits beside the root in red; and that the picture in the browser is
   now chord 6, Cmaj7.
+- Copy from (asked for on 2026-12-25: "copy settings from one chord to
+  another so I can tweak from that base"): the first entry of a chord
+  button's right-click menu, with the other seven chords under it, each
+  with its five TUNEs beside it (a dash for a saw that is off). Choosing
+  one lays that chord's TUNEs, LEVELs and ONs into this button; the two are
+  separate after. As with the list of twenty, the knobs go to it only if
+  this is the chord they are at. Mine, unconfirmed: that it is chosen from
+  the chord being written to, and not "copy" on one and "paste" on another.
 - PREV CHORD and NEXT CHORD (asked for on 2026-12-25: "a next and
   previous chord button and cv inputs"): two buttons in the bottom row, side
   by side, each with a trigger jack outside it. Each lights the chord before
