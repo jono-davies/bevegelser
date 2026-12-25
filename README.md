@@ -1,10 +1,8 @@
 # Bevegelser
 
-A Raskeld Modular module: arrangement automation for VCV Rack 2. A song is a row of sections (A, B, C…). For each section, each of the 8 lanes does exactly one thing: holds a voltage, ramps between two voltages, or fires a trigger as the section starts. Patch a clock in and press RUN.
+Bevegelser is arrangement automation for VCV Rack 2. A song is a row of sections (A, B, C…). For each section, each of the 8 lanes does exactly one thing: holds a voltage, ramps between two voltages, or fires a trigger as the section starts. Patch a clock in and press RUN.
 
 The full design is in `movements-spec.md`.
-
-The module was called Movements while it was being built, which is why some source files still carry that name. The plugin's identifier is `RaskeldModular`; the modules are `Bevegelser` and `BevegelserExpander`.
 
 ## Build and install
 
@@ -112,14 +110,14 @@ With a clock patched in, the tempo is measured from the clock, so times read `--
 
 Earlier builds allowed several events anywhere inside a part, song-wide events, gate lanes and waves. Those songs are converted when loaded: each lane keeps the first thing it did in each part, stretched to the whole section; everything else is dropped. Gate lanes become ordinary lanes (a gate becomes "max").
 
-## Guthan: a voice
+## Guthan: a voice for driven, dirty and percussive sounds
 
-The plugin's second module is a polyphonic synth voice. A master oscillator hard-syncs a wavetable oscillator (sine, triangle, saw, square); both, with noise, go through a driven low-pass filter and a low-pass gate. Three LFOs move the wavetable position, the filter cutoff and the filter drive. The full description is in [guthan-spec.md](guthan-spec.md).
+Guthan is a polyphonic synth voice. A master oscillator hard-syncs a wavetable oscillator (sine, triangle, saw, square); both, with noise, go through a driven low-pass filter and a low-pass gate. Three LFOs move the wavetable position, the filter cutoff and the filter drive. The full description is in [guthan-spec.md](guthan-spec.md).
 
 | Control | Does |
 |---|---|
 | TUNE | Pitch of the master oscillator. Its CV input is 1 V/oct and is not quantised |
-| SCALE, ROOT | V/OCT is snapped to this scale before anything else; Off passes it straight through |
+| SCALE, ROOT | V/OCT is snapped to this scale before anything else: chromatic, major, minor, harmonic minor, Dorian, Phrygian or either pentatonic. Off passes it straight through |
 | NOISE, COLOUR | How much noise is mixed in, and its colour: white, pink, red, violet, blue, gray or black |
 | WT MODE, WT PITCH | Fixed: the wavetable oscillator stays at one pitch (C1 to C6), so playing notes changes the timbre. Ratio: it runs at 1 to 8 times the master's pitch, so the timbre follows the keyboard |
 | POSITION | Where in the wavetable |
@@ -132,9 +130,9 @@ Plug into OUT L alone for the mono voice. With R plugged in as well it plays in 
 
 TRIG pings the gate; with nothing plugged into it the gate stands open and the voice drones. CLOCK only sets the LFOs' tempo. The number of channels at V/OCT sets the number of voices, up to 16.
 
-## Endebyrdnes: a note sequencer
+## Endebyrdnes: a note sequencer drawn as a grid, with ratchets and chance
 
-The plugin's third module is a sixteen-step note sequencer drawn as a grid: steps run left to right, the twelve notes of one octave bottom to top, and each step holds one note or a rest. (The name is Old English for order or sequence.) It is a rebuild, in the Raskeld style, of an earlier module of the author's called MonoGrid.
+Endebyrdnes is a sixteen-step note sequencer drawn as a grid: steps run left to right, the twelve notes of one octave bottom to top, and each step holds one note or a rest. (The name is Old English for order or sequence.) It is a rebuild, in the Raskeld style, of an earlier module of the author's called MonoGrid.
 
 | Where | What it does |
 |---|---|
@@ -153,13 +151,13 @@ The plugin's third module is a sixteen-step note sequencer drawn as a grid: step
 
 RUN, RATE, STEPS and GATE each have a CV input straight below them, and the small figure between shows what the setting comes to with the CV added. RATE covers its whole range over 10 V (so ±5 V from the middle reaches both ends), STEPS 15 steps over 10 V, GATE 100% over 10 V.
 
-The RUN input works as on Bevegelser and takes a clock module's run output as it comes: a pulse on start, pulses on start and stop, or a gate held while running. A rising edge starts it, or stops it if the clock has been ticking steadily; an edge that arrives while the clock is stopped, or within 150 ms of it starting again, always starts. While the clock is stopped the RUN light is dim. A clock module's first clock, reset and run pulses can arrive in any order and the first clock still plays step one. The module menu can force one behaviour: trigger toggles, gate, or start pulse.
+The RUN input takes a clock module's run output as it comes: a pulse on start, pulses on start and stop, or a gate held while running. A rising edge starts it, or stops it if the clock has been ticking steadily; an edge that arrives while the clock is stopped, or within 150 ms of it starting again, always starts. While the clock is stopped the RUN light is dim. A clock module's first clock, reset and run pulses can arrive in any order and the first clock still plays step one. The module menu can force one behaviour: trigger toggles, gate, or start pulse.
 
 Other inputs: CLOCK (each pulse plays the next step, at the RATE) and RESET (the next step played is the first, and the clock division starts again). Outputs: V/OCT, GATE, TRIG and VEL (0 to 10 V). Edits can be undone with Rack's undo. The module's menu has Clear sequence and Reset every step's settings; Rack's Randomize makes a pattern in the scale and octave on show.
 
 ## Hearm: industrial drums
 
-The plugin's fourth module is four drum voices side by side (a kick, a snare, a hat and a metal voice) with a step sequencer to play them on the left. (The name is Old English for harm.) Each is a simple source followed by damage, after the way industrial drum sounds were made: plain drum machine and sampler sounds, overdriven and played back at low sample rates.
+Hearm is four drum voices side by side (a kick, a snare, a hat and a metal voice) with a step sequencer to play them on the left. (The name is Old English for harm.) Each is a simple source followed by damage, after the way industrial drum sounds were made: plain drum machine and sampler sounds, overdriven and played back at low sample rates.
 
 | Voice | What makes the sound | Its three own controls |
 |---|---|---|
@@ -229,7 +227,7 @@ On the left of the panel: four patterns of eight steps, with a lane of eight but
 |---|---|
 | CLOCK | Each pulse plays the next step, at the RATE. The sequencer has no clock of its own |
 | RESET | Goes back to the first pattern: the next clock plays its first step, and a pattern waiting its turn is forgotten. The random loops go back to their first steps too. With a cable at PATTERN, the voltage still chooses the pattern |
-| RUN | A clock module's run output: a start pulse, start and stop pulses, or a gate. The module's menu sets how it is read, as on Endebyrdnes and Bevegelser |
+| RUN | A clock module's run output, as it comes: a start pulse, start and stop pulses, or a gate. The module's menu can force one behaviour: trigger toggles, gate, or start pulse |
 | RATE | CV for the rate: 10 V is the knob's whole range |
 | PREV, NEXT | A trigger chooses the pattern before or after, round the ends |
 | PATTERN | Chooses a pattern by voltage: 0 to 10 V in four equal parts, so under 2.5 V is the first and 7.5 V or more the fourth. While plugged in, it decides |
@@ -241,7 +239,7 @@ The voices' TRIG jacks work alongside the sequencer, so triggers from elsewhere 
 
 ## Resonans: a resonator that plays in tune
 
-The plugin's fifth module is a resonator: three tuned strings that sound takes on the pitch of when it is played through them, and that can be struck to play as a voice. (The name is Norwegian for resonance.) It follows 1 V/oct: in its tests every C from C0 to C8 is within 0.04 cents of the pitch asked for, and its harmonics are within half a cent of the note's own multiples. The full description is in [resonans-spec.md](resonans-spec.md).
+Resonans is a resonator: three tuned strings that sound takes on the pitch of when it is played through them, and that can be struck to play as a voice. (The name is Norwegian for resonance.) It follows 1 V/oct: in its tests every C from C0 to C8 is within 0.04 cents of the pitch asked for, and its harmonics are within half a cent of the note's own multiples. The full description is in [resonans-spec.md](resonans-spec.md).
 
 Each knob in the three rows has its jack directly underneath it.
 
@@ -274,7 +272,7 @@ Plug into L / MONO alone for everything in mono. Nothing far under a string's no
 
 ## Blandan: ultrawide mix degrader
 
-The plugin's sixth module is a mixer of twenty-four strips, each stereo or mono as it is patched, 112 HP wide. (The name is Old English: to blend, to mix.) Clean, it changes nothing it was not asked to: in its tests what goes into a strip comes out to the sample. Its difference is that every strip can be worn in four ways of its own, and the desk has faults of its own. The full description is in [blandan-spec.md](blandan-spec.md).
+Blandan is a mixer of twenty-four strips, each stereo or mono as it is patched, 112 HP wide. (The name is Old English: to blend, to mix.) Clean, it changes nothing it was not asked to: in its tests what goes into a strip comes out to the sample. Its difference is that every strip can be worn in four ways of its own, and the desk has faults of its own. The full description is in [blandan-spec.md](blandan-spec.md).
 
 Every strip is the same. From the top:
 
@@ -307,11 +305,11 @@ On the right, the desk:
 
 While any strip's WOW is up, every strip is held back by the same 6 ms so that they stay in step. The module's menu also sets each send to be taken before or after the fader.
 
-With a Stilk standing against either side, every strip, both returns and the mix can be recorded to files of their own: see [Stilk](#stilk-stem-recorder) below.
+With a Stilk standing against either side, every strip, both returns and the mix can be recorded to files of their own: see [Stilk](#stilk-a-stem-recorder-that-stands-beside-blandan).
 
-## Brecan: three-band distortion
+## Brecan: three-band distortion that starves, sags and feeds back in tune
 
-The plugin's seventh module is a distortion, 30 HP wide. (The name is Old English: to break.) The sound is split into three bands and each is driven by a circuit of its own choosing; a band with no drive comes through untouched, so the low end can stay whole under a wrecked top. Round the three: a supply that can be starved, a feedback loop that sounds a note and follows 1 V/oct, and a follower that lets the playing, or another signal, move the drive. The full description, with what was measured, is in [brecan-spec.md](brecan-spec.md).
+Brecan is a distortion, 30 HP wide. (The name is Old English: to break.) The sound is split into three bands and each is driven by a circuit of its own choosing; a band with no drive comes through untouched, so the low end can stay whole under a wrecked top. Round the three: a supply that can be starved, a feedback loop that sounds a note and follows 1 V/oct, and a follower that lets the playing, or another signal, move the drive. The full description, with what was measured, is in [brecan-spec.md](brecan-spec.md).
 
 | Control | Does |
 |---|---|
@@ -341,7 +339,7 @@ Every circuit runs at 4 times the sample rate; the module's menu has 2 times (li
 
 ## Snæd: sample mangler
 
-The plugin's eighth module plays and chops one sample, 36 HP wide. (The name is Old English: a piece cut off.) A trigger plays a stretch of the sample; the same stretch can be read as grains, whose order is a random pattern that repeats until you ask for another, and whose rate can be free, a division of a clock, or a note. Whatever is played wears the sample where it was played. Eight stretches of the sample can be kept, each under a key, and chosen by hand or by a voltage. The full description, with what was measured, is in [snaed-spec.md](snaed-spec.md).
+Snæd plays and chops one sample, 36 HP wide. (The name is Old English: a piece cut off.) A trigger plays a stretch of the sample; the same stretch can be read as grains, whose order is a random pattern that repeats until you ask for another, and whose rate can be free, a division of a clock, or a note. Whatever is played wears the sample where it was played. Eight stretches of the sample can be kept, each under a key, and chosen by hand or by a voltage. The full description, with what was measured, is in [snaed-spec.md](snaed-spec.md).
 
 Load a WAV or AIFF file from the module's menu, or drop one on the panel. The screen shows the whole of it: bright where it will be played, ticks along the top at the hits found in it, a red line where it is playing and short red marks where each grain is reading, a red stain where it is worn, and a number where each selection begins. Dragging across the screen sets START and LENGTH. With every other knob where it starts, and a file at Rack's own sample rate, what comes out is the file, to the sample.
 
@@ -374,15 +372,15 @@ Chopping a loop is the same thing with long grains: SIZE up, RATE IS at CLOCK, S
 
 The patch remembers where the file is, and the wear, the pattern and the eight selections with it; the menu can keep a copy of the file with the patch as well. None of its amounts has been tuned by ear yet.
 
-## Swearm: supersaw voice
+## Swearm: seven saws that swarm, gather and beat in time
 
-The plugin's ninth module is a supersaw voice, 33 HP wide: seven saws round one pitch, then a filter, an ADSR and three LFOs, as Guthan is a voice in one module. (The name is Old English: a swarm.) Four things are its own. The saws' beating can be held to a clock, so that the swell of the sound comes round once a beat or once a bar. A gate can gather the saws into one and let them bloom apart. SPREAD goes on past detune into a chord in the chosen scale. And each saw wanders on a random pattern that repeats.
+Swearm is a supersaw voice, 33 HP wide: seven saws round one pitch, then a filter, an ADSR and three LFOs, a whole voice in one module. (The name is Old English: a swarm.) Four things are its own. The saws' beating can be held to a clock, so that the swell of the sound comes round once a beat or once a bar. A gate can gather the saws into one and let them bloom apart. SPREAD goes on past detune into a chord in the chosen scale. And each saw wanders on a random pattern that repeats.
 
 The screen shows the seven saws as lines where they sit in pitch, the note in red in the middle, a few cents and an octave both in view; they brighten as they come into line. With nothing patched it sounds: the envelope stands open until there is a cable in GATE.
 
 | Control | Does |
 |---|---|
-| TUNE, SCALE, ROOT, and V/OCT | V/OCT goes through a quantiser (the same scales as Guthan, or OFF), then TUNE is added: three octaves either way, C3 with nothing patched. A polyphonic cable at V/OCT gives a swarm for each channel, up to sixteen, each with its own gate and CVs |
+| TUNE, SCALE, ROOT, and V/OCT | V/OCT goes through a quantiser (chromatic, major, minor, harmonic minor, Dorian, Phrygian or either pentatonic; or OFF), then TUNE is added: three octaves either way, C3 with nothing patched. A polyphonic cable at V/OCT gives a swarm for each channel, up to sixteen, each with its own gate and CVs |
 | SPREAD | How far apart the saws are. In its first half, detune: fine at first and wide at the end, a semitone at half way. In its second half the pairs leave for a chord, the outer pair to octaves, then the next to fifths, then the inner pair to thirds, the third and fifth being the ones the scale has over that note |
 | WIDTH | How far left and right the pairs are placed. At nothing the module is mono |
 | WANDER, NEW | How far each saw is pushed off its place, up to 40 cents, on a path that goes round every sixteen steps (a step is a beat of the clock, or half a second without one). NEW makes another path; the patch keeps it |
@@ -402,14 +400,14 @@ The screen shows the seven saws as lines where they sit in pitch, the note in re
 
 None of its amounts has been tuned by ear yet. The design, what was measured and what is still open are in `swearm-spec.md`.
 
-## Stilk: stem recorder
+## Stilk: a stem recorder that stands beside Blandan
 
-The plugin's tenth module stands beside Blandan and records it, 8 HP wide: every strip with a cable in it, the two effect returns and the mix, each to a WAV file of its own, all starting on the same sample. (The name is Norwegian: a stalk, a stem.) Put it against either side of the mixer; the MIXER light comes on when the two are joined. It needs no cables for the sound. Press REC and a take begins; press it again and the files are there to be dropped into a DAW, or kept as they are.
+Stilk stands beside the Blandan mixer and records it, 8 HP wide: every strip with a cable in it, the two effect returns and the mix, each to a WAV file of its own, all starting on the same sample. (The name is Norwegian: a stalk, a stem.) Put it against either side of the mixer; the MIXER light comes on when the two are joined. It needs no cables for the sound. Press REC and a take begins; press it again and the files are there to be dropped into a DAW, or kept as they are.
 
 | Control | Does |
 |---|---|
 | The screen | READY, ARMED, REC or SAVED, and the time the take has run; how many files; how long the disk has left at the rate the take is using it (how much room, when nothing is being recorded); and the sample rate, bit depth and kind of stem. In place of those it says what is wrong: NO MIXER, NO FOLDER, DISK FULL, CAN'T WRITE |
-| REC, and its jack | The button starts a take and stops it. At the jack a trigger does the same; or, by the module's menu, a gate records while it is high. Either can come from Bevegelser, so that a take begins with the song and ends with it. The jack starts a take only while ARM is lit |
+| REC, and its jack | The button starts a take and stops it. At the jack a trigger does the same; or, by the module's menu, a gate records while it is high. Either can come from the module that runs the song (Bevegelser, for one), so that a take begins with the song and ends with it. The jack starts a take only while ARM is lit |
 | STOP | A trigger here ends the take, however it was begun and whether ARM is lit or not. With a cable in STOP, a trigger at REC only starts a take and no longer ends one, so a second trigger there cannot cut a take short |
 | ARM | Lit, the REC jack can start a take; unlit, it cannot, so a cable can be left in the jack and the patch played without anything being recorded. The jack can always stop a take, armed or not. The REC button needs no arming. While it is armed and waiting on the jack the screen says ARMED |
 | MIX ONLY | Lit, a take is `mix.wav` and nothing else: no strips, no returns, whatever the menu says. It is read as a take begins, so pressing it during a take is for the next one. The screen's last line then says MIX |
@@ -424,15 +422,15 @@ The plugin's tenth module stands beside Blandan and records it, 8 HP wide: every
 
 It has been through its tests but not yet through a long take on a real disk. The design, what was measured and what is still open are in `stilk-spec.md`.
 
-## Dræn: drone voice
+## Dræn: a drone of five saws that can be played in chords
 
-The plugin's eleventh module is a drone, 41 HP wide: five saws, each tuned on a knob of its own over one root, then a rough filter on each side and three LFOs. (The name is Old English: the drone, the male bee; a companion to Swearm.) It has no envelope: it sounds until it is told not to. Unlike the drones it takes after, the root follows 1 V/oct, so the whole chord can be played; and eight chords sit under eight buttons.
+Dræn is a drone, 41 HP wide: five saws, each tuned on a knob of its own over one root, then a rough filter on each side and three LFOs. (The name is Old English: the drone, the male bee.) It has no envelope: it sounds until it is told not to. Unlike the drones it takes after, the root follows 1 V/oct, so the whole chord can be played; and eight chords sit under eight buttons.
 
 The screen shows the five saws as lines where they sit over the root, from two octaves under it to three over, each as tall as it is loud, saw 1 in red; the root, the tuning and the chord above them, and each saw's note beneath. Beside the root, in red, is what the saws make together, if it is a chord: `Cmaj7`, `Dm`, `G5`, and `Fm/C` when the lowest saw is not the chord's root. It goes by the saws that are on and up, follows the root, IN KEY and a polyphonic V/OCT, and is left out while a chord is on its way, and when the saws are all one note or make nothing with a name.
 
 | Control | Does |
 |---|---|
-| TUNE, SCALE, ROOT, and V/OCT | V/OCT goes through a quantiser (the same scales as Guthan, or OFF), then TUNE is added: three octaves either way, C2 with nothing patched. A polyphonic cable at V/OCT gives each saw a note of its own, the first five channels, and the saws' TUNE knobs are then left out; with fewer than five channels the saws left over take them round again an octave up |
+| TUNE, SCALE, ROOT, and V/OCT | V/OCT goes through a quantiser (chromatic, major, minor, harmonic minor, Dorian, Phrygian or either pentatonic; or OFF), then TUNE is added: three octaves either way, C2 with nothing patched. A polyphonic cable at V/OCT gives each saw a note of its own, the first five channels, and the saws' TUNE knobs are then left out; with fewer than five channels the saws left over take them round again an octave up |
 | The five saws: TUNE, LEVEL, ON, and a jack | TUNE is where the saw sits over the root, from two octaves under to three over. LEVEL and ON are its own; the jack is its level too, 0 to 10 V, all the way up with nothing in it. Saw 1 is the root's own and red |
 | TUNING | How the TUNE knobs are read. EQUAL: in semitones. PURE: in semitones, each made its exact ratio over the root (a fifth 3:2, a major third 5:4), so a chord stands still and does not beat. FREE: as they are, and the screen then gives the cents |
 | IN KEY | Each saw is moved to the scale's own note for its place in the chord: a third stays a third and a seventh a seventh, major or minor as the scale has it over that root. So one chord, played up a scale, is the right chord on every note. In a scale of five notes each saw goes to the nearest note of it; in FREE, and with SCALE off, it does nothing |
@@ -459,9 +457,9 @@ Nobody has heard it yet, and none of its amounts has been tuned by ear. The desi
 
 ## Folm: playing hand
 
-The plugin's twelfth module makes no sound. It is a hand, 23 HP wide: it takes a chord, or a line of single notes, and plays it as a hand would for other modules to sound, with a pitch, a gate and a velocity for each note on polyphonic cables. (The name is Old English: the hand, the palm.) A chord sent straight to a voice sounds all at once and all alike; through Folm it is rolled or strummed, one note brought out over the rest, the soft notes speaking a little later than the loud ones as they do on a piano, each finger with its own small habits, and no two chords quite the same.
+Folm makes no sound. It is a hand, 23 HP wide: it takes a chord, or a line of single notes, and plays it as a hand would for other modules to sound, with a pitch, a gate and a velocity for each note on polyphonic cables. (The name is Old English: the hand, the palm.) A chord sent straight to a voice sounds all at once and all alike; through Folm it is rolled or strummed, one note brought out over the rest, the soft notes speaking a little later than the loud ones as they do on a piano, each finger with its own small habits, and no two chords quite the same.
 
-Patch a chord into V/OCT, up to eight channels, and a gate or a trigger into GATE; take V/OCT, GATE and VEL to a polyphonic voice (Guthan, Swearm, or Dræn's V/OCT for the pitches alone). With one note at V/OCT, CHORD builds the chord over it from the same list of twenty that Dræn has; with CHORD off, a single line is played, and gets the same touch.
+Patch a chord into V/OCT, up to eight channels, and a gate or a trigger into GATE; take V/OCT, GATE and VEL to any polyphonic voice (Guthan and Swearm are two; Dræn takes the pitches alone, at its V/OCT). With one note at V/OCT, CHORD builds the chord over it from a list of twenty; with CHORD off, a single line is played, and gets the same touch.
 
 The screen shows the last chord as it was played: time from left to right with a tick every 50 ms (every half second in a long roll), a mark for each note where it was struck, the lowest at the bottom, each as tall as it was loud, the loudest in red, and each ringing on to the right. Above: the chord's name in red (`Cmaj7`, `Dm/F`; the note itself for a single note), what is asked for (`TRIAD OF 5`, `4 AT V/OCT`, `LINE`), and how long the roll took. A line crosses with the hand while a roll is on its way.
 
@@ -469,7 +467,7 @@ The screen shows the last chord as it was played: time from left to right with a
 |---|---|
 | V/OCT, GATE | The notes, and when to play them. One channel at GATE plays every note; the notes are waited for 1 ms after it rises, and a trigger is enough. A channel of GATE for each note plays each on its own gate, and those that rise together are rolled as a chord. If the notes change while the gate is held, the new chord is played. No note sounds before its gate |
 | CHORD, NOTES | For one note at V/OCT. CHORD is OFF (a single line) or one of twenty chords built over the note; NOTES is how many of its notes are played, 2 to 8, going on upward in octaves past the chord's own. CHORD's jack is 1 V a chord, added to the knob. With a chord at V/OCT these two do nothing |
-| SCALE, ROOT, IN KEY | The notes at V/OCT are held to the scale (the same scales as Dræn's and Guthan's, or OFF). IN KEY makes each note of a built chord the scale's own, so that one chord is right on every root |
+| SCALE, ROOT, IN KEY | The notes at V/OCT are held to the scale (chromatic, major, minor, harmonic minor, Dorian, Phrygian or either pentatonic; or OFF). IN KEY makes each note of a built chord the scale's own, so that one chord is right on every root |
 | SPAN | The roll, from its first note to its last: nothing to 1 s, most of the knob under 200 ms |
 | CURVE | In the middle the notes are evenly apart. To the left the roll gathers speed; to the right it settles |
 | DIR | RISE (lowest first), FALL, ALT (the other way each chord), IN (the lowest, the highest, and so inward), OUT (from the middle), PLAYED (the order of the channels) |
@@ -495,7 +493,7 @@ Nobody has heard a voice played by it yet, and none of its amounts has been tune
 
 ## Bede: rhythm reckoner
 
-The plugin's thirteenth module is a source of rhythms, 16 HP wide, with no knobs. Each day has its own set of four related rhythms, worked out from the calendar by arithmetic and not by dice: tomorrow's are different, and anyone with the module has the same ones on the same day. It makes gates for other modules to sound and no sound of its own. (Bede, who died in 735, wrote *The Reckoning of Time* at Jarrow; its fifteenth chapter is the only account there is of the months the English kept before they were Christian, and the rest of it is how to reckon the week, the moon and the year. Those are the numbers used here.)
+Bede is a source of rhythms, 16 HP wide, with no knobs. Each day has its own set of four related rhythms, worked out from the calendar by arithmetic and not by dice: tomorrow's are different, and anyone with the module has the same ones on the same day. It makes gates for other modules to sound and no sound of its own. (Bede himself, who died in 735, wrote *The Reckoning of Time* at Jarrow; its fifteenth chapter is the only account there is of the months the English kept before they were Christian, and the rest of it is how to reckon the week, the moon and the year. Those are the numbers used here.)
 
 Patch a clock into the first CLOCK jack and take DAY, WEEK, MOON and YEAR to four drums.
 
@@ -585,6 +583,8 @@ Nobody has heard it play anything yet. The wish for it came from a hardware modu
 | `res/swearm-bees.png` | The picture behind Swearm's panel: a skep and seven bees. Unlike the others it is not a print: it was drawn by a program, `tools/swearm-bees.py`, in the manner of the prints, and is drawn on the panel the same way |
 | `res/guthan-figure.png` | The linoprint behind Guthan's panel (by Jonathan Davies), pale on transparent, drawn faintly in code |
 | `res/raskeld-logo.png` | The Raskeld logo, white on transparent, drawn on the panel in code |
+
+Bevegelser was called Movements while it was being built, which is why some source files still carry that name. The plugin's identifier is `RaskeldModular`; Bevegelser's two modules are `Bevegelser` and `BevegelserExpander`.
 
 The engine underneath still understands the older, freer event model (it is what the unit tests in `test/` exercise, via `DemoSong.hpp`); the module only ever gives it one whole-section event per lane per part.
 

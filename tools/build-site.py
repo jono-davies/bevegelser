@@ -359,7 +359,7 @@ PAGE = """<!doctype html>
 </main>
 <footer class="site">
 <p>{copyright} <a href="index.html#licence">Licence</a>.</p>
-<p>These pages are made from the <a href="{blob}README.md">README</a> of the <a href="{repo}">plugin's repository</a>.</p>
+<p>These pages are made from the <a href="{blob}README.md">README</a> on <a href="{repo}">GitHub</a>.</p>
 </footer>
 </body>
 </html>
@@ -501,8 +501,7 @@ def build():
     for n, mod in enumerate(modules):
         page = mod.slug + ".html"
         r = Renderer(anchors, page)
-        body = ['<p class="crumb"><a href="index.html">Modules</a>'
-                f' <span class="no">{n + 1:02d}</span></p>',
+        body = ['<p class="crumb"><a href="index.html">Modules</a></p>',
                 f"<h1>{html.escape(mod.name, quote=False)}</h1>",
                 f'<p class="tagline">{r.inline(mod.tagline)}</p>']
         if mod.picture:
@@ -538,12 +537,12 @@ def build():
     r = Renderer(anchors, "index.html")
     body = ["<h1>Modules</h1>",
             '<p class="tagline">Raskeld Modular for VCV Rack 2</p>',
-            '<ol class="modules">']
-    for n, mod in enumerate(modules):
-        body.append(f'<li><a href="{mod.slug}.html"><span class="no">{n + 1:02d}</span>'
+            '<ul class="modules">']
+    for mod in modules:
+        body.append(f'<li><a href="{mod.slug}.html">'
                     f'<span class="name">{html.escape(mod.name, quote=False)}</span>'
                     f'<span class="what">{r.inline(mod.tagline)}</span></a></li>')
-    body.append("</ol>")
+    body.append("</ul>")
     for name in INDEX_SECTIONS:
         if name in by_title:
             body.append(r.heading(name, 2))

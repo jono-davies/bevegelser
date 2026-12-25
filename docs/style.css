@@ -43,7 +43,7 @@ a:hover, a:focus-visible { text-decoration-color: var(--blood); }
 
 /* ---- lettering, as on the panels ------------------------------------- */
 
-h1, h2, h3, .brand, header.site nav, .tagline, .crumb, .no,
+h1, h2, h3, .brand, header.site nav, .tagline, .crumb,
 .modules .name, .pager, thead th, .plates a, .label {
   font-family: var(--caps);
   text-transform: uppercase;
@@ -304,28 +304,25 @@ body.home { background: transparent; }       /* the black is on html, behind the
 }
 .crumb a { color: var(--ash); text-decoration: none; }
 .crumb a:hover { color: var(--bone); }
-.no { color: var(--blood); letter-spacing: 0.1em; }
-.crumb .no { margin-left: 0.6rem; }
 
-ol.modules {
+ul.modules {
   margin: 2.5rem 0 0;
   padding: 0;
   list-style: none;
   border-top: 1px solid var(--rule);
 }
-ol.modules li { margin: 0; border-bottom: 1px solid var(--rule); }
-ol.modules a {
+ul.modules li { margin: 0; border-bottom: 1px solid var(--rule); }
+ul.modules a {
   display: grid;
-  grid-template-columns: 2.5rem minmax(0, 15rem) 1fr;
+  grid-template-columns: minmax(0, 15rem) 1fr;
   align-items: baseline;
   gap: 0.2rem 0.5rem;
   padding: 0.95rem 0;
   text-decoration: none;
 }
-ol.modules .no { font-size: 0.72rem; }
-ol.modules .name { letter-spacing: 0.3em; font-size: 1rem; }
-ol.modules .what { color: var(--ash); }
-ol.modules a:hover .what, ol.modules a:focus-visible .what { color: var(--bone); }
+ul.modules .name { letter-spacing: 0.3em; font-size: 1rem; }
+ul.modules .what { color: var(--ash); }
+ul.modules a:hover .what, ul.modules a:focus-visible .what { color: var(--bone); }
 
 /* ---- a module's page -------------------------------------------------- */
 
@@ -433,8 +430,7 @@ table.controls.wide tbody th { width: 18%; }
 
   figure.panel.mid figcaption { display: block; }
 
-  ol.modules a { grid-template-columns: 2.25rem 1fr; }
-  ol.modules .what { grid-column: 2; }
+  ul.modules a { grid-template-columns: 1fr; }
 
   table.controls, table.controls tbody, table.controls tr,
   table.controls th, table.controls td { display: block; width: auto; }
