@@ -27,10 +27,8 @@
 <li><a href="#playing">Playing</a></li>
 <li><a href="#expander-more-lanes">Expander: more lanes</a></li>
 <li><a href="#times">Times</a></li>
-<li><a href="#patches-from-earlier-versions">Patches from earlier versions</a></li>
 </ul></nav>
 <p>Bevegelser is arrangement automation for VCV Rack 2. A song is a row of sections (A, B, C…). For each section, each of the 8 lanes does exactly one thing: holds a voltage, ramps between two voltages, or fires a trigger as the section starts. Patch a clock in and press RUN.</p>
-<p>The full design is in <a href="https://github.com/jono-davies/bevegelser/blob/main/movements-spec.md"><code>movements-spec.md</code></a>.</p>
 <h2 id="quick-start">Quick start</h2>
 <ol>
 <li>Add Bevegelser to a patch. It opens with five 8-bar sections, A to E, and eight lanes labelled 1 to 8, all flat at 0 V.</li>
@@ -128,7 +126,7 @@
 <p>Everything is undoable with Rack's normal undo.</p>
 <p>A new section always gets a letter of its own and starts blank. While no section has a custom name, the letters are kept in order from left to right (A, B, C…) whenever sections are inserted, moved or deleted; a section's settings and colour go with it, only its letter changes. Once any section has a custom name, letters are left alone and a new section takes the next unused letter.</p>
 <p>A section can be shorter than a bar. Its Length menu offers 1/4 bar and 1/2 bar above the whole numbers, and the box under them takes any length in quarters of a bar, typed as <code>0.5</code>, <code>1/2</code> or <code>1 1/2</code>. Bars are then counted from the start of each section, and of each repeat of it: after half a bar the next section starts on a bar line, the ruler numbers it as the next bar, and BAR fires there. A cue set to wait for the next bar waits for that line too. In a song of whole bars nothing is different. A short section is a narrow block in a long song; ZOOM shows it at full width.</p>
-<p>Sections never share settings. "Copy settings from" in the section menu copies what each lane does in another section into this one, once; the section keeps its own letter, name and length, and the two can be changed separately afterwards. (Songs from earlier builds may contain sections that share a letter; "Copy to a new letter" separates one.)</p>
+<p>Sections never share settings. "Copy settings from" in the section menu copies what each lane does in another section into this one, once; the section keeps its own letter, name and length, and the two can be changed separately afterwards.</p>
 <h2 id="playing">Playing</h2>
 <table class="controls">
 <thead><tr>
@@ -214,8 +212,6 @@
 <li>on each section in the song strip: how long it lasts, when the block is wide enough (the section's right-click menu always shows it).</li>
 </ul>
 <p>With a clock patched in, the tempo is measured from the clock, so times read <code>--:--</code> until two pulses have arrived, and they follow tempo changes. With no clock, the internal tempo is used.</p>
-<h2 id="patches-from-earlier-versions">Patches from earlier versions</h2>
-<p>Earlier builds allowed several events anywhere inside a part, song-wide events, gate lanes and waves. Those songs are converted when loaded: each lane keeps the first thing it did in each part, stretched to the whole section; everything else is dropped. Gate lanes become ordinary lanes (a gate becomes "max").</p>
 <nav class="pager" aria-label="Other modules">
 <span></span>
 <a class="next" href="guthan.html"><span>Next</span> Guthan</a>

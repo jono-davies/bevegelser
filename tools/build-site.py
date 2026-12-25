@@ -59,7 +59,6 @@ BEVEGELSER_SECTIONS = [
     "Playing",
     "Expander: more lanes",
     "Times",
-    "Patches from earlier versions",
 ]
 BEVEGELSER_TAGLINE = "arrangement automation"
 INDEX_SECTIONS = ["Build and install", "Licence"]

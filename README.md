@@ -2,8 +2,6 @@
 
 Bevegelser is arrangement automation for VCV Rack 2. A song is a row of sections (A, B, C…). For each section, each of the 8 lanes does exactly one thing: holds a voltage, ramps between two voltages, or fires a trigger as the section starts. Patch a clock in and press RUN.
 
-The full design is in `movements-spec.md`.
-
 ## Build and install
 
 Needs the Rack 2 SDK (defaults to `~/Rack-SDK`; override with `RACK_DIR=...`).
@@ -62,7 +60,7 @@ A new section always gets a letter of its own and starts blank. While no section
 
 A section can be shorter than a bar. Its Length menu offers 1/4 bar and 1/2 bar above the whole numbers, and the box under them takes any length in quarters of a bar, typed as `0.5`, `1/2` or `1 1/2`. Bars are then counted from the start of each section, and of each repeat of it: after half a bar the next section starts on a bar line, the ruler numbers it as the next bar, and BAR fires there. A cue set to wait for the next bar waits for that line too. In a song of whole bars nothing is different. A short section is a narrow block in a long song; ZOOM shows it at full width.
 
-Sections never share settings. "Copy settings from" in the section menu copies what each lane does in another section into this one, once; the section keeps its own letter, name and length, and the two can be changed separately afterwards. (Songs from earlier builds may contain sections that share a letter; "Copy to a new letter" separates one.)
+Sections never share settings. "Copy settings from" in the section menu copies what each lane does in another section into this one, once; the section keeps its own letter, name and length, and the two can be changed separately afterwards.
 
 ## Playing
 
@@ -106,13 +104,9 @@ Once the module knows the tempo, the display shows clock times as well as bars:
 
 With a clock patched in, the tempo is measured from the clock, so times read `--:--` until two pulses have arrived, and they follow tempo changes. With no clock, the internal tempo is used.
 
-## Patches from earlier versions
-
-Earlier builds allowed several events anywhere inside a part, song-wide events, gate lanes and waves. Those songs are converted when loaded: each lane keeps the first thing it did in each part, stretched to the whole section; everything else is dropped. Gate lanes become ordinary lanes (a gate becomes "max").
-
 ## Guthan: a voice for driven, dirty and percussive sounds
 
-Guthan is a polyphonic synth voice. A master oscillator hard-syncs a wavetable oscillator (sine, triangle, saw, square); both, with noise, go through a driven low-pass filter and a low-pass gate. Three LFOs move the wavetable position, the filter cutoff and the filter drive. The full description is in [guthan-spec.md](guthan-spec.md).
+Guthan is a polyphonic synth voice. A master oscillator hard-syncs a wavetable oscillator (sine, triangle, saw, square); both, with noise, go through a driven low-pass filter and a low-pass gate. Three LFOs move the wavetable position, the filter cutoff and the filter drive.
 
 | Control | Does |
 |---|---|
@@ -132,7 +126,7 @@ TRIG pings the gate; with nothing plugged into it the gate stands open and the v
 
 ## Endebyrdnes: a note sequencer drawn as a grid, with ratchets and chance
 
-Endebyrdnes is a sixteen-step note sequencer drawn as a grid: steps run left to right, the twelve notes of one octave bottom to top, and each step holds one note or a rest. (The name is Old English for order or sequence.) It is a rebuild, in the Raskeld style, of an earlier module of the author's called MonoGrid.
+Endebyrdnes is a sixteen-step note sequencer drawn as a grid: steps run left to right, the twelve notes of one octave bottom to top, and each step holds one note or a rest. (The name is Old English for order or sequence.)
 
 | Where | What it does |
 |---|---|
@@ -239,7 +233,7 @@ The voices' TRIG jacks work alongside the sequencer, so triggers from elsewhere 
 
 ## Resonans: a resonator that plays in tune
 
-Resonans is a resonator: three tuned strings that sound takes on the pitch of when it is played through them, and that can be struck to play as a voice. (The name is Norwegian for resonance.) It follows 1 V/oct: in its tests every C from C0 to C8 is within 0.04 cents of the pitch asked for, and its harmonics are within half a cent of the note's own multiples. The full description is in [resonans-spec.md](resonans-spec.md).
+Resonans is a resonator: three tuned strings that sound takes on the pitch of when it is played through them, and that can be struck to play as a voice. (The name is Norwegian for resonance.) It follows 1 V/oct: in its tests every C from C0 to C8 is within 0.04 cents of the pitch asked for, and its harmonics are within half a cent of the note's own multiples.
 
 Each knob in the three rows has its jack directly underneath it.
 
@@ -254,8 +248,8 @@ Each knob in the three rows has its jack directly underneath it.
 | DRIVE | An overdrive inside the loop, so it bites again on every trip round. A driven ring still falls at the rate DECAY sets, and under HOLD it stays |
 | RUST | Keeps only so many steps of each period (64 down to 3) and so many bits (14 down to 6). The steps are tied to the pitch, so what they add is in tune |
 | MIX | Dry to wet |
-| STRIKE, and TRIG and VEL under it | A trigger at TRIG strikes the strings; its height is how hard (10 V is full). With a cable at VEL, that says how hard instead, 0 to 10 V, read as the trigger rises, and the trigger's height no longer counts: so a gate and a velocity from a keyboard, a sequencer or Folm play it. A softer strike is duller as well as quieter, as a hammer that meets the string slowly stays on it longer: the note itself is as loud as the strike is hard, and what lies above it falls further (at half strength the eighth harmonic is some 9 dB further down than the note). A full strike is as it always was, and a thump, being as dull as a strike gets, is only quieter. The knob is the sound of the strike: a dull thump, through a click, to a period of noise (a pluck) |
-| PLACE | Where on the string it is struck, from a sixteenth of the way along to the middle. A string struck part-way along has none of the harmonics that are still at that place: a quarter of the way along, no fourth or eighth; in the middle, no even ones at all, which is hollow and round; near the end, thin and bright. Fully left it is nowhere in particular, and the strike is as it always was; the first eighth of the knob brings the place in |
+| STRIKE, and TRIG and VEL under it | A trigger at TRIG strikes the strings; its height is how hard (10 V is full). With a cable at VEL, that says how hard instead, 0 to 10 V, read as the trigger rises, and the trigger's height no longer counts: so a gate and a velocity from a keyboard, a sequencer or Folm play it. A softer strike is duller as well as quieter, as a hammer that meets the string slowly stays on it longer: the note itself is as loud as the strike is hard, and what lies above it falls further (at half strength the eighth harmonic is some 9 dB further down than the note). A full strike is not dulled at all, and a thump, being as dull as a strike gets, is only quieter. The knob is the sound of the strike: a dull thump, through a click, to a period of noise (a pluck) |
+| PLACE | Where on the string it is struck, from a sixteenth of the way along to the middle. A string struck part-way along has none of the harmonics that are still at that place: a quarter of the way along, no fourth or eighth; in the middle, no even ones at all, which is hollow and round; near the end, thin and bright. Fully left it is nowhere in particular, and no harmonic is missing; the first eighth of the knob brings the place in |
 | BOW | Keeps the strings sounding, this loud, with no strike and nothing coming in: it swells in a fraction of a second, holds, and when it is turned down the ring dies as DECAY says. STRIKE sets its sound: a thump is flute-like, a click reedy, noise breathy. An envelope at its jack plays swells |
 | PREPARE | Puts something on the strings. To the left, a bridge they buzz against: the louder the ring, the higher the buzz, and it falls as the ring dies until the strings no longer reach. To the right, something loose lying on them, which the strings throw off and which knocks them where it lands: a rattle that only speaks when the ring is loud enough. What it is doing is shown in red |
 | HOLD, and GATE under it | Keeps what is ringing and shuts the way in, strikes included |
@@ -272,7 +266,7 @@ Plug into L / MONO alone for everything in mono. Nothing far under a string's no
 
 ## Blandan: ultrawide mix degrader
 
-Blandan is a mixer of twenty-four strips, each stereo or mono as it is patched, 112 HP wide. (The name is Old English: to blend, to mix.) Clean, it changes nothing it was not asked to: in its tests what goes into a strip comes out to the sample. Its difference is that every strip can be worn in four ways of its own, and the desk has faults of its own. The full description is in [blandan-spec.md](blandan-spec.md).
+Blandan is a mixer of twenty-four strips, each stereo or mono as it is patched, 112 HP wide. (The name is Old English: to blend, to mix.) Clean, it changes nothing it was not asked to: in its tests what goes into a strip comes out to the sample. Its difference is that every strip can be worn in four ways of its own, and the desk has faults of its own.
 
 Every strip is the same. From the top:
 
@@ -309,7 +303,7 @@ With a Stilk standing against either side, every strip, both returns and the mix
 
 ## Brecan: three-band distortion that starves, sags and feeds back in tune
 
-Brecan is a distortion, 30 HP wide. (The name is Old English: to break.) The sound is split into three bands and each is driven by a circuit of its own choosing; a band with no drive comes through untouched, so the low end can stay whole under a wrecked top. Round the three: a supply that can be starved, a feedback loop that sounds a note and follows 1 V/oct, and a follower that lets the playing, or another signal, move the drive. The full description, with what was measured, is in [brecan-spec.md](brecan-spec.md).
+Brecan is a distortion, 30 HP wide. (The name is Old English: to break.) The sound is split into three bands and each is driven by a circuit of its own choosing; a band with no drive comes through untouched, so the low end can stay whole under a wrecked top. Round the three: a supply that can be starved, a feedback loop that sounds a note and follows 1 V/oct, and a follower that lets the playing, or another signal, move the drive.
 
 | Control | Does |
 |---|---|
@@ -335,11 +329,11 @@ Brecan is a distortion, 30 HP wide. (The name is Old English: to break.) The sou
 
 The loop is held in tune by listening to itself: in its tests every C from C1 to C6 is within 1.2 cents in all four circuits. In FUZZ, which lets go of anything quiet, the loop wants a note to wake it.
 
-Every circuit runs at 4 times the sample rate; the module's menu has 2 times (lighter) and 8 times (cleanest, for high sounds driven hard). The module holds the sound back by 16 samples. One cable, in IN L, makes it mono and both outputs carry the same. None of its amounts has been tuned by ear yet.
+Every circuit runs at 4 times the sample rate; the module's menu has 2 times (lighter) and 8 times (cleanest, for high sounds driven hard). The module holds the sound back by 16 samples. One cable, in IN L, makes it mono and both outputs carry the same.
 
 ## Snæd: sample mangler
 
-Snæd plays and chops one sample, 36 HP wide. (The name is Old English: a piece cut off.) A trigger plays a stretch of the sample; the same stretch can be read as grains, whose order is a random pattern that repeats until you ask for another, and whose rate can be free, a division of a clock, or a note. Whatever is played wears the sample where it was played. Eight stretches of the sample can be kept, each under a key, and chosen by hand or by a voltage. The full description, with what was measured, is in [snaed-spec.md](snaed-spec.md).
+Snæd plays and chops one sample, 36 HP wide. (The name is Old English: a piece cut off.) A trigger plays a stretch of the sample; the same stretch can be read as grains, whose order is a random pattern that repeats until you ask for another, and whose rate can be free, a division of a clock, or a note. Whatever is played wears the sample where it was played. Eight stretches of the sample can be kept, each under a key, and chosen by hand or by a voltage.
 
 Load a WAV or AIFF file from the module's menu, or drop one on the panel. The screen shows the whole of it: bright where it will be played, ticks along the top at the hits found in it, a red line where it is playing and short red marks where each grain is reading, a red stain where it is worn, and a number where each selection begins. Dragging across the screen sets START and LENGTH. With every other knob where it starts, and a file at Rack's own sample rate, what comes out is the file, to the sample.
 
@@ -370,7 +364,7 @@ Load a WAV or AIFF file from the module's menu, or drop one on the panel. The sc
 
 Chopping a loop is the same thing with long grains: SIZE up, RATE IS at CLOCK, SNAP at HITS and SCATTER up, and each grain is a whole hit of the loop thrown to another, in an order that repeats every STEPS.
 
-The patch remembers where the file is, and the wear, the pattern and the eight selections with it; the menu can keep a copy of the file with the patch as well. None of its amounts has been tuned by ear yet.
+The patch remembers where the file is, and the wear, the pattern and the eight selections with it; the menu can keep a copy of the file with the patch as well.
 
 ## Swearm: seven saws that swarm, gather and beat in time
 
@@ -398,8 +392,6 @@ The screen shows the seven saws as lines where they sit in pitch, the note in re
 | GATE, CLOCK | The gate for the envelope, GATHER and BLOOM; and a pulse a beat, for IN TIME, WANDER's steps and SYNC |
 | ENV, OUT L, OUT R | The envelope, 0 to 10 V, and the sound. With a cable in only one of the two outs it carries both sides |
 
-None of its amounts has been tuned by ear yet. The design, what was measured and what is still open are in `swearm-spec.md`.
-
 ## Stilk: a stem recorder that stands beside Blandan
 
 Stilk stands beside the Blandan mixer and records it, 8 HP wide: every strip with a cable in it, the two effect returns and the mix, each to a WAV file of its own, all starting on the same sample. (The name is Norwegian: a stalk, a stem.) Put it against either side of the mixer; the MIXER light comes on when the two are joined. It needs no cables for the sound. Press REC and a take begins; press it again and the files are there to be dropped into a DAW, or kept as they are.
@@ -419,8 +411,6 @@ Stilk stands beside the Blandan mixer and records it, 8 HP wide: every strip wit
 **The files.** Each take has a folder of its own, named for when it began (`2026-12-24 14.05.33`), inside the folder chosen in the menu; until one is chosen, that is `recordings` in Rack's user folder. In it are `strip 01.wav` to `strip 24.wav` for the strips in use, `return A.wav`, `return B.wav`, `mix.wav`, and `take.txt`, which says what the take is. Files are at Rack's own sample rate, 24 bits unless the menu says 16 or 32 (floating point), with 10 V as full scale. A strip patched part of the way through a take gets a file with silence before it, so that every file starts together. All of it at 48 kHz and 24 bits, every strip in use, is about 470 MB a minute.
 
 **What it does when things go wrong.** The sound never waits for the disk: the mixer hands over each sample, and a separate writer puts it in the files. If the disk falls behind for longer than the two seconds that can be held in memory, what could not be kept is written as silence, so that the files stay in line; DROPPED lights and `take.txt` says where. Each file is brought up to date every two seconds, so a take cut off by a crash still opens, less its last moments. A take is closed, whole, when the disk has under 500 MB left, when Rack's sample rate changes, and when the mixer is taken away. A WAV file cannot pass 4 GB (about four hours of stereo at 48 kHz and 24 bits); there the take goes on, with no sample lost, in another folder.
-
-It has been through its tests but not yet through a long take on a real disk. The design, what was measured and what is still open are in `stilk-spec.md`.
 
 ## Dræn: a drone of five saws that can be played in chords
 
@@ -452,8 +442,6 @@ The screen shows the five saws as lines where they sit over the root, from two o
 | The row of CV jacks | Each is the CV for the knob at the top of its column, 10 V the whole knob (CUTOFF's is 1 V/oct); DRIVE's is on the row beneath |
 | CLOCK | A pulse a beat, for IN TIME and SYNC |
 | LFO 1, 2, 3, OUT L, OUT R | The three LFOs, -5 to 5 V whatever DEPTH is; and the sound. With a cable in only one of the two outs it carries both sides |
-
-Nobody has heard it yet, and none of its amounts has been tuned by ear. The design, what was measured and what is still open are in `draen-spec.md`.
 
 ## Folm: playing hand
 
@@ -488,8 +476,6 @@ The screen shows the last chord as it was played: time from left to right with a
 | TRIG, HAND | A trigger for every note; and where the hand has got to in the roll, 0 V at its first note to 10 V at its last |
 
 The module's menu sets how many channels the notes are given, 1 to 8 (with 1 everything is on one channel, a note at a time, for a voice that plays one); and **A different player** deals a new hand, with other habits. The player is kept with the patch.
-
-Nobody has heard a voice played by it yet, and none of its amounts has been tuned by ear. What it is modelled on (measurements of pianists, mostly), what was measured of it and what is still open are in `folm-spec.md`.
 
 ## Bede: rhythm reckoner
 
@@ -536,8 +522,6 @@ The screen draws the wheels as a reckoner's book does, one ring inside another: 
 
 A patch keeps whether a day is held and which. A patch that follows today sounds different tomorrow, which is the point of it; hold the day for a piece that must stay as it was made.
 
-Nobody has heard it play anything yet. The wish for it came from a hardware module that gives a rhythm for the day from a random generator seeded by the date; nothing of that module is used here, and there is nothing random in this one. The reckoning, where it departs from Bede, and what is still open are in `bede-spec.md`.
-
 ## Layout
 
 | Path | Contents |
@@ -583,10 +567,13 @@ Nobody has heard it play anything yet. The wish for it came from a hardware modu
 | `res/swearm-bees.png` | The picture behind Swearm's panel: a skep and seven bees. Unlike the others it is not a print: it was drawn by a program, `tools/swearm-bees.py`, in the manner of the prints, and is drawn on the panel the same way |
 | `res/guthan-figure.png` | The linoprint behind Guthan's panel (by Jonathan Davies), pale on transparent, drawn faintly in code |
 | `res/raskeld-logo.png` | The Raskeld logo, white on transparent, drawn on the panel in code |
+| `*-spec.md` | Design notes, one for each module (`movements-spec.md` is Bevegelser's): the design in full, what it is modelled on, what was measured, and what is still open or untuned |
 
 Bevegelser was called Movements while it was being built, which is why some source files still carry that name. The plugin's identifier is `RaskeldModular`; Bevegelser's two modules are `Bevegelser` and `BevegelserExpander`.
 
-The engine underneath still understands the older, freer event model (it is what the unit tests in `test/` exercise, via `DemoSong.hpp`); the module only ever gives it one whole-section event per lane per part.
+The engine underneath still understands the older, freer event model (it is what the unit tests in `test/` exercise, via `DemoSong.hpp`); the module only ever gives it one whole-section event per lane per part. Builds from before the first release allowed several events anywhere inside a part, song-wide events, gate lanes and waves. Those songs are converted when loaded: each lane keeps the first thing it did in each part, stretched to the whole section; everything else is dropped. Gate lanes become ordinary lanes (a gate becomes "max"). Such songs may also contain sections that share a letter; "Copy to a new letter" in the section menu separates one.
+
+Endebyrdnes is a rebuild, in the Raskeld style, of an earlier module of the author's called MonoGrid.
 
 The website is in `docs/`. Its module pages are made from this file: after changing it, run `python3 tools/build-site.py`, which writes `docs/modules/` and copies the panel pictures from `screenshots/` into `docs/img/`. The front page (`docs/index.html`) and the stylesheet (`docs/style.css`) are written by hand. To look at it before it goes up, run `python3 -m http.server --directory docs` and open `http://localhost:8000`.
 
