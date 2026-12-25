@@ -21,6 +21,12 @@ static void check(bool ok, const std::string& what) {
 	}
 }
 
+static std::string f(const char* format, double a = 0, double b = 0, double c = 0) {
+	char text[300];
+	std::snprintf(text, sizeof text, format, a, b, c);
+	return text;
+}
+
 // How far, in cents, a recording is from the pitch expected. Two stretches of
 // it are compared against a steady wave at the expected pitch; how far the
 // ring has slipped against that wave between the two says how far off it is.
@@ -509,7 +515,90 @@ TEST(strike) {
 		half = peak(ring(r, tone, 9600, 0.5f, 0.5f), 0, 9600);
 	}
 	CHECK(full > 0.5f && full <= 1.05f);
-	CHECK_NEAR(half / full, 0.5, 0.02);
+	CHECK(half < full);
+
+	// Harder is louder, in proportion, and brighter too. The note itself is
+	// as loud as the strength says; what lies above it falls further the
+	// softer the strike. C3, a click.
+	{
+		const double hz = 261.6256 / 2.0;
+		double note[3], upper[3], top[3];
+		int k = 0;
+		for (float strength : {1.f, 0.5f, 0.25f}) {
+			Resonator r;
+			r.setSampleRate(sampleRate);
+			std::vector<float> x = ring(r, tone, 14400, strength, 0.5f);
+			note[k] = heightAt(x, 2400, hz, sampleRate, 20);
+			upper[k] = heightAt(x, 2400, 4.0 * hz, sampleRate, 80);
+			top[k] = heightAt(x, 2400, 8.0 * hz, sampleRate, 160);
+			k++;
+		}
+		check(std::fabs(note[1] / note[0] - 0.5) < 0.02 && std::fabs(note[2] / note[0] - 0.25) < 0.01,
+			f("the note itself is as loud as the strike is hard: %.3f at half and %.3f at a quarter", note[1] / note[0], note[2] / note[0]));
+		check(upper[1] / upper[0] < 0.46 && upper[1] / upper[0] > 0.3 && top[1] / top[0] < 0.25 && top[1] / top[0] > 0.1,
+			f("at half strength the fourth harmonic is %.2f of what it was and the eighth %.2f: duller, not only quieter", upper[1] / upper[0], top[1] / top[0]));
+		check(top[2] / top[0] < 0.5 * top[1] / top[0] && upper[2] / upper[0] < 0.21,
+			f("and at a quarter duller still (the fourth %.3f, the eighth %.3f)", upper[2] / upper[0], top[2] / top[0]));
+	}
+	// A full strike is what it always was, and more than full is no brighter.
+	{
+		Resonator a, b;
+		a.setSampleRate(sampleRate);
+		b.setSampleRate(sampleRate);
+		std::vector<float> x = ring(a, tone, 4800, 1.f, 0.5f), y = ring(b, tone, 4800, 2.f, 0.5f);
+		// (up to where the loudest of it meets the ceiling)
+		bool twice = true;
+		for (int i = 0; i < 30; i++)
+			twice = twice && std::fabs(y[i] - 2.f * x[i]) < 1e-5f;
+		check(twice, "a strike harder than full is the full one, louder");
+	}
+	// A thump cannot be duller: it is as wide as a pulse gets.
+	{
+		Resonator a, b;
+		a.setSampleRate(sampleRate);
+		b.setSampleRate(sampleRate);
+		std::vector<float> x = ring(a, tone, 4800, 1.f, 0.f), y = ring(b, tone, 4800, 0.5f, 0.f);
+		float apart = 0.f;
+		for (int i = 0; i < 4800; i++)
+			apart = std::max(apart, std::fabs(y[i] - 0.5f * x[i]));
+		check(apart < 1e-5f, f("a soft thump is a thump, quieter (%.6f apart)", apart));
+	}
+	// A pluck's noise loses its top too.
+	{
+		double rough[2];
+		int k = 0;
+		for (float strength : {1.f, 0.3f}) {
+			Resonator r;
+			r.setSampleRate(sampleRate);
+			std::vector<float> x = ring(r, tone, 2400, strength, 1.f);
+			double moving = 0.0, size = 0.0;
+			for (int i = 1; i < 2400; i++) {
+				moving += (x[i] - x[i - 1]) * (x[i] - x[i - 1]);
+				size += x[i] * x[i];
+			}
+			rough[k++] = moving / size;
+		}
+		check(rough[1] < 0.6 * rough[0], f("a soft pluck is smoother than a hard one (%.4f against %.4f)", rough[1], rough[0]));
+	}
+	// High up, where a click is a sample or two, nothing goes wrong.
+	{
+		Tone high;
+		high.pitch = 4.f;
+		high.decay = 0.62f;
+		bool fine = true;
+		float last = 0.f;
+		for (float strength : {0.05f, 0.3f, 0.7f, 1.f}) {
+			Resonator r;
+			r.setSampleRate(sampleRate);
+			std::vector<float> x = ring(r, high, 2400, strength, 0.5f);
+			float most = peak(x, 0, 2400);
+			for (float v : x)
+				fine = fine && std::isfinite(v);
+			fine = fine && most > last;
+			last = most;
+		}
+		check(fine, "at C8 a harder strike is still a louder one, and every sample a number");
+	}
 
 	// Every shape sounds, near the same height, and a thump is duller than a
 	// click: less of it is fast-moving.

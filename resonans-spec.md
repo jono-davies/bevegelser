@@ -87,7 +87,8 @@ Unison with DETUNE up is one thick, beating string.
 ### Jacks
 
 Inputs: IN L and IN R (R takes L's signal when empty), V/OCT, TRIG (the
-strike), GATE (hold), and nine CV inputs. Outputs: L / MONO and R.
+strike), VEL (how hard, beside TRIG; added 2026-12-25), GATE (hold), and
+nine CV inputs. Outputs: L / MONO and R.
 
 ## Behaviour
 
@@ -258,6 +259,46 @@ A trigger at TRIG fires the exciter into the resonators. The pulse's height
 is how hard: 10 V is full, 5 V is half. A polyphonic cable strikes each
 resonator by its own channel; a single one strikes them all. With nothing in
 IN, the module is then a voice by itself.
+
+**VEL** (asked for on 2026-12-25, after Folm: "a complimentary feature to
+resonans to allow us to make use of the velocity output from folm"). With a
+cable at VEL, how hard a strike is comes from it, 0 to 10 V, read on the
+sample the trigger rises; the trigger's own height then does not count, so
+gates of any height can be used. One channel is for every resonator; with
+two or more each resonator takes its own channel, whether the triggers are
+polyphonic or one for all, and a resonator past the last channel is not
+struck. 0 V is no strike. With nothing at VEL everything is as it was. It
+is loudness only, in a straight line as the trigger's height is: a harder
+strike is not also a brighter one, except as DRIVE makes it so. That the
+height is replaced and not multiplied is mine. Checked in Rack: 5 V at VEL
+under a 10 V trigger is the strike a 5 V trigger makes, 10 V under a 5 V
+trigger is the full one, and three strings struck together at 2.5, 10 and
+5 V ring in that order.
+
+**Harder is brighter too** (asked for the same day, in those words, in
+place of loudness only). It holds for the trigger's height and for VEL
+alike. A softer strike has a wider pulse, as a hammer that meets the string
+slowly stays on it longer: wider by 1 + 1.5 (1 - strength), so two and a
+half times at the softest, and never wider than a thump (three quarters of a
+period). The pulse's height is then set so that the note itself, the first
+harmonic, is exactly as loud as the strength says; what falls away is what
+lies above it. Measured at C3 with a click, against a full strike:
+
+| Strength | The note | 2nd | 4th | 8th |
+|---|---|---|---|---|
+| 75% | -2.5 dB | -2.6 | -3.2 | -5.9 |
+| 50% | -6.0 dB | -6.4 | -7.8 | -14.9 |
+| 25% | -12.0 dB | -12.6 | -15.2 | -30.0 |
+| 10% | -20.0 dB | -20.8 | -24.0 | -47.8 |
+
+So the whole of a soft note is quieter than a straight line would have it:
+with the default DAMP the ring of a strike at half strength is about 11 dB
+under a full one, where it was 6. A full strike is sample for sample what it
+was. A thump cannot widen and is only quieter. A pluck's noise is dulled the
+same way: the softer the strike, the more of it goes through a filter at
+the sixth harmonic. The bow is not changed. The two numbers (1.5, and the
+sixth harmonic) are mine and not tuned by ear; they are `SOFTER_WIDER` and
+`SOFTER_HARMONIC` in `src/resonator/Resonans.cpp`.
 
 ### Hold
 

@@ -17,6 +17,11 @@ const int UPDATE_EVERY = 8;
 const float GLIDE_SECONDS = 0.001f;
 // Under this a ring is taken to have died.
 const float SILENCE = 1e-6f;
+// A softer strike is a duller one: its pulse is wider by this much at the
+// softest (1.5 is two and a half times), and what is dulled of a pluck's
+// noise is dulled above this harmonic. Neither is tuned by ear.
+const float SOFTER_WIDER = 1.5f;
+const float SOFTER_HARMONIC = 6.f;
 
 float clamp01(float x) { return x < 0.f ? 0.f : (x > 1.f ? 1.f : x); }
 
@@ -186,18 +191,44 @@ void Resonator::strike(float strength, float shape) {
 	pendingShape = clamp01(shape);
 }
 
+// How much of a rounded pulse is at the note itself, for a pulse this share
+// of a period wide and of a given area: all of it when it is narrow, less as
+// it widens.
+static float atTheNote(float share) {
+	float under = 1.f - share * share;
+	if (std::fabs(under) < 1e-3f)
+		return 0.5f;
+	float turn = (float) PI * share;
+	return (turn < 1e-4f ? 1.f : std::sin(turn) / turn) / under;
+}
 void Resonator::startStrike() {
 	pending = false;
 	float period = std::max(2.f, periodNow);
 	// A thump is a wide, rounded pulse, most of a period long; a click is a
 	// tenth of one. Past the click, a period of noise is mixed in: a pluck.
 	float narrow = std::min(1.f, pendingShape * 2.f);
-	float width = period * 0.75f * std::pow(0.1f / 0.75f, narrow);
-	pulseLength = std::max(1, (int) std::floor(width + 0.5f));
+	float thump = period * 0.75f;
+	float width = thump * std::pow(0.1f / 0.75f, narrow);
+	int hardLength = std::max(1, (int) std::floor(width + 0.5f));
+	// A softer strike is a duller one as well as a quieter one, as a hammer
+	// that meets the string slowly stays on it longer: the pulse is wider,
+	// up to two and a half times, though never wider than a thump. Its
+	// height is then such that the note itself is as loud as the strength
+	// says, and it is what lies above the note that falls away. A full
+	// strike is what it always was.
+	float soft = 1.f - std::min(1.f, pendingStrength);
+	pulseLength = std::max(hardLength, (int) std::floor(std::min(thump, width * (1.f + SOFTER_WIDER * soft)) + 0.5f));
+	strikeLevel = pendingStrength;
+	if (pulseLength != hardLength)
+		strikeLevel *= ((float) hardLength * atTheNote((float) hardLength / period)) / ((float) pulseLength * atTheNote((float) pulseLength / period));
 	noiseMix = std::max(0.f, pendingShape * 2.f - 1.f);
+	// And a pluck's noise loses its top the same way, above the sixth harmonic.
+	noiseLevel = pendingStrength;
+	noiseSoft = soft;
+	noiseEase = 1.f - std::exp(-(float) (2.0 * PI) * SOFTER_HARMONIC / period);
+	noiseKept = 0.f;
 	strikeLength = noiseMix > 0.f ? std::max(pulseLength, (int) std::ceil(period)) : pulseLength;
 	strikeAt = 0;
-	strikeLevel = pendingStrength;
 }
 
 namespace {
@@ -649,8 +680,13 @@ float Resonator::process(float in, const Tone& tone) {
 		float pulse = 0.f;
 		if (strikeAt < pulseLength)
 			pulse = 0.5f - 0.5f * std::cos((float) (2.0 * PI) * ((float) strikeAt + 0.5f) / (float) pulseLength);
-		float noise = noiseMix > 0.f ? rng.bipolar() : 0.f;
-		hit = strikeLevel * (pulse * (1.f - noiseMix) + noise * noiseMix);
+		float noise = 0.f;
+		if (noiseMix > 0.f) {
+			noise = rng.bipolar();
+			noiseKept += (noise - noiseKept) * noiseEase;
+			noise += (noiseKept - noise) * noiseSoft;
+		}
+		hit = strikeLevel * pulse * (1.f - noiseMix) + noiseLevel * noise * noiseMix;
 		strikeAt++;
 	}
 	bowPhase += perTrip;

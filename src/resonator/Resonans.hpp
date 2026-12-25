@@ -189,6 +189,8 @@ private:
 	float pendingStrength = 0.f, pendingShape = 0.f;
 	int strikeAt = 0, strikeLength = 0, pulseLength = 0;
 	float strikeLevel = 0.f, noiseMix = 0.f;
+	// a soft strike's noise: how hard, how much of it is dulled, and the dulling
+	float noiseLevel = 0.f, noiseSoft = 0.f, noiseEase = 1.f, noiseKept = 0.f;
 	float periodNow = 100.f;
 
 	friend struct Bank;

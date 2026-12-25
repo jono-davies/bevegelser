@@ -18,7 +18,7 @@ struct Resonans : Module {
 	enum InputId {
 		LEFT_INPUT, RIGHT_INPUT, VOCT_INPUT, STRIKE_INPUT, HOLD_INPUT,
 		CHORD_INPUT, DETUNE_INPUT, DECAY_INPUT, DAMP_INPUT, DRIVE_INPUT, RUST_INPUT, MIX_INPUT,
-		BOW_INPUT, PREPARE_INPUT,
+		BOW_INPUT, PREPARE_INPUT, VEL_INPUT,
 		INPUTS_LEN
 	};
 	enum OutputId { LEFT_OUTPUT, RIGHT_OUTPUT, OUTPUTS_LEN }; // LEFT_OUTPUT is mono when R is not used
@@ -106,7 +106,8 @@ struct Resonans : Module {
 		configInput(LEFT_INPUT, "Left, or mono");
 		configInput(RIGHT_INPUT, "Right");
 		configInput(VOCT_INPUT, "1 V/oct pitch. With several channels, one resonator for each (up to 8)");
-		configInput(STRIKE_INPUT, "Strike trigger: its height is how hard (10 V is full). Polyphonic: one for each resonator");
+		configInput(STRIKE_INPUT, "Strike trigger: its height is how hard (10 V is full), unless VEL says. Polyphonic: one for each resonator");
+		configInput(VEL_INPUT, "Velocity, 0 to 10 V: how hard a strike is, read as the trigger rises, in place of its height. Polyphonic: one for each resonator");
 		configInput(HOLD_INPUT, "Hold gate");
 		configInput(CHORD_INPUT, "Chord CV (10 V steps through the whole list)");
 		configInput(DETUNE_INPUT, "Detune CV (10 V = the whole knob)");
@@ -172,19 +173,26 @@ struct Resonans : Module {
 		if (inputs[STRIKE_INPUT].isConnected()) {
 			float shape = params[STRIKE_PARAM].getValue();
 			int cables = inputs[STRIKE_INPUT].getChannels();
+			// How hard: the trigger's own height, or what VEL says, for all
+			// the resonators or for each by its own channel.
+			int vels = inputs[VEL_INPUT].getChannels();
+			auto hard = [&](int k, float trigger) {
+				float v = vels == 0 ? trigger : (vels == 1 ? inputs[VEL_INPUT].getVoltage() : (k < vels ? inputs[VEL_INPUT].getVoltage(k) : 0.f));
+				return std::isfinite(v) ? clamp(v * 0.1f, 0.f, 1.f) : 0.f;
+			};
 			if (cables >= 2) {
 				// One trigger for each resonator.
 				for (int k = 0; k < MAX_RESONATORS; k++) {
 					float v = k < cables ? inputs[STRIKE_INPUT].getVoltage(k) : 0.f;
 					if (strikes[k].process(v, 0.1f, 1.f) && k < n)
-						bank.strike(k, clamp(v * 0.1f, 0.f, 1.f), shape);
+						bank.strike(k, hard(k, v), shape);
 				}
 			}
 			else {
 				float v = inputs[STRIKE_INPUT].getVoltage();
 				if (strikes[0].process(v, 0.1f, 1.f))
 					for (int k = 0; k < n; k++)
-						bank.strike(k, clamp(v * 0.1f, 0.f, 1.f), shape);
+						bank.strike(k, hard(k, v), shape);
 			}
 		}
 
@@ -229,6 +237,7 @@ const float COL[4] = {39.f, 103.f, 167.f, 231.f};
 const float KNOB_Y[3] = {66.f, 154.f, 246.f};
 const float JACK_Y[3] = {105.f, 193.f, 283.f};
 const float ROW_IO = 346.f;
+const float VEL_X = 71.f; // beside TRIG, in the third band
 const float IN_L_X = 27.f, IN_R_X = 63.f, SPREAD_X = 101.f, LOGO_X = 146.f, OUT_L_X = 203.f, OUT_R_X = 243.f;
 // A light for each string, in a row over the logo.
 const float RING_Y = 314.f, RING_PITCH = 7.f;
@@ -305,7 +314,7 @@ struct ResonansLabels : TransparentWidget {
 			{COL[0], KNOB_Y[1] - 23.f, "DAMP"}, {COL[1], KNOB_Y[1] - 23.f, "DRIVE"}, {COL[2], KNOB_Y[1] - 23.f, "RUST"}, {COL[3], KNOB_Y[1] - 23.f, "MIX"},
 			{COL[0], KNOB_Y[2] - 21.f, "STRIKE"}, {COL[1], KNOB_Y[2] - 21.f, "BOW"}, {COL[2], KNOB_Y[2] - 21.f, "PREPARE"}, {COL[3], KNOB_Y[2] - 21.f, "HOLD"},
 			{COL[0], JACK_Y[0] - 16.f, "V/OCT"},
-			{COL[0], JACK_Y[2] - 16.f, "TRIG"}, {COL[3], JACK_Y[2] - 16.f, "GATE"},
+			{COL[0], JACK_Y[2] - 16.f, "TRIG"}, {VEL_X, JACK_Y[2] - 16.f, "VEL"}, {COL[3], JACK_Y[2] - 16.f, "GATE"},
 			{IN_L_X, ROW_IO - 17.5f, "IN L"}, {IN_R_X, ROW_IO - 17.5f, "IN R"}, {SPREAD_X, ROW_IO - 17.5f, "SPREAD"},
 		};
 		for (const auto& n : names)
@@ -389,6 +398,7 @@ struct ResonansWidget : ModuleWidget {
 		// them going. The exciter, the bow, what is put on the strings, HOLD.
 		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(COL[0], KNOB_Y[2]), module, Resonans::STRIKE_PARAM));
 		addInput(createInputCentered<PJ301MPort>(Vec(COL[0], JACK_Y[2]), module, Resonans::STRIKE_INPUT));
+		addInput(createInputCentered<PJ301MPort>(Vec(VEL_X, JACK_Y[2]), module, Resonans::VEL_INPUT));
 		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(COL[1], KNOB_Y[2]), module, Resonans::BOW_PARAM));
 		addInput(createInputCentered<PJ301MPort>(Vec(COL[1], JACK_Y[2]), module, Resonans::BOW_INPUT));
 		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(COL[2], KNOB_Y[2]), module, Resonans::PREPARE_PARAM));
@@ -807,6 +817,72 @@ struct ResonansWidget : ModuleWidget {
 		h = run(4800);
 		check(h.same, "SPREAD at nothing: the two sides are the same");
 		run(96000);
+
+		// VEL: how hard, in place of the trigger's height.
+		{
+			for (int i = 0; i < Resonans::PARAMS_LEN; i++)
+				m->params[i].setValue(m->paramQuantities[i]->getDefaultValue());
+			set(Resonans::MIX_PARAM, 1.f);
+			set(Resonans::CHORD_PARAM, 0.f);
+			m->outputs[Resonans::RIGHT_OUTPUT].channels = 0;
+			plug(Resonans::VOCT_INPUT, 0.f);
+			auto struck = [&](float trigger) {
+				m->onReset();
+				run(64);
+				strike(trigger);
+				return run(4800).peak;
+			};
+			unplug(Resonans::VEL_INPUT);
+			const float full = struck(10.f), half = struck(5.f);
+			plug(Resonans::VEL_INPUT, 5.f);
+			const float velHalf = struck(10.f);
+			plug(Resonans::VEL_INPUT, 10.f);
+			const float velFull = struck(5.f);
+			plug(Resonans::VEL_INPUT, 0.f);
+			const float velNone = struck(10.f);
+			plug(Resonans::VEL_INPUT, 25.f);
+			const float velOver = struck(10.f);
+			// (a softer strike is duller too, so its peak is not simply half)
+			check(full > 0.1f && half < 0.6f * full && half > 0.2f * full, string::f("with nothing at VEL the trigger's height is how hard, as before (5 V peaks at %.2f of 10 V)", half / full));
+			check(std::fabs(velHalf - half) < 1e-4f * full && std::fabs(velFull - full) < 1e-4f * full,
+				string::f("with VEL patched it is VEL: 5 V under a 10 V trigger is the strike a 5 V trigger makes (%.4f, %.4f), and 10 V under a 5 V trigger the full one (%.4f, %.4f)", velHalf, half, velFull, full));
+			check(velNone == 0.f && std::fabs(velOver - full) < 1e-4f * full, string::f("0 V at VEL is no strike at all, and more than 10 V is no more than full (%.2f)", velOver / full));
+
+			// a channel of VEL for each string
+			m->onReset();
+			m->inputs[Resonans::VOCT_INPUT].channels = 3;
+			m->inputs[Resonans::STRIKE_INPUT].channels = 3;
+			m->inputs[Resonans::VEL_INPUT].channels = 3;
+			static const float vel[3] = {2.5f, 10.f, 5.f};
+			for (int k = 0; k < 3; k++) {
+				m->inputs[Resonans::VOCT_INPUT].setVoltage(0.25f * k, k);
+				m->inputs[Resonans::STRIKE_INPUT].setVoltage(0.f, k);
+				m->inputs[Resonans::VEL_INPUT].setVoltage(vel[k], k);
+			}
+			run(64);
+			for (int k = 0; k < 3; k++)
+				m->inputs[Resonans::STRIKE_INPUT].setVoltage(10.f, k);
+			run(480);
+			const float l0 = m->bank.resonators[0].level, l1 = m->bank.resonators[1].level, l2 = m->bank.resonators[2].level;
+			check(l0 > 0.f && l0 < l2 && l2 < l1 && l0 < 0.5f * l1, string::f("a channel of VEL for each string: struck together at 2.5, 10 and 5 V they ring %.3f, %.3f and %.3f", l0, l1, l2));
+			// one trigger for all, each string still by its own VEL
+			m->onReset();
+			for (int k = 0; k < 3; k++)
+				m->inputs[Resonans::STRIKE_INPUT].setVoltage(0.f, k);
+			m->inputs[Resonans::STRIKE_INPUT].channels = 1;
+			run(64);
+			m->inputs[Resonans::STRIKE_INPUT].setVoltage(10.f);
+			run(480);
+			const float o0 = m->bank.resonators[0].level, o1 = m->bank.resonators[1].level, o2 = m->bank.resonators[2].level;
+			check(o0 > 0.f && o0 < o2 && o2 < o1, string::f("and with one trigger for all, each is still as hard as its own channel says (%.3f, %.3f, %.3f)", o0, o1, o2));
+			m->inputs[Resonans::STRIKE_INPUT].setVoltage(0.f);
+			for (int k = 0; k < 3; k++) {
+				m->inputs[Resonans::VOCT_INPUT].setVoltage(0.f, k);
+				m->inputs[Resonans::VEL_INPUT].setVoltage(0.f, k);
+			}
+			unplug(Resonans::VEL_INPUT);
+			m->onReset();
+		}
 
 		// Put everything back as it was found.
 		m->outputs[Resonans::LEFT_OUTPUT].channels = 0;
