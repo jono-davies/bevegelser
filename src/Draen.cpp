@@ -29,6 +29,7 @@ struct Draen : Module {
 		LFO_TO_PARAM = LFO_SHAPE_PARAM + NUM_LFOS,
 		SYNC_PARAM = LFO_TO_PARAM + NUM_LFOS,
 		LEVEL_PARAM,
+		PREV_PARAM, NEXT_PARAM,
 		PARAMS_LEN
 	};
 	enum InputId {
@@ -36,6 +37,7 @@ struct Draen : Module {
 		SAW_INPUT,
 		BEAT_INPUT = SAW_INPUT + SAWS,
 		TANGLE_INPUT, STARVE_INPUT, CUTOFF_INPUT, RES_INPUT, DRIVE_INPUT, LEVEL_INPUT,
+		PREV_INPUT, NEXT_INPUT,
 		INPUTS_LEN
 	};
 	enum OutputId { LEFT_OUTPUT, RIGHT_OUTPUT, LFO_OUTPUT, OUTPUTS_LEN = LFO_OUTPUT + NUM_LFOS };
@@ -121,9 +123,12 @@ struct Draen : Module {
 	bool sliding = false;
 	int chordDivider = 0, lightDivider = 0;
 	float stored = 0.f;       // how long ago STORE was pressed, for its light
-	dsp::BooleanTrigger chordButton[CHORDS], storeButton;
+	dsp::BooleanTrigger chordButton[CHORDS], storeButton, prevButton, nextButton;
+	dsp::SchmittTrigger prevTrigger, nextTrigger;
+	int stepWanted = 0;       // triggers at PREV and NEXT since the chords were last moved: so many chords on, or back
 	// asked for from the menu, done between two samples
 	int presetWanted = -1;
+	int presetInto = -1;      // which chord it is for; -1, the one the buttons and the jack point at
 	bool chordsBackWanted = false;
 	// for the panel and the screen
 	int scaleShown = SCALE_OFF, rootShown = 0, tuningShown = EQUAL, inTimeShown = IN_FREE, modeShown = LOW_PASS;
@@ -134,6 +139,18 @@ struct Draen : Module {
 	float semisShown[SAWS] = {-12.f, 0.f, 0.f, 12.f, 24.f}; // each saw over the root
 	float voltsShown[SAWS] = {-3.f, -2.f, -2.f, -1.f, 0.f};
 	float loudShown[SAWS] = {1.f, 1.f, 1.f, 1.f, 1.f};
+	// the notes of the saws that are on and up, in semitones from a C, for
+	// the chord's name; none while a chord is on its way
+	float chordSemisShown[SAWS] = {};
+	int chordCountShown = 0;
+	// What the saws make together ("Cmaj7"), or nothing if it is no chord.
+	std::string chordShown() const {
+		float semis[SAWS];
+		const int count = clamp(chordCountShown, 0, (int) SAWS);
+		for (int i = 0; i < count; i++)
+			semis[i] = chordSemisShown[i];
+		return chordName(semis, count);
+	}
 
 	Draen() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
@@ -155,10 +172,14 @@ struct Draen : Module {
 			getParamQuantity(SAW_ON_PARAM + i)->randomizeEnabled = false;
 		}
 		for (int n = 0; n < CHORDS; n++) {
-			configButton(CHORD_PARAM + n, string::f("Chord %d: the saws' TUNE, LEVEL and ON go to where it keeps them", n + 1));
+			configButton(CHORD_PARAM + n, string::f("Chord %d: the saws' TUNE, LEVEL and ON go to where it keeps them (right-click to choose its chord)", n + 1));
 			configLight(CHORD_LIGHT + n, string::f("Chord %d", n + 1));
 		}
 		configButton(STORE_PARAM, "Store the saws' TUNE, LEVEL and ON as the lit chord");
+		configButton(PREV_PARAM, "Previous chord (before the first, the eighth)");
+		configButton(NEXT_PARAM, "Next chord (after the eighth, the first)");
+		getParamQuantity(PREV_PARAM)->randomizeEnabled = false;
+		getParamQuantity(NEXT_PARAM)->randomizeEnabled = false;
 		configParam<BeatQuantity>(BEAT_PARAM, 0.f, 1.f, 0.3f, "Beat: saws 2 and 3 a step above and below their notes, 4 and 5 two steps, in Hz");
 		configParam<DriftQuantity>(DRIFT_PARAM, 0.f, 1.f, 0.25f, "Drift: how far saws 2 to 5 wander, each in its own slow time");
 		configParam(TANGLE_PARAM, 0.f, 1.f, 0.f, "Tangle: each saw pushes the pitch of the next, round in a ring, as hard as it is loud", "%", 0.f, 100.f);
@@ -193,6 +214,8 @@ struct Draen : Module {
 		configInput(VOCT_INPUT, "1 V/oct (polyphonic: a note for each saw, and the TUNE knobs left out)");
 		configInput(CHORD_INPUT, "Chord CV (1 V a chord, added to the lit button; between two, the tuning between them)");
 		configInput(CLOCK_INPUT, "Clock, a pulse a beat: for IN TIME and the LFOs' SYNC");
+		configInput(PREV_INPUT, "Previous chord: a trigger lights the chord before (before the first, the eighth)");
+		configInput(NEXT_INPUT, "Next chord: a trigger lights the chord after (after the eighth, the first)");
 		configInput(BEAT_INPUT, "Beat CV (10 V = the whole knob)");
 		configInput(TANGLE_INPUT, "Tangle CV (10 V = the whole knob)");
 		configInput(STARVE_INPUT, "Starve CV (10 V = the whole knob)");
@@ -216,7 +239,11 @@ struct Draen : Module {
 		position = 0.f;
 		sliding = false;
 		presetWanted = -1;
+		presetInto = -1;
 		chordsBackWanted = false;
+		stepWanted = 0;
+		prevTrigger.reset();
+		nextTrigger.reset();
 	}
 
 	json_t* dataToJson() override {
@@ -289,15 +316,34 @@ struct Draen : Module {
 				chords.go(to, glide, now); // the same button again: the chord comes back
 			position = to;
 		}
+		// PREV and NEXT: as pressing the button before the lit one, or after
+		// it, and round from the eighth to the first.
+		int step = stepWanted;
+		stepWanted = 0;
+		if (prevButton.process(params[PREV_PARAM].getValue() > 0.5f))
+			step--;
+		if (nextButton.process(params[NEXT_PARAM].getValue() > 0.5f))
+			step++;
+		if (step % CHORDS) {
+			lit = (((lit + step) % CHORDS) + CHORDS) % CHORDS;
+			const float to = clamp((float) lit + cv, 0.f, (float) (CHORDS - 1));
+			if (to == position)
+				chords.go(to, glide, now);
+			position = to;
+		}
 		const int nearest = (int) std::floor(position + 0.5f);
 		if (storeButton.process(params[STORE_PARAM].getValue() > 0.5f)) {
 			chords.store(nearest, now);
 			stored = 0.4f;
 		}
 		if (presetWanted >= 0) {
-			chords.store(nearest, presetChord(presetWanted));
-			chords.go(position, glide, now);
+			const int into = presetInto >= 0 && presetInto < CHORDS ? presetInto : nearest;
+			chords.store(into, presetChord(presetWanted));
+			// the knobs go to it only if they are at that chord, or part of the way to it
+			if (std::fabs((float) into - position) < 1.f)
+				chords.go(position, glide, now);
 			presetWanted = -1;
+			presetInto = -1;
 		}
 		if (chordsBackWanted) {
 			chords.reset();
@@ -323,6 +369,12 @@ struct Draen : Module {
 
 	void process(const ProcessArgs& args) override {
 		const int tuning = clamp((int) std::round(params[TUNING_PARAM].getValue()), 0, NUM_TUNINGS - 1);
+		// A trigger can be shorter than the time between two looks at the
+		// chords, so the jacks are watched every sample.
+		if (prevTrigger.process(inputs[PREV_INPUT].getVoltage(), 0.1f, 1.f))
+			stepWanted--;
+		if (nextTrigger.process(inputs[NEXT_INPUT].getVoltage(), 0.1f, 1.f))
+			stepWanted++;
 		if (++chordDivider >= BLOCK) {
 			chordDivider = 0;
 			moveChords(BLOCK * args.sampleTime, tuning);
@@ -418,6 +470,21 @@ struct Draen : Module {
 				voltsShown[i] = pitchShown + semis / 12.f;
 				loudShown[i] = drone.loud[i];
 			}
+			// The chord's name goes by the saws that are on and up, and by the
+			// notes as they are meant: in PURE, the semitone each ratio stands
+			// for. While a chord is on its way there is none.
+			int count = 0;
+			if (polyShown || !sliding) {
+				for (int i = 0; i < SAWS; i++) {
+					if (!in.on[i] || in.level[i] <= 0.001f)
+						continue;
+					float semis = semisShown[i];
+					if (!polyShown && tuning != FREE)
+						semis = sawSemis(in.semis[i], EQUAL, in.inKey, held, in.scale, in.root);
+					chordSemisShown[count++] = 12.f * pitchShown + semis;
+				}
+			}
+			chordCountShown = count;
 		}
 	}
 };
@@ -448,6 +515,39 @@ const int C_PITCH = 0, C_SAW = 1, C_BEAT = 6, C_TANGLE = 7, C_STARVE = 8, C_LFO 
 const int C_STORE = 10, C_CHORD = 11, C_TUNING = 12, C_INKEY = 13, C_GLIDE = 14; // in the chords' row
 
 // A button that steps through a few choices; the name under it says which.
+// A chord button. A right click, under what Rack offers for any button, has
+// the list of chords: choosing one lays it into this button.
+struct ChordButton : VCVLightButton<MediumSimpleLight<TRBloodLight<>>> {
+	void appendContextMenu(Menu* menu) override {
+		Draen* m = dynamic_cast<Draen*>(module);
+		if (!m)
+			return;
+		const int n = paramId - Draen::CHORD_PARAM;
+		if (n < 0 || n >= CHORDS)
+			return;
+		menu->addChild(new MenuSeparator);
+		menu->addChild(createMenuLabel(string::f("Chord %d holds", n + 1)));
+		for (int p = 0; p < NUM_PRESETS; p++) {
+			std::string notes;
+			for (int i = 0; i < SAWS; i++)
+				notes += string::f(i ? " %+d" : "%+d", PRESETS[p].semis[i]);
+			menu->addChild(createCheckMenuItem(PRESETS[p].name, notes,
+				[=]() {
+					const Chord have = m->chords.chord[n];
+					const Chord want = presetChord(p);
+					for (int i = 0; i < SAWS; i++)
+						if (have.tune[i] != want.tune[i] || have.level[i] != want.level[i] || have.on[i] != want.on[i])
+							return false;
+					return true;
+				},
+				[=]() {
+					m->presetInto = n;
+					m->presetWanted = p;
+				}));
+		}
+	}
+};
+
 struct StepButton : VCVButton {
 	StepButton() { momentary = false; }
 	void onChange(const ChangeEvent& e) override {}
@@ -472,13 +572,15 @@ struct DraenScreen : TransparentWidget {
 		nvgScissor(vg, 1.f, 1.f, w - 2.f, h - 2.f);
 
 		// what the browser shows, with no module behind it
-		float semis[SAWS] = {-12.f, 0.f, 7.f, 16.f, 19.f}, volts[SAWS], loud[SAWS] = {1.f, 1.f, 0.8f, 0.6f, 0.9f};
-		float pitch = -2.f, position = 4.f;
+		float semis[SAWS] = {0.f, 7.f, 11.f, 16.f, 19.f}, volts[SAWS], loud[SAWS] = {1.f, 1.f, 0.8f, 0.6f, 0.9f};
+		float pitch = -2.f, position = 5.f;
 		int tuning = PURE;
 		bool poly = false;
 		for (int i = 0; i < SAWS; i++)
 			volts[i] = pitch + semis[i] / 12.f;
+		std::string called = "Cmaj7";
 		if (module) {
+			called = module->chordShown();
 			for (int i = 0; i < SAWS; i++) {
 				semis[i] = module->semisShown[i];
 				volts[i] = module->voltsShown[i];
@@ -523,7 +625,10 @@ struct DraenScreen : TransparentWidget {
 			nvgTextLetterSpacing(vg, 0.6f);
 			nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
 			nvgFillColor(vg, bone);
-			nvgText(vg, 6.f, 5.f, Draen::note(pitch, tuning == FREE, true).c_str(), NULL);
+			const std::string root = Draen::note(pitch, tuning == FREE, true);
+			nvgText(vg, 6.f, 5.f, root.c_str(), NULL);
+			float rootBounds[4] = {};
+			nvgTextBounds(vg, 6.f, 5.f, root.c_str(), NULL, rootBounds);
 			// which chord; between two, both
 			const int under = clamp((int) std::floor(position), 0, CHORDS - 1), nearest = clamp((int) std::floor(position + 0.5f), 0, CHORDS - 1);
 			std::string chord = std::fabs(position - nearest) > 1e-3f ? string::f("CHORD %d-%d", under + 1, under + 2) : string::f("CHORD %d", nearest + 1);
@@ -535,8 +640,31 @@ struct DraenScreen : TransparentWidget {
 			nvgText(vg, edge, 5.f, chord.c_str(), NULL);
 			float bounds[4] = {};
 			nvgTextBounds(vg, edge, 5.f, chord.c_str(), NULL, bounds);
-			nvgFillColor(vg, ash);
-			nvgText(vg, bounds[0] - 7.f, 5.f, tuningName(tuning), NULL);
+			float tuningBounds[4] = {};
+			nvgTextBounds(vg, bounds[0] - 7.f, 5.f, tuningName(tuning), NULL, tuningBounds);
+			// What the saws make together, between the root and the tuning.
+			// If it is too long for there the tuning gives way to it, and
+			// then it is written smaller.
+			bool room = true;
+			if (!called.empty()) {
+				const float gap = 9.f, start = rootBounds[2] + gap;
+				float nameBounds[4] = {};
+				nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
+				nvgTextBounds(vg, start, 5.f, called.c_str(), NULL, nameBounds);
+				const float wide = nameBounds[2] - nameBounds[0];
+				room = start + wide + gap <= tuningBounds[0];
+				const float to = (room ? tuningBounds[0] : bounds[0]) - gap;
+				if (wide > to - start && wide > 0.f)
+					nvgFontSize(vg, std::max(6.f, 9.f * (to - start) / wide));
+				nvgFillColor(vg, blood);
+				nvgText(vg, start, 5.f, called.c_str(), NULL);
+				nvgFontSize(vg, 9.f);
+				nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_TOP);
+			}
+			if (room) {
+				nvgFillColor(vg, ash);
+				nvgText(vg, bounds[0] - 7.f, 5.f, tuningName(tuning), NULL);
+			}
 			// each saw's note, in a place of its own
 			nvgFontSize(vg, 7.5f);
 			nvgTextLetterSpacing(vg, 0.2f);
@@ -637,6 +765,9 @@ struct DraenLabels : TransparentWidget {
 		};
 		for (const auto& n : names)
 			nvgText(vg, col(n.c) + 0.75f, n.y, n.text, NULL);
+		// each over its jack and its button
+		nvgText(vg, 0.5f * (col(C_SAW + 1) + col(C_SAW + 2)) + 0.75f, ROW_IO - 17.5f, "PREV CHORD", NULL);
+		nvgText(vg, 0.5f * (col(C_SAW + 3) + col(C_SAW + 4)) + 0.75f, ROW_IO - 17.5f, "NEXT CHORD", NULL);
 		for (int i = 0; i < SAWS; i++) {
 			nvgText(vg, col(C_SAW + i) + 0.75f, Y_A - 23.f, "TUNE", NULL);
 			nvgText(vg, col(C_SAW + i) + 0.75f, Y_B - 21.f, "LEVEL", NULL);
@@ -711,7 +842,7 @@ struct DraenWidget : ModuleWidget {
 
 		// the chords, beside the screen
 		for (int n = 0; n < CHORDS; n++)
-			addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<TRBloodLight<>>>>(Vec(chordX(n), Y_TOP), module, Draen::CHORD_PARAM + n, Draen::CHORD_LIGHT + n));
+			addParam(createLightParamCentered<ChordButton>(Vec(chordX(n), Y_TOP), module, Draen::CHORD_PARAM + n, Draen::CHORD_LIGHT + n));
 		addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<TRBloodLight<>>>>(Vec(col(C_STORE), Y_TOP), module, Draen::STORE_PARAM, Draen::STORE_LIGHT));
 		addInput(createInputCentered<PJ301MPort>(Vec(col(C_CHORD), Y_TOP), module, Draen::CHORD_INPUT));
 		addParam(createParamCentered<StepButton>(Vec(col(C_TUNING), Y_TOP), module, Draen::TUNING_PARAM));
@@ -772,6 +903,11 @@ struct DraenWidget : ModuleWidget {
 
 		// what goes in, and what comes out
 		addInput(createInputCentered<PJ301MPort>(Vec(col(C_PITCH), ROW_IO), module, Draen::CLOCK_INPUT));
+		// PREV and NEXT: the two buttons side by side, each with its jack outside it
+		addInput(createInputCentered<PJ301MPort>(Vec(col(C_SAW + 1), ROW_IO), module, Draen::PREV_INPUT));
+		addParam(createParamCentered<VCVButton>(Vec(col(C_SAW + 2), ROW_IO), module, Draen::PREV_PARAM));
+		addParam(createParamCentered<VCVButton>(Vec(col(C_SAW + 3), ROW_IO), module, Draen::NEXT_PARAM));
+		addInput(createInputCentered<PJ301MPort>(Vec(col(C_SAW + 4), ROW_IO), module, Draen::NEXT_INPUT));
 		addParam(createLightParamCentered<VCVLightLatch<MediumSimpleLight<TRBoneLight<>>>>(Vec(col(C_STARVE), ROW_IO), module, Draen::SYNC_PARAM, Draen::SYNC_LIGHT));
 		addInput(createInputCentered<PJ301MPort>(Vec(col(C_CUTOFF), ROW_IO), module, Draen::DRIVE_INPUT));
 		addOutput(createOutputCentered<PJ301MPort>(Vec(col(C_RES), ROW_IO), module, Draen::LEFT_OUTPUT));
@@ -1018,6 +1154,137 @@ struct DraenWidget : ModuleWidget {
 		m->chordsBackWanted = true;
 		play(4 * BLOCK);
 		check(tune(1) == 0.f && tune(4) == 24.f && m->chords.chord[5].tune[2] == 11.f, "and can put the eight back as they came");
+		// a chord button's own menu: into that button, whichever is lit
+		m->presetInto = 3;
+		m->presetWanted = 19;
+		play(4 * BLOCK);
+		check(m->chords.chord[3].tune[4] == -16.f && tune(1) == 0.f && tune(4) == 24.f && m->lit == 0 && m->presetInto == -1, "a chord button's own menu lays a chord into that button: the lit one and the knobs are left alone");
+		press(Draen::CHORD_PARAM + 3);
+		play(4 * BLOCK);
+		check(tune(0) == 12.f && tune(4) == -16.f, "and pressing that button brings it");
+		m->presetInto = 3;
+		m->presetWanted = 4;
+		play(4 * BLOCK);
+		check(tune(0) == (float) PRESETS[4].semis[0] && tune(4) == (float) PRESETS[4].semis[4] && m->chords.chord[3].tune[2] == (float) PRESETS[4].semis[2], "into the lit button, the knobs go to it");
+		{
+			ChordButton* button = NULL;
+			for (ParamWidget* w : getParams())
+				if (w->paramId == Draen::CHORD_PARAM + 3)
+					button = dynamic_cast<ChordButton*>(w);
+			Menu* menu = new Menu;
+			if (button)
+				button->appendContextMenu(menu);
+			int items = 0, ticked = 0;
+			std::string tickedName;
+			for (Widget* w : menu->children) {
+				MenuItem* item = dynamic_cast<MenuItem*>(w);
+				if (!item)
+					continue;
+				items++;
+				item->step();
+				if (!item->rightText.empty() && item->rightText.find(CHECKMARK_STRING) != std::string::npos) {
+					ticked++;
+					tickedName = item->text;
+				}
+			}
+			delete menu;
+			check(button && items == NUM_PRESETS && ticked == 1 && tickedName == PRESETS[4].name, string::f("the button's menu lists the %d chords (%d) and ticks the one it holds (%s)", NUM_PRESETS, items, tickedName.c_str()));
+		}
+		m->chordsBackWanted = true;
+		press(Draen::CHORD_PARAM);
+		play(4 * BLOCK);
+
+		// PREV and NEXT, and their jacks
+		press(Draen::NEXT_PARAM);
+		play(4 * BLOCK);
+		const bool on = m->lit == 1 && tune(2) == 7.f && m->lights[Draen::CHORD_LIGHT + 1].getBrightness() == 1.f;
+		press(Draen::PREV_PARAM);
+		press(Draen::PREV_PARAM);
+		play(4 * BLOCK);
+		const bool round = m->lit == 7 && tune(4) == 28.f;
+		press(Draen::NEXT_PARAM);
+		play(4 * BLOCK);
+		check(on && round && m->lit == 0 && tune(4) == 24.f, "NEXT lights the chord after and the knobs go to it; PREV from the first goes round to the eighth, and NEXT from there to the first");
+		plug(Draen::NEXT_INPUT, 10.f);
+		play(4800);
+		const bool once = m->lit == 1;
+		plug(Draen::NEXT_INPUT, 0.f);
+		play(4 * BLOCK);
+		plug(Draen::NEXT_INPUT, 10.f);
+		play(2);
+		plug(Draen::NEXT_INPUT, 0.f);
+		play(4 * BLOCK);
+		const bool brief = m->lit == 2 && tune(3) == 14.f;
+		plug(Draen::PREV_INPUT, 10.f);
+		play(2);
+		plug(Draen::PREV_INPUT, 0.f);
+		play(4 * BLOCK);
+		check(once && brief && m->lit == 1 && tune(2) == 7.f, "a trigger at NEXT's jack is one chord on however long it is held, one of two samples is not missed, and PREV's jack goes back");
+		plug(Draen::CHORD_INPUT, 1.f);
+		plug(Draen::NEXT_INPUT, 10.f);
+		play(4 * BLOCK);
+		check(m->lit == 2 && tune(1) == 5.f && m->lights[Draen::CHORD_LIGHT + 3].getBrightness() == 1.f, "with a volt at CHORD's jack NEXT still moves the lit button, and the jack is added to it");
+		unplug(Draen::CHORD_INPUT);
+		unplug(Draen::NEXT_INPUT);
+		unplug(Draen::PREV_INPUT);
+		press(Draen::CHORD_PARAM);
+		play(4 * BLOCK);
+
+		// the chord's name, for the screen
+		plain();
+		play(256);
+		const std::string octaves = m->chordShown();
+		press(Draen::CHORD_PARAM + 5);
+		play(256);
+		const std::string seventh = m->chordShown();
+		set(Draen::TUNING_PARAM, PURE);
+		play(256);
+		const std::string inPure = m->chordShown();
+		set(Draen::TUNING_PARAM, EQUAL);
+		set(Draen::SAW_ON_PARAM + 2, 0.f);
+		play(256);
+		const std::string less = m->chordShown();
+		set(Draen::SAW_ON_PARAM + 2, 1.f);
+		set(Draen::SAW_LEVEL_PARAM + 2, 0.f);
+		play(256);
+		const std::string down = m->chordShown();
+		set(Draen::SAW_LEVEL_PARAM + 2, 1.f);
+		plug(Draen::VOCT_INPUT, 2.f / 12.f);
+		play(256);
+		const std::string onD = m->chordShown();
+		check(octaves == "" && seventh == "Cmaj7" && inPure == "Cmaj7" && less == "C" && down == "C" && onD == "Dmaj7",
+			"the screen has the chord's name: none for octaves, " + seventh + " for chord 6, in PURE too; with the seventh's saw off or down, " + less + "; and over D, " + onD);
+		press(Draen::CHORD_PARAM + 4);
+		set(Draen::SCALE_PARAM, SCALE_MAJOR);
+		set(Draen::INKEY_PARAM, 1.f);
+		play(256);
+		const std::string keyed = m->chordShown();
+		set(Draen::INKEY_PARAM, 0.f);
+		set(Draen::SCALE_PARAM, SCALE_OFF);
+		set(Draen::TUNING_PARAM, FREE);
+		set(Draen::SAW_TUNE_PARAM + 3, 15.9f);
+		play(256);
+		const std::string near = m->chordShown();
+		set(Draen::SAW_TUNE_PARAM + 3, 15.5f);
+		play(256);
+		const std::string off = m->chordShown();
+		check(keyed == "Dm" && near == "D" && off == "", "IN KEY makes the triad over D " + keyed + "; in FREE a saw a tenth of a semitone out is still its note (" + near + "), and half a semitone out there is no name");
+		set(Draen::TUNING_PARAM, EQUAL);
+		set(Draen::GLIDE_PARAM, std::sqrt(0.05f));
+		press(Draen::CHORD_PARAM + 2);
+		play(4800);
+		const std::string moving = m->chordShown();
+		play(96000);
+		const std::string arrived = m->chordShown();
+		set(Draen::GLIDE_PARAM, 0.f);
+		unplug(Draen::VOCT_INPUT);
+		plug(Draen::VOCT_INPUT, -2.f, 0);
+		plug(Draen::VOCT_INPUT, -2.f + 3.f / 12.f, 1);
+		plug(Draen::VOCT_INPUT, -2.f + 7.f / 12.f, 2);
+		play(4800);
+		const std::string poly = m->chordShown();
+		unplug(Draen::VOCT_INPUT);
+		check(moving == "" && arrived == "Dsus2" && poly == "Cm", "while a chord is on its way there is no name, then " + arrived + "; and three notes at V/OCT are named (" + poly + ")");
 
 		// the saws' levels
 		plain();

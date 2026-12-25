@@ -10,6 +10,7 @@
 #pragma once
 #include <cmath>
 #include <cstdint>
+#include <string>
 
 namespace draen {
 
@@ -68,6 +69,15 @@ extern const ChordPreset PRESETS[];
 extern const int NUM_PRESETS;
 extern const int FACTORY[CHORDS]; // which presets a new module's eight buttons hold
 Chord presetChord(int preset);
+
+// What some notes are called together: "Cmaj7", "Dm", "G5", and "Fm/C" when
+// the lowest of them is not the chord's own root. `semis` is each note in
+// semitones from a C, in any octave; where a note is and how many there are
+// of it does not matter, only which notes they are and which is lowest.
+// Nothing ("") if they are all one note, if they make no chord it knows, or
+// if any is further than `slack` semitones from a whole number of semitones
+// over the lowest.
+std::string chordName(const float* semis, int count, float slack = 0.2f);
 
 // The eight chords, and the move from one to another. As Blandan's scenes:
 // follow() is called every block with where the buttons and the CV point,

@@ -171,6 +171,93 @@ Chord presetChord(int preset) {
 	return c;
 }
 
+// The kinds of chord chordName() knows, as the notes each has over its root
+// (a bit for each of the twelve). The order is which is taken first when the
+// lowest note is not the root and the notes could be two chords.
+struct ChordKind {
+	const char* suffix;
+	unsigned notes;
+	bool rootLowest; // named only with its root as the lowest note
+};
+#define N(n) (1u << (n))
+static const ChordKind KINDS[] = {
+	{"", N(0) | N(4) | N(7), false},
+	{"m", N(0) | N(3) | N(7), false},
+	{"5", N(0) | N(7), false},
+	{"sus2", N(0) | N(2) | N(7), false},
+	{"sus4", N(0) | N(5) | N(7), false},
+	{"dim", N(0) | N(3) | N(6), false},
+	{"aug", N(0) | N(4) | N(8), false},
+	{"maj7", N(0) | N(4) | N(7) | N(11), false},
+	{"m7", N(0) | N(3) | N(7) | N(10), false},
+	{"7", N(0) | N(4) | N(7) | N(10), false},
+	{"6", N(0) | N(4) | N(7) | N(9), false},
+	{"m6", N(0) | N(3) | N(7) | N(9), false},
+	{"m(maj7)", N(0) | N(3) | N(7) | N(11), false},
+	{"dim7", N(0) | N(3) | N(6) | N(9), false},
+	{"m7b5", N(0) | N(3) | N(6) | N(10), false},
+	{"7sus4", N(0) | N(5) | N(7) | N(10), false},
+	{"add9", N(0) | N(2) | N(4) | N(7), false},
+	{"m(add9)", N(0) | N(2) | N(3) | N(7), false},
+	{"maj9", N(0) | N(2) | N(4) | N(7) | N(11), false},
+	{"m9", N(0) | N(2) | N(3) | N(7) | N(10), false},
+	{"9", N(0) | N(2) | N(4) | N(7) | N(10), false},
+	{"6/9", N(0) | N(2) | N(4) | N(7) | N(9), false},
+	{"9sus4", N(0) | N(2) | N(5) | N(7) | N(10), false},
+	{"m11", N(0) | N(3) | N(5) | N(7) | N(10), false},
+	// with no fifth
+	{"maj7", N(0) | N(4) | N(11), false},
+	{"m7", N(0) | N(3) | N(10), false},
+	{"7", N(0) | N(4) | N(10), false},
+	{"maj9", N(0) | N(2) | N(4) | N(11), false},
+	{"m9", N(0) | N(2) | N(3) | N(10), false},
+	{"9", N(0) | N(2) | N(4) | N(10), false},
+	// five fourths, one on another
+	{" 4ths", N(0) | N(5) | N(10) | N(3) | N(8), true},
+};
+#undef N
+static const int NUM_KINDS = (int) (sizeof KINDS / sizeof KINDS[0]);
+
+std::string chordName(const float* semis, int count, float slack) {
+	if (!semis || count < 2)
+		return "";
+	float lowest = 0.f;
+	for (int i = 0; i < count; i++) {
+		if (!std::isfinite(semis[i]) || std::fabs(semis[i]) > 1000.f)
+			return "";
+		if (i == 0 || semis[i] < lowest)
+			lowest = semis[i];
+	}
+	unsigned notes = 0;
+	for (int i = 0; i < count; i++) {
+		const float over = semis[i] - lowest;
+		const float whole = std::floor(over + 0.5f);
+		if (std::fabs(over - whole) > slack)
+			return "";
+		notes |= 1u << ((int) whole % 12);
+	}
+	const int bass = (int) std::floor(lowest + 0.5f);
+	int kind = -1, root = 0;
+	for (int r = 0; r < 12; r++) {
+		if (!(notes >> r & 1u))
+			continue;
+		const unsigned from = ((notes >> r) | (notes << (12 - r))) & 0xfffu; // the same notes, over this one
+		for (int k = 0; k < NUM_KINDS; k++) {
+			if (KINDS[k].notes != from || (r > 0 && KINDS[k].rootLowest))
+				continue;
+			if (r == 0)
+				return std::string(noteName(bass)) + KINDS[k].suffix;
+			if (kind < 0 || k < kind) {
+				kind = k;
+				root = r;
+			}
+		}
+	}
+	if (kind < 0)
+		return "";
+	return std::string(noteName(bass + root)) + KINDS[kind].suffix + "/" + noteName(bass);
+}
+
 void Chords::reset() {
 	for (int n = 0; n < CHORDS; n++)
 		chord[n] = presetChord(FACTORY[n]);

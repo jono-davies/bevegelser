@@ -1063,6 +1063,52 @@ TEST(cost_and_aliasing) {
 	check(each * 48000.0 < 0.05, "everything on costs a few hundredths of a core at most");
 }
 
+static std::string named(std::initializer_list<float> notes, float slack = 0.2f) {
+	std::vector<float> v(notes);
+	return chordName(v.data(), (int) v.size(), slack);
+}
+
+TEST(chord_names) {
+	// the twenty in the menu, over C
+	static const char* const want[] = {"", "C5", "Csus2", "Csus4", "C", "Cmaj7", "Cmaj9", "C", "", "Cm", "Cm7", "C7", "C6", "Cm6", "Cadd9",
+		"C9sus4", "C 4ths", "Cdim7", "", "Fm/G#"};
+	bool all = NUM_PRESETS == 20;
+	std::string wrong;
+	for (int p = 0; p < NUM_PRESETS && p < 20; p++) {
+		float notes[SAWS];
+		for (int i = 0; i < SAWS; i++)
+			notes[i] = -24.f + (float) PRESETS[p].semis[i];
+		const std::string got = chordName(notes, SAWS);
+		if (got != want[p]) {
+			all = false;
+			wrong += std::string(" ") + PRESETS[p].name + ": " + got;
+		}
+	}
+	check(all, "each of the twenty chords has its name over C, and Octaves, Unison and Cluster have none" + wrong);
+	check(named({0, 4, 7}) == "C" && named({0, 3, 7}) == "Cm" && named({0, 3, 6}) == "Cdim" && named({0, 4, 8}) == "Caug" && named({0, 3, 7, 11}) == "Cm(maj7)"
+			&& named({0, 3, 6, 10}) == "Cm7b5" && named({0, 5, 7, 10}) == "C7sus4" && named({0, 2, 3, 7}) == "Cm(add9)" && named({0, 2, 3, 7, 10}) == "Cm9"
+			&& named({0, 2, 4, 7, 10}) == "C9" && named({0, 2, 4, 7, 9}) == "C6/9" && named({0, 3, 5, 7, 10}) == "Cm11",
+		"the other kinds: " + named({0, 3, 6}) + " " + named({0, 4, 8}) + " " + named({0, 3, 7, 11}) + " " + named({0, 3, 6, 10}) + " " + named({0, 5, 7, 10}) + " " + named({0, 2, 3, 7}));
+	check(named({0, 4, 11}) == "Cmaj7" && named({0, 3, 10}) == "Cm7" && named({0, 4, 10}) == "C7" && named({0, 14, 16, 22}) == "C9",
+		"a seventh or a ninth with no fifth is still one: " + named({0, 4, 11}) + " " + named({0, 14, 16, 22}));
+	check(named({2, 5, 9}) == "Dm" && named({-10, -7, -3, 14}) == "Dm" && named({37, 41, 44, 48}) == "C#maj7" && named({-1, 3, 6}) == "B",
+		"on any root, in any octave: " + named({2, 5, 9}) + " " + named({37, 41, 44, 48}) + " " + named({-1, 3, 6}));
+	check(named({4, 7, 12}) == "C/E" && named({7, 12, 16}) == "C/G" && named({-5, 0, 3, 7}) == "Cm/G" && named({10, 12, 16, 19}) == "C7/A#" && named({2, 7}) == "G5/D",
+		"with another note than the root lowest, both are given: " + named({4, 7, 12}) + " " + named({-5, 0, 3, 7}) + " " + named({10, 12, 16, 19}) + " " + named({2, 7}));
+	check(named({0, 4, 7, 9}) == "C6" && named({9, 12, 16, 19}) == "Am7" && named({0, 2, 7}) == "Csus2" && named({7, 12, 14}) == "Gsus4" && named({0, 3, 7, 9}) == "Cm6" && named({9, 12, 15, 19}) == "Am7b5",
+		"the same notes are named from the lowest: C6 and Am7, Csus2 and Gsus4, Cm6 and Am7b5");
+	check(named({5, 10, 15, 20, 25}) == "F 4ths" && named({10, 15, 20, 25, 29}) != "F 4ths/A#", "fourths are named only from the bottom of the stack: " + named({10, 15, 20, 25, 29}));
+	check(named({0}) == "" && named({0, 12, 24}) == "" && named({0, 4}) == "" && named({0, 1, 2}) == "" && named({0, 2, 4, 5, 7}) == "", "one note, a bare third and a cluster have no name");
+	// pure intervals are a chord still; a saw a third of a semitone out is not
+	const float pure[] = {0.f, pureSemis(4), pureSemis(7), pureSemis(10)};
+	check(chordName(pure, 4) == "C7" && named({0, 4.15f, 7}) == "C" && named({0, 4.3f, 7}) == "" && named({0, 3.7f, 7}) == "" && named({0, 4.15f, 7}, 0.1f) == "",
+		"notes within a fifth of a semitone of their places are taken for them, and no further");
+	check(named({0.4f, 4.4f, 7.4f}) == "C" && named({0.6f, 4.6f, 7.6f}) == "C#" && named({11.7f, 15.7f, 18.7f}) == "C", "a chord that is off the notes as a whole is named by the nearest");
+	const float bad[] = {0.f, NAN, 7.f};
+	const float huge[] = {0.f, 1e30f, 7.f};
+	check(chordName(bad, 3) == "" && chordName(huge, 3) == "" && chordName(NULL, 3) == "" && chordName(pure, 0) == "" && chordName(pure, 1) == "", "and nonsense has no name");
+}
+
 int main() {
 	RUN(laws);
 	RUN(tuning);
@@ -1072,6 +1118,7 @@ int main() {
 	RUN(poly);
 	RUN(glide);
 	RUN(chords);
+	RUN(chord_names);
 	RUN(levels);
 	RUN(width);
 	RUN(at_nothing);

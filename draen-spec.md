@@ -135,7 +135,8 @@ anything is stored *(start)*:
 
 The module's menu has a longer list (minor and major triads and sevenths,
 sixths, elevenths, a cluster, stacked fourths, the undertone series), any of
-which can be laid into the chord that is lit.
+which can be laid into the chord that is lit. A right click on a chord
+button has the same list, for that button.
 
 **IN KEY** (a button; it needs a SCALE). Every saw is moved to the scale's
 own note for its place in the chord: a third stays a third, major or minor
@@ -321,6 +322,41 @@ their own. There is no picture behind it.
   Fourths, Diminished, Cluster and Undertones. Undertones is of the note an
   octave over the root (12, 0, -7, -12, -16), so that all five are in reach
   of the knobs.
+- A right click on a chord button (asked for on 2026-12-25) has the twenty
+  under what Rack offers for any button, with a tick by the one the button
+  holds, if it holds one of them as it came. Choosing one lays it into that
+  button, whichever is lit. If the knobs are at that chord, or held part of
+  the way to it by the jack, they go to it over GLIDE; if not, nothing is
+  heard until the button is pressed, so the next chord can be made ready
+  while another sounds. (That it does not also press the button is my
+  choice.)
+- The screen names what the saws make together (asked for on 2026-12-25),
+  in red beside the root: `Cmaj7`, `Dm`, `G5`; and `Fm/C` when the lowest
+  saw is not the chord's root. It goes by the saws that are on with LEVEL
+  up (not by the level jacks or TIDE, which would make it flicker), and by
+  the notes as they are meant: in PURE the semitone each ratio stands for,
+  in FREE the nearest semitone if every saw is within a fifth of a semitone
+  of one, counted from the lowest. It follows the root, IN KEY and a
+  polyphonic V/OCT. There is no name while a chord is on its way or held
+  between two, nor for one note in octaves, a bare third, or a cluster.
+  It knows the triads (major, minor, dim, aug, sus2, sus4), the bare fifth,
+  sixths, sevenths (maj7, m7, 7, m(maj7), dim7, m7b5, 7sus4), add9,
+  ninths, 6/9, 9sus4, m11, sevenths and ninths with no fifth, and five
+  stacked fourths. The same notes are named from the lowest first (C6
+  before Am7/C). Notes are written with sharps, as elsewhere on the screen.
+  If the name is too long for its place the tuning's name gives way to it.
+  Mine, unconfirmed: which chords it knows and what it calls them; that the
+  name sits beside the root in red; and that the picture in the browser is
+  now chord 6, Cmaj7.
+- PREV CHORD and NEXT CHORD (asked for on 2026-12-25: "a next and
+  previous chord button and cv inputs"): two buttons in the bottom row, side
+  by side, each with a trigger jack outside it. Each lights the chord before
+  the lit one or after it, exactly as pressing that chord's button would,
+  so the knobs go there over GLIDE and CHORD's jack is still added. The
+  jacks are watched every sample (a trigger of two samples is counted) and
+  rise at 1 V. Mine, unconfirmed: that they go round all eight (from the
+  eighth to the first) with no way yet to make the round shorter, that the
+  jacks take triggers and not a voltage, and where they sit.
 - The patch keeps the eight chords, which is lit, and the pattern of DRIFT.
 
 **Pitch.** With nothing at V/OCT the jack reads 0 V and TUNE starts two
