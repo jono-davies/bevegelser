@@ -9,7 +9,8 @@ README.md is the source of truth. This script reads it and writes:
                                 and the Licence
     docs/modules/<name>.html    a page for each module
     docs/img/<name>.png         each panel picture, copied from screenshots/
-    docs/img/raskeld-logo.png   copied from res/
+    docs/img/raskeld-logo.png   copied from res/, with the tree that stands
+                                behind the front page (bevegelser-tree.png)
 
 It does not touch docs/index.html (the front page) or docs/style.css, which
 are written by hand.
@@ -44,6 +45,8 @@ MODULES = DOCS / "modules"
 IMG = DOCS / "img"
 SCREENSHOTS = ROOT / "screenshots"
 LOGO = ROOT / "res" / "raskeld-logo.png"
+# Pictures the hand-written pages use, copied from res/ as they are.
+FROM_RES = [LOGO, ROOT / "res" / "bevegelser-tree.png"]
 
 REPO = "https://github.com/jono-davies/bevegelser"
 BLOB = REPO + "/blob/main/"
@@ -469,7 +472,8 @@ def build():
     # ---- pictures --------------------------------------------------------
     MODULES.mkdir(parents=True, exist_ok=True)
     IMG.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(LOGO, IMG / LOGO.name)
+    for picture in FROM_RES:
+        shutil.copyfile(picture, IMG / picture.name)
     for mod in modules:
         shot = SCREENSHOTS / (mod.slug + ".png")
         if shot.exists():

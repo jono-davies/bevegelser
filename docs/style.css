@@ -158,6 +158,48 @@ footer.site a:hover { color: var(--bone); }
   max-width: 30rem;
   color: var(--bone);
 }
+.hero .lede + .lede { margin-top: 0.35rem; }
+.hero .lede.who {
+  margin-top: 1.5rem;
+  color: var(--ash);
+  font-size: 0.9rem;
+}
+
+/* The tree from behind Bevegelser's lanes, drawn as the module draws it: the
+   whole print as tall as the window against its right-hand edge, and a second
+   on the left, mirrored, half as big again and set lower, so the two do not
+   match and its foot runs off the bottom. Both pale and very faint (0.12, the
+   module's TREE_STRENGTH), and both stay put while the page scrolls. */
+body.home { background: transparent; }       /* the black is on html, behind the trees */
+.trees {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.trees::before, .trees::after {
+  content: "";
+  position: absolute;
+  aspect-ratio: 3 / 4;                       /* the print is 900 by 1200 */
+  background: url(img/bevegelser-tree.png) no-repeat center / 100% 100%;
+  opacity: 0.12;
+}
+.trees::before {
+  top: 0;
+  right: 0;
+  height: 100%;
+}
+.trees::after {
+  top: 21.3%;                                /* the module's 46 down, of lanes 216 high */
+  left: -12vh;                               /* and its 26 past the left-hand edge */
+  height: 150%;
+  transform: scaleX(-1);
+}
+/* A window taller than it is wide has room for only the one. */
+@media (max-aspect-ratio: 1/1) {
+  .trees::after { display: none; }
+}
 
 .label {                                     /* a small heading over a group of links */
   margin: 3.5rem 0 1rem;
@@ -191,6 +233,49 @@ footer.site a:hover { color: var(--bone); }
   letter-spacing: 0.26em;
 }
 .plates a:hover, .plates a:focus-visible { background: #f1ede2; }
+
+/* Music under other names: smaller and quieter than the plates above, a name
+   and its places on a line. */
+.also {
+  margin: 2.25rem 0 0.6rem;
+  font-size: 0.68rem;
+  letter-spacing: 0.3em;
+  color: var(--ash);
+}
+.personas {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.85rem;
+}
+.personas li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.3rem 1.5rem;
+  margin: 0;
+  padding: 0.7rem 0;
+  border-top: 1px solid var(--rule);
+}
+.personas li:last-child { border-bottom: 1px solid var(--rule); }
+.persona {
+  font-family: var(--caps);
+  text-transform: uppercase;
+  font-size: 0.78rem;
+  letter-spacing: 0.24em;
+}
+.places {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 1.1rem;
+}
+.places a { color: var(--ash); text-decoration: none; }
+.places a:hover, .places a:focus-visible {
+  color: var(--bone);
+  text-decoration: underline;
+  text-decoration-color: var(--blood);
+}
 
 .ruled {
   margin: 0;
@@ -343,6 +428,8 @@ table.controls.wide tbody th { width: 18%; }
   body { padding: 0 1rem; }
   h2 { margin-top: 2.75rem; }
   .plates { grid-template-columns: 1fr; }
+  .ruled a { flex-direction: column; gap: 0.1rem; }
+  .ruled a span { text-align: left; }
 
   figure.panel.mid figcaption { display: block; }
 
@@ -380,6 +467,7 @@ table.controls.wide tbody th { width: 18%; }
 }
 
 @media print {
+  .trees { display: none; }
   html, body { background: #fff; color: #000; }
   a, code, .plates a { color: #000; }
   header.site nav, nav.pager, nav.contents { display: none; }
