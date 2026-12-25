@@ -13,6 +13,8 @@ namespace resonans {
 const int MAX_RESONATORS = 8;
 const int CHORD_RESONATORS = 3;
 const int NUM_CHORDS = 12;
+// NOTES: with one note at V/OCT, the strings a line of notes is shared among.
+const int NOTE_STRINGS = MAX_RESONATORS;
 
 // Pitch is in volts per octave with C4 at 0. A resonator can sit anywhere
 // from C0 to C8.
@@ -57,6 +59,16 @@ float bowLevel(float bow, float drive);
 // loud the string must be before it throws off what is lying on it.
 float buzzHeight(float buzz);
 float rattleHeight(float rattle);
+// PLACE: where along the string it is struck, as a share of its length (a
+// sixteenth of the way from the end to the middle), and how much of that is
+// heard (the first eighth of the knob brings it in; at nothing the strike is
+// as it always was).
+float placeShare(float place);
+float placeDepth(float place);
+// NOTES: the time a damped string takes to fall by 60 dB, and DECAY's value
+// for it.
+const float DAMPED_SECONDS = 0.15f;
+float dampedDecay();
 // A soft limit: nothing below the knee is touched, nothing passes the top.
 float ceiling(float x, float knee, float top);
 // Where a resonator sits: -1 left, 0 centre, 1 right. A centred one is at 1.0
@@ -101,8 +113,9 @@ struct Resonator {
 	void setSampleRate(float sampleRate);
 	void reset();
 	// Fires the exciter. strength 1 is a full strike. shape runs from a dull
-	// thump (0), through a click (0.5), to a period of noise (1).
-	void strike(float strength, float shape);
+	// thump (0), through a click (0.5), to a period of noise (1). place is
+	// where on the string, as the PLACE knob has it; 0 is nowhere in particular.
+	void strike(float strength, float shape, float place = 0.f);
 	float process(float in, const Tone& tone);
 
 	bool asleep() const { return sleeping; }
@@ -192,6 +205,12 @@ private:
 	// a soft strike's noise: how hard, how much of it is dulled, and the dulling
 	float noiseLevel = 0.f, noiseSoft = 0.f, noiseEase = 1.f, noiseKept = 0.f;
 	float periodNow = 100.f;
+	// PLACE: a string struck part-way along is struck twice over, the second
+	// time upside down and later by the time the strike takes to reach the
+	// near end and come back. So the strike is kept, to be taken off itself.
+	std::vector<float> struck;
+	float pendingPlace = 0.f, placeDelay = 0.f, placeMix = 0.f, placeScale = 1.f;
+	int strikeEnd = 0;
 
 	friend struct Bank;
 };
@@ -215,6 +234,18 @@ struct Controls {
 	float spread = 0.5f;
 	float mix = 0.5f;
 	bool hold = false;
+	// NOTES. With none or one channel at V/OCT, each strike (strikeNote)
+	// takes a string of its own and the string keeps the pitch it was struck
+	// at, so a line of notes rings over itself; and in any case a string that
+	// has been damped (damp) dies quickly. Off, everything is as it was.
+	bool notes = false;
+	// What of pitch[0] is the TUNE knob, so that strings already ringing
+	// still follow it.
+	float tune = 0.f;
+	// Whether anything can strike. With nothing to, the one string follows
+	// V/OCT, for sound coming in and for the bow.
+	bool trig = false;
+	float place = 0.f;
 };
 
 struct Bank {
@@ -229,11 +260,26 @@ struct Bank {
 	// The pitch asked of resonator k, before any gliding.
 	static float pitchOf(const Controls& c, int k);
 	static float positionOf(int k, int count, bool chord);
-	void strike(int k, float strength, float shape);
+	void strike(int k, float strength, float shape, float place = 0.f);
+	// NOTES, with one note at V/OCT: strikes a string at that note and says
+	// which. A note still ringing is struck again on its own string;
+	// otherwise the next string that is silent, or the quietest if none is.
+	int strikeNote(const Controls& c, float strength, float shape);
+	// The string last struck by strikeNote.
+	int current() const { return now; }
+	// A damper on a string, until it is next struck.
+	void damp(int k);
+	bool isDamped(int k) const { return k >= 0 && k < MAX_RESONATORS && damped[k]; }
+	// The pitch string k holds in NOTES, less TUNE.
+	float heldPitch(int k) const { return k >= 0 && k < MAX_RESONATORS ? held[k] : 0.f; }
 	void process(float inLeft, float inRight, const Controls& c, float& outLeft, float& outRight);
 
 private:
 	float sampleRate = 0.f;
+	float held[MAX_RESONATORS] = {};
+	bool damped[MAX_RESONATORS] = {};
+	int now = 0, follow = 0;
+	bool singleWas = false;
 	float place[MAX_RESONATORS] = {};
 	float blockLeft = 0.f, blockRight = 0.f, blockRate = 0.f;
 };

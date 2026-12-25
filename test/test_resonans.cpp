@@ -21,9 +21,9 @@ static void check(bool ok, const std::string& what) {
 	}
 }
 
-static std::string f(const char* format, double a = 0, double b = 0, double c = 0) {
-	char text[300];
-	std::snprintf(text, sizeof text, format, a, b, c);
+static std::string f(const char* format, double a = 0, double b = 0, double c = 0, double d = 0) {
+	char text[400];
+	std::snprintf(text, sizeof text, format, a, b, c, d);
 	return text;
 }
 
@@ -1557,6 +1557,484 @@ TEST(prepared) {
 	}
 }
 
+// ---------------------------------------------------------------- short rings
+
+// A low note with DECAY short is all but gone after one trip round the
+// string. Its length used to be worked out as two samples, with a loop that
+// gave back nearly twice what it was given; and a pitch moved in and out of
+// such notes threw the string about until it put out what was not a number.
+TEST(short_low_rings) {
+	for (float sampleRate : {44100.f, 48000.f, 96000.f}) {
+		bool echoes = true;
+		double least = 1e9, most = 0.0;
+		for (float pitch : {-4.f, -3.5f, -3.f, -2.5f, -2.f})
+			for (float decay : {0.f, 0.05f, 0.1f, 0.15f}) {
+				Resonator r;
+				r.setSampleRate(sampleRate);
+				Tone tone;
+				tone.pitch = pitch;
+				tone.decay = decay;
+				const double hz = 261.6256 * std::pow(2.0, (double) pitch), period = sampleRate / hz;
+				const float kept = keptPerTrip(decay, (float) hz);
+				std::vector<float> x = ring(r, tone, (int) (3.5 * period), 1.f, 0.5f);
+				// The strike is heard when it has been down the string, a
+				// period on, and not before; and what comes round after
+				// that is far smaller. (Not as small as DECAY alone would
+				// make it: taking the average off the string leaves a
+				// little of the strike spread over the whole period.)
+				float early = peak(x, 0, (int) (0.7 * period));
+				float first = peak(x, (int) (0.8 * period), (int) (1.3 * period)), second = peak(x, (int) (1.8 * period), (int) (2.3 * period));
+				double ratio = second / first;
+				least = std::min(least, (double) first);
+				most = std::max(most, ratio - kept);
+				echoes = echoes && early < 0.01f && first > 0.5f && ratio < 2.5 * kept + 0.1;
+			}
+		check(echoes, f("at %.0f Hz, low notes with DECAY short: the strike is heard a period on (%.2f at least) and not before, and what comes round again is no more than DECAY leaves and %.3f over", sampleRate, least, most));
+	}
+	// A pitch flung about every few milliseconds, DECAY with it.
+	Bank bank;
+	bank.setSampleRate(48000.f);
+	Controls c;
+	c.mix = 1.f;
+	Rng dice;
+	dice.seed(77u);
+	bool fine = true;
+	float l = 0.f, r = 0.f;
+	for (int round = 0; round < 6000 && fine; round++) {
+		c.channels = 1 + (int) (8.f * (0.5f + 0.5f * dice.bipolar()));
+		c.decay = 0.5f + 0.5f * dice.bipolar();
+		for (int k = 0; k < MAX_RESONATORS; k++)
+			c.pitch[k] = 6.f * dice.bipolar();
+		if (dice.bipolar() > 0.f)
+			bank.strike((int) (4.f + 4.f * dice.bipolar()), 1.f, 0.5f + 0.5f * dice.bipolar());
+		int samples = 1 + (int) (300.f * (0.5f + 0.5f * dice.bipolar()));
+		float in = 0.2f * dice.bipolar();
+		for (int i = 0; i < samples; i++) {
+			bank.process(in, in, c, l, r);
+			fine = fine && std::isfinite(l) && std::isfinite(r) && std::fabs(l) <= OUT_CEILING && std::fabs(r) <= OUT_CEILING;
+		}
+	}
+	check(fine, "eight strings, each flung to a new pitch and DECAY every three milliseconds, six thousand times: numbers, under the ceiling");
+}
+
+// ---------------------------------------------------------------- PLACE
+
+// A ring struck at a place on the string, and the heights of its first
+// eight harmonics a little way in.
+static std::vector<double> harmonicsAt(float place, float pitch, float sampleRate, float shape = 0.5f, double* cents = NULL, float* most = NULL) {
+	Resonator r;
+	r.setSampleRate(sampleRate);
+	Tone tone;
+	tone.pitch = pitch;
+	tone.decay = 0.7f;
+	tone.damp = 0.f;
+	const double hz = 261.6256 * std::pow(2.0, (double) pitch);
+	const int length = (int) (60 * sampleRate / hz);
+	std::vector<float> x(length);
+	r.strike(0.25f, shape, place); // soft enough that nothing is limited
+	for (int i = 0; i < length; i++)
+		x[i] = r.process(0.f, tone);
+	std::vector<double> heights;
+	for (int n = 1; n <= 8; n++)
+		heights.push_back(heightAt(x, (int) (4 * sampleRate / hz), hz * n, sampleRate, 20 * n));
+	if (cents)
+		*cents = centsOff(x, (int) (4 * sampleRate / hz), hz, sampleRate, 20);
+	if (most)
+		*most = peak(x, 0, length);
+	return heights;
+}
+
+TEST(place) {
+	check(std::fabs(placeShare(0.f) - 0.0625f) < 1e-6f && std::fabs(placeShare(1.f) - 0.5f) < 1e-6f && std::fabs(placeShare(2.f / 3.f) - 0.25f) < 1e-5f && std::fabs(placeShare(1.f / 3.f) - 0.125f) < 1e-5f,
+		"PLACE runs from a sixteenth of the way along the string to the middle, an eighth and a quarter at its thirds");
+	check(placeDepth(0.f) == 0.f && std::fabs(placeDepth(0.0625f) - 0.5f) < 1e-6f && placeDepth(0.125f) == 1.f && placeDepth(1.f) == 1.f, "and is brought in over the first eighth of the knob");
+
+	// At nothing the strike is what it always was, to the sample.
+	{
+		Tone tone;
+		tone.pitch = -1.f;
+		Resonator a, b;
+		a.setSampleRate(48000.f);
+		b.setSampleRate(48000.f);
+		a.strike(0.7f, 0.8f);
+		b.strike(0.7f, 0.8f, 0.f);
+		bool same = true;
+		for (int i = 0; i < 20000; i++)
+			same = same && a.process(0.f, tone) == b.process(0.f, tone);
+		check(same, "with PLACE at nothing a strike is as it always was, sample for sample");
+	}
+
+	for (float sampleRate : {44100.f, 48000.f, 96000.f}) {
+		double cents = 0.0;
+		float peakOff = 0.f, peakQuarter = 0.f, peakMiddle = 0.f, peakEighth = 0.f, peakEnd = 0.f;
+		const std::vector<double> off = harmonicsAt(0.f, -1.f, sampleRate, 0.5f, NULL, &peakOff);
+		const std::vector<double> quarter = harmonicsAt(2.f / 3.f, -1.f, sampleRate, 0.5f, &cents, &peakQuarter);
+		const std::vector<double> middle = harmonicsAt(1.f, -1.f, sampleRate, 0.5f, NULL, &peakMiddle);
+		const std::vector<double> eighth = harmonicsAt(1.f / 3.f, -1.f, sampleRate, 0.5f, NULL, &peakEighth);
+		const std::vector<double> end = harmonicsAt(0.125f, -1.f, sampleRate, 0.5f, NULL, &peakEnd);
+		auto rel = [&](const std::vector<double>& x, int n) { return x[n - 1] / off[n - 1]; };
+		check(rel(quarter, 4) < 0.05 && rel(quarter, 8) < 0.08 && std::fabs(rel(quarter, 1) - 1.0) < 0.03 && std::fabs(rel(quarter, 2) - 1.414) < 0.06 && std::fabs(rel(quarter, 3) - 1.0) < 0.05,
+			f("at %.0f Hz, struck a quarter of the way along: the fourth harmonic is %.3f of what it was and the eighth %.3f, the note itself %.3f", sampleRate, rel(quarter, 4), rel(quarter, 8), rel(quarter, 1)));
+		check(rel(middle, 2) < 0.03 && rel(middle, 4) < 0.05 && rel(middle, 6) < 0.08 && std::fabs(rel(middle, 1) - 1.0) < 0.03 && std::fabs(rel(middle, 3) - 1.0) < 0.05,
+			f("in the middle: the even harmonics are gone (the second %.3f, the fourth %.3f, the sixth %.3f) and the odd ones kept", rel(middle, 2), rel(middle, 4), rel(middle, 6)));
+		check(rel(eighth, 8) < 0.08 && std::fabs(rel(eighth, 1) - 0.765) < 0.03 && std::fabs(rel(eighth, 4) - 2.0) < 0.12,
+			f("an eighth of the way: the eighth is gone (%.3f), the note thinner (%.3f) and the fourth doubled (%.3f)", rel(eighth, 8), rel(eighth, 1), rel(eighth, 4)));
+		check(std::fabs(rel(end, 1) - 0.504) < 0.03 && rel(end, 8) > 1.7, f("nearer the end (the knob an eighth up, a twelfth of the way along): the note is %.3f of what it was and the eighth harmonic %.3f", rel(end, 1), rel(end, 8)));
+		check(std::fabs(cents) < 0.5, f("and it is still in tune: %.3f cents off", cents));
+		check(peakQuarter < 1.6f * peakOff && peakMiddle < 1.6f * peakOff && peakEighth < 1.6f * peakOff && peakEnd < 1.6f * peakOff,
+			f("nor much louder anywhere: the ring peaks at %.3f with no place, %.3f at a quarter, %.3f at an eighth, %.3f nearer the end", peakOff, peakQuarter, peakEighth, peakEnd));
+	}
+	// Half brought in, it is half-way there.
+	{
+		const std::vector<double> off = harmonicsAt(0.f, -1.f, 48000.f), part = harmonicsAt(0.0625f, -1.f, 48000.f), all = harmonicsAt(0.125f, -1.f, 48000.f);
+		check(part[0] / off[0] < 0.95 && part[0] / off[0] > all[0] / off[0] + 0.05, f("with the knob a sixteenth up the place is half heard: the note %.3f of what it was, against %.3f fully", part[0] / off[0], all[0] / off[0]));
+	}
+	// A pluck has its place too, and every note from the bottom to the top.
+	bool fine = true;
+	for (float pitch : {-4.f, -2.f, 0.f, 2.f, 4.f})
+		for (float place : {0.05f, 0.4f, 1.f})
+			for (float shape : {0.f, 0.5f, 1.f})
+				for (float sampleRate : {44100.f, 192000.f}) {
+					Resonator r;
+					r.setSampleRate(sampleRate);
+					Tone tone;
+					tone.pitch = pitch;
+					r.strike(1.f, shape, place);
+					for (int i = 0; i < 30000; i++) {
+						float y = r.process(0.f, tone);
+						fine = fine && std::isfinite(y) && std::fabs(y) <= CEILING;
+					}
+					r.strike(1.f, shape, place); // and again on the ring
+					for (int i = 0; i < 3000; i++) {
+						float y = r.process(0.f, tone);
+						fine = fine && std::isfinite(y) && std::fabs(y) <= CEILING;
+					}
+				}
+	check(fine, "a thump, a click and a pluck, at any place, from C0 to C8, at 44.1 and 192 kHz: nothing but sound");
+	{
+		const std::vector<double> off = harmonicsAt(0.f, -1.f, 48000.f, 1.f), middle = harmonicsAt(1.f, -1.f, 48000.f, 1.f);
+		check(middle[1] / off[1] < 0.1 && middle[3] / off[3] < 0.15, f("a pluck in the middle loses its even harmonics too (the second %.3f)", middle[1] / off[1]));
+	}
+	// Silence is still silence after it.
+	{
+		Resonator r;
+		r.setSampleRate(48000.f);
+		Tone tone;
+		tone.pitch = -3.f;
+		tone.decay = 0.f;
+		r.strike(1.f, 0.5f, 1.f);
+		for (int i = 0; i < 96000; i++)
+			r.process(0.f, tone);
+		check(r.asleep(), "and a short ring struck at a place still goes to sleep when it is over");
+	}
+}
+
+// ---------------------------------------------------------------- NOTES
+
+struct NoteBench {
+	Bank bank;
+	Controls c;
+	float sampleRate = 48000.f;
+	float left = 0.f, right = 0.f, most = 0.f;
+	bool finite = true;
+
+	NoteBench() {
+		bank.setSampleRate(sampleRate);
+		c.channels = 1;
+		c.notes = true;
+		c.trig = true;
+		c.decay = 0.8f;
+		c.mix = 1.f;
+		c.chord = 0;
+	}
+	void run(int samples, float in = 0.f) {
+		for (int i = 0; i < samples; i++) {
+			bank.process(in, in, c, left, right);
+			finite = finite && std::isfinite(left) && std::isfinite(right);
+			most = std::max(most, std::max(std::fabs(left), std::fabs(right)));
+		}
+	}
+	int play(float pitch, int samples = 4800, float strength = 1.f) {
+		c.pitch[0] = pitch + c.tune;
+		int k = bank.strikeNote(c, strength, 0.5f);
+		run(samples);
+		return k;
+	}
+	int awake() {
+		int n = 0;
+		for (int k = 0; k < MAX_RESONATORS; k++)
+			n += !bank.resonators[k].asleep();
+		return n;
+	}
+	// How big string k's ring is now: it is listened to by itself for a
+	// while, with nothing dying away.
+	float loud(int k) {
+		Resonator copy = bank.resonators[k];
+		Tone tone;
+		tone.pitch = copy.pitchNow;
+		tone.decay = 1.f;
+		tone.damp = c.damp;
+		float size = 0.f;
+		for (int i = 0; i < 800; i++)
+			size = std::max(size, std::fabs(copy.process(0.f, tone)));
+		return size;
+	}
+	// How far string k is from a note, in cents, listened to by itself.
+	double cents(int k, float pitch) {
+		Resonator copy = bank.resonators[k];
+		Tone tone;
+		tone.pitch = pitch;
+		tone.decay = c.decay;
+		tone.damp = c.damp;
+		std::vector<float> x(24000);
+		for (int i = 0; i < 24000; i++)
+			x[i] = copy.process(0.f, tone);
+		return centsOff(x, 2000, 261.6256 * std::pow(2.0, (double) pitch), sampleRate, 20);
+	}
+};
+
+TEST(notes_ring_over_each_other) {
+	const float C3 = -1.f, E3 = -1.f + 4.f / 12.f, G3 = -1.f + 7.f / 12.f;
+	check(Bank::count(NoteBench().c) == NOTE_STRINGS && NOTE_STRINGS == 8, "in NOTES, with one note at V/OCT, there are eight strings");
+	{
+		NoteBench b;
+		int first = b.play(C3), second = b.play(E3), third = b.play(G3);
+		check(first != second && second != third && first != third && b.awake() == 3, f("three notes one after another take three strings (%.0f, %.0f, %.0f)", first + 1, second + 1, third + 1));
+		check(std::fabs(b.bank.resonators[first].pitchNow - C3) < 1e-5f && std::fabs(b.bank.resonators[second].pitchNow - E3) < 1e-5f && std::fabs(b.bank.resonators[third].pitchNow - G3) < 1e-5f,
+			"and each keeps the pitch it was struck at");
+		double a = b.cents(first, C3), e = b.cents(second, E3), g = b.cents(third, G3);
+		check(std::fabs(a) < 1.0 && std::fabs(e) < 1.0 && std::fabs(g) < 1.0, f("in tune: %.3f, %.3f and %.3f cents off", a, e, g));
+		check(b.bank.resonators[first].level > 0.05f && b.bank.resonators[second].level > 0.05f, "the first two are still ringing under the third");
+		check(b.bank.current() == third, "and the last struck is the current one");
+
+		// The same key again is the same string.
+		int again = b.play(E3);
+		check(again == second && b.awake() == 3 && b.bank.current() == second, "the same note again is struck on its own string");
+	}
+	{
+		// With NOTES off the same three notes are what they were: every
+		// string dragged to each new note.
+		NoteBench b;
+		b.c.notes = false;
+		for (float pitch : {C3, E3, G3}) {
+			b.c.pitch[0] = pitch;
+			for (int k = 0; k < 3; k++)
+				b.bank.strike(k, 1.f, 0.5f);
+			b.run(4800);
+		}
+		check(Bank::count(b.c) == 3 && b.awake() == 3 && std::fabs(b.bank.resonators[0].pitchNow - G3) < 1e-5f && std::fabs(b.bank.resonators[1].pitchNow - G3) < 1e-5f && std::fabs(b.bank.resonators[2].pitchNow - G3) < 1e-5f,
+			"with NOTES off it is as it was: three strings, all at the last note");
+	}
+	{
+		// A ninth note, with all eight ringing, takes the quietest.
+		NoteBench b;
+		b.c.decay = 0.9f;
+		for (int i = 0; i < 8; i++)
+			b.play(-1.f + i / 12.f, 2400, i == 3 ? 0.2f : 1.f);
+		int quietest = 0;
+		for (int k = 1; k < 8; k++)
+			if (b.bank.resonators[k].level < b.bank.resonators[quietest].level)
+				quietest = k;
+		check(b.awake() == 8, "eight notes ring on eight strings");
+		int ninth = b.play(0.5f, 2400);
+		check(ninth == quietest && quietest == 3 && b.awake() == 8 && std::fabs(b.bank.resonators[ninth].pitchNow - 0.5f) < 1e-5f, f("a ninth takes the quietest (string %.0f, the one struck softly)", quietest + 1));
+		check(b.finite && b.most <= OUT_CEILING, f("and eight strings at once stay under the ceiling (%.2f)", b.most));
+	}
+	{
+		// Notes that have died leave their string free: a slow line stays on one.
+		NoteBench b;
+		b.c.decay = 0.1f;
+		int a = b.play(C3, 24000), e = b.play(E3, 24000), g = b.play(G3, 24000);
+		check(a == e && e == g, "a line whose notes die before the next stays on one string");
+	}
+	{
+		// The pitch may arrive after its trigger.
+		NoteBench b;
+		b.c.pitch[0] = C3;
+		int k = b.bank.strikeNote(b.c, 1.f, 0.5f);
+		b.run(10);
+		b.c.pitch[0] = E3; // ten samples late
+		b.run(4800);
+		check(std::fabs(b.bank.resonators[k].pitchNow - E3) < 1e-5f, "a pitch that comes ten samples after its trigger is still that note's");
+		b.c.pitch[0] = G3; // long after
+		b.run(4800);
+		check(std::fabs(b.bank.resonators[k].pitchNow - E3) < 1e-5f && std::fabs(b.cents(k, E3)) < 1.0, "and one that comes a tenth of a second after is the next note's: the string does not move");
+	}
+	{
+		// With nothing to strike it, the one string follows V/OCT.
+		NoteBench b;
+		b.c.trig = false;
+		b.c.pitch[0] = C3;
+		b.c.bow = 0.5f;
+		b.run(24000);
+		check(b.awake() == 1 && std::fabs(b.bank.resonators[0].pitchNow - C3) < 1e-5f, "with nothing at TRIG one string is bowed, at V/OCT");
+		b.c.pitch[0] = G3;
+		b.run(24000);
+		check(b.awake() == 1 && std::fabs(b.bank.resonators[0].pitchNow - G3) < 1e-5f, "and it follows V/OCT");
+		// sound coming in goes to that one string too
+		NoteBench in;
+		in.c.trig = false;
+		in.c.pitch[0] = C3;
+		Rng noise;
+		for (int i = 0; i < 4800; i++)
+			in.run(1, 0.3f * noise.bipolar());
+		NoteBench chord;
+		chord.c.notes = false;
+		chord.c.pitch[0] = C3;
+		for (int i = 0; i < 4800; i++)
+			chord.run(1, 0.3f * noise.bipolar());
+		check(in.awake() == 1 && chord.awake() == 3, "sound coming in rings the one string, where the chord's three all ring");
+	}
+	{
+		// Only the last struck is bowed, and hears what comes in.
+		NoteBench b;
+		b.c.decay = 0.3f;
+		b.c.bow = 0.6f;
+		int first = b.play(C3, 4800), second = b.play(G3, 96000);
+		check(first != second && b.bank.resonators[second].level > 0.2f && b.bank.resonators[first].level < 0.01f, f("the bow stays with the string last struck (%.3f) and the one before dies away (%.4f)", b.bank.resonators[second].level, b.bank.resonators[first].level));
+	}
+	{
+		// TUNE still moves strings that are ringing; DETUNE puts them out.
+		NoteBench b;
+		int first = b.play(C3), second = b.play(E3);
+		b.c.tune = 2.f / 12.f;
+		b.c.pitch[0] = E3 + b.c.tune;
+		b.run(4800);
+		check(std::fabs(b.bank.resonators[first].pitchNow - (C3 + 2.f / 12.f)) < 1e-5f && std::fabs(b.bank.resonators[second].pitchNow - (E3 + 2.f / 12.f)) < 1e-5f, "TUNE moves the strings that are ringing as well as the next");
+		b.c.detune = 0.5f; // 25 cents
+		b.run(4800);
+		float off = b.bank.resonators[1].pitchNow - (b.bank.heldPitch(1) + b.c.tune);
+		check(std::fabs(std::fabs(off) - 25.f / 1200.f) < 1e-5f && std::fabs(b.bank.resonators[0].pitchNow - (b.bank.heldPitch(0) + b.c.tune)) < 1e-6f, "DETUNE puts the strings after the first out of tune, sharp and flat by turns");
+	}
+	{
+		// Into NOTES and out of it with strings ringing.
+		NoteBench b;
+		b.c.notes = false;
+		b.c.chord = 4; // major
+		b.c.pitch[0] = C3;
+		for (int k = 0; k < 3; k++)
+			b.bank.strike(k, 1.f, 0.5f);
+		b.run(4800);
+		b.c.notes = true;
+		b.run(4800);
+		check(std::fabs(b.bank.resonators[1].pitchNow - E3) < 1e-5f && std::fabs(b.bank.resonators[2].pitchNow - G3) < 1e-5f && b.awake() == 3, "switched to NOTES, a chord that is ringing stays where it is");
+		for (int i = 0; i < 5; i++)
+			b.play(i / 12.f, 2400);
+		check(b.awake() == 8, "and new notes take the strings beside it");
+		b.c.notes = false;
+		b.c.pitch[0] = C3;
+		b.run(96000);
+		bool gone = true;
+		for (int k = 3; k < 8; k++)
+			gone = gone && b.bank.resonators[k].asleep();
+		check(gone && std::fabs(b.bank.resonators[1].pitchNow - E3) < 1e-5f, "switched back, the strings that are not the chord's ring out and the three go to the chord");
+	}
+	{
+		// How loud a note is beside a chord.
+		NoteBench note, chord;
+		note.play(C3, 24000);
+		chord.c.notes = false;
+		chord.c.chord = 2;
+		chord.c.pitch[0] = C3;
+		for (int k = 0; k < 3; k++)
+			chord.bank.strike(k, 1.f, 0.5f);
+		chord.run(24000);
+		check(note.most > 0.3f * chord.most && note.most < chord.most, f("one note peaks at %.3f where a chord of fifths peaks at %.3f", note.most, chord.most));
+	}
+}
+
+TEST(notes_are_damped) {
+	const float C3 = -1.f;
+	check(std::fabs(decaySeconds(dampedDecay()) - DAMPED_SECONDS) < 1e-4f, f("a damped string falls 60 dB in %.2f s", decaySeconds(dampedDecay())));
+	{
+		NoteBench b, open;
+		int k = b.play(C3, 12000);
+		open.play(C3, 12000);
+		float before = b.loud(k);
+		b.bank.damp(k);
+		b.run(3600); // half the damped time: 30 dB
+		open.run(3600);
+		float half = b.loud(k);
+		b.run(6000);
+		open.run(6000);
+		float after = b.loud(k), undamped = open.loud(k);
+		double fall = 20.0 * std::log10(half / before);
+		check(b.bank.isDamped(k) && fall < -22.0 && fall > -38.0, f("a damper on a ringing string: %.1f dB down in 75 ms", fall));
+		check(after < 0.002f * before && undamped > 0.5f * before, f("in a fifth of a second it is gone (%.5f of what it was) where the open string is at %.2f", after / before, undamped / before));
+		b.run(24000);
+		check(b.bank.resonators[k].asleep(), "and then it sleeps");
+
+		// Struck again, the damper is off.
+		int again = b.play(C3, 12000);
+		check(!b.bank.isDamped(again) && b.loud(again) > 0.5f * before, f("struck again, the damper is lifted (%.2f of what it was a quarter of a second on)", b.loud(again) / before));
+	}
+	{
+		// DECAY shorter than the damper: the damper changes nothing.
+		NoteBench a, b;
+		a.c.decay = b.c.decay = 0.05f;
+		int k = a.play(C3, 1200);
+		b.play(C3, 1200);
+		a.bank.damp(k);
+		a.run(1200);
+		b.run(1200);
+		check(a.loud(k) == b.loud(k) && a.left == b.left, "a string whose DECAY is shorter than the damper's is not made longer by it");
+	}
+	{
+		// One for each channel, with several notes at V/OCT.
+		NoteBench b;
+		b.c.channels = 3;
+		b.c.pitch[0] = C3;
+		b.c.pitch[1] = C3 + 4.f / 12.f;
+		b.c.pitch[2] = C3 + 7.f / 12.f;
+		for (int k = 0; k < 3; k++)
+			b.bank.strike(k, 1.f, 0.5f);
+		b.run(12000);
+		b.bank.damp(1);
+		b.run(12000);
+		check(Bank::count(b.c) == 3 && b.loud(1) < 0.001f && b.loud(0) > 0.05f && b.loud(2) > 0.05f, f("with a chord at V/OCT each string has its own damper: the second is stopped (%.5f) and the others ring on (%.3f, %.3f)", b.loud(1), b.loud(0), b.loud(2)));
+		// and with NOTES off there are no dampers at all
+		NoteBench off;
+		off.c.notes = false;
+		off.c.channels = 3;
+		for (int k = 0; k < 3; k++) {
+			off.c.pitch[k] = b.c.pitch[k];
+			off.bank.strike(k, 1.f, 0.5f);
+		}
+		off.run(12000);
+		off.bank.damp(1);
+		off.run(12000);
+		check(!off.bank.isDamped(1) && off.loud(1) > 0.05f, f("with NOTES off nothing is damped (%.3f)", off.loud(1)));
+	}
+	{
+		// Anything at all.
+		NoteBench b;
+		Rng dice;
+		dice.seed(77u);
+		for (int round = 0; round < 4000; round++) {
+			float roll = 0.5f + 0.5f * dice.bipolar();
+			b.c.notes = dice.bipolar() > -0.8f;
+			b.c.channels = roll < 0.7f ? 1 : 1 + (int) (8.f * (0.5f + 0.5f * dice.bipolar()));
+			b.c.trig = dice.bipolar() > -0.5f;
+			b.c.place = std::max(0.f, dice.bipolar());
+			b.c.decay = 0.5f + 0.5f * dice.bipolar();
+			b.c.bow = std::max(0.f, dice.bipolar() - 0.5f);
+			b.c.tune = 3.f * dice.bipolar();
+			for (int k = 0; k < 8; k++)
+				b.c.pitch[k] = 6.f * dice.bipolar();
+			if (dice.bipolar() > 0.f)
+				b.bank.strikeNote(b.c, 0.5f + 0.5f * dice.bipolar(), 0.5f + 0.5f * dice.bipolar());
+			if (dice.bipolar() > 0.f)
+				b.bank.strike((int) (4.f + 4.f * dice.bipolar()), 1.f, 0.5f + 0.5f * dice.bipolar(), b.c.place);
+			if (dice.bipolar() > 0.f)
+				b.bank.damp((int) (4.f + 5.f * dice.bipolar()));
+			b.run(1 + (int) (300.f * (0.5f + 0.5f * dice.bipolar())), 0.2f * dice.bipolar());
+		}
+		check(b.finite && b.most <= OUT_CEILING + 1.f, f("four thousand rounds of notes, chords, dampers and places at random: nothing but sound, never over %.2f", b.most));
+	}
+}
+
+// ---------------------------------------------------------------- main
+
 int main() {
 	RUN(mappings);
 	RUN(shapes);
@@ -1583,5 +2061,9 @@ int main() {
 	RUN(overtones);
 	RUN(bow);
 	RUN(prepared);
+	RUN(short_low_rings);
+	RUN(place);
+	RUN(notes_ring_over_each_other);
+	RUN(notes_are_damped);
 	return report();
 }

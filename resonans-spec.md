@@ -319,9 +319,96 @@ the third to the right; with several notes, fanned from the first on the left
 to the last on the right. Each resonator also hears more of the input on the
 side it sits. Rack's bypass passes IN straight to OUT.
 
+**NOTES and PLACE** (asked for on 2026-12-25: "allow it to just play
+single notes as well as the chords it does now, a toggle switch between the
+two modes perhaps? At the moment it's great at making harpsichord sounds
+but not much piano or guitar like"). Single notes could already be played
+(CHORD's Unison is three strings on one note, and several channels at V/OCT
+are a string each), so a switch alone would have changed little. What made
+it a harpsichord was three other things, which I put to the user and was
+told to build: every string was moved to each new note, so a line could not
+ring over itself; nothing damped a string; and the strike had no place on
+the string.
+
+*NOTES*, a latch beside CHORD. With none or one channel at V/OCT there are
+then eight strings, and each strike takes one:
+
+- a note that is still ringing (within five cents or so) is struck again on
+  its own string;
+- otherwise the next string that is silent, starting with the one last used,
+  so a slow line stays on one string;
+- or, with all eight ringing, the quietest gives way.
+
+The string keeps the pitch it was struck at. It listens to V/OCT for 2 ms
+after the trigger, for a pitch that comes through a quantiser or a cable or
+two later than its gate, and then no longer. TUNE still moves strings that
+are ringing; DETUNE puts the strings after the first sharp and flat by
+turns, as it does with a chord at V/OCT. Only the string last struck is
+bowed and hears what comes in. With nothing at TRIG that one string follows
+V/OCT. A string is as loud as it is by itself (the chord's three are each
+1/sqrt 3), so one note peaks at a little over half of what a chord's strike
+does. Switched on with a chord ringing, the chord's strings stay where they
+are; switched off, the strings that are not the chord's ring out.
+
+*Damping.* In NOTES a trigger that has been up for 20 ms or more is a gate,
+and when it ends its string is damped: DECAY is taken as 0.15 s (60 dB) for
+that string, unless DECAY is already shorter, until it is next struck. With
+one note at V/OCT the gate damps the string it struck; with several, each
+channel of TRIG damps its own string, and one gate for all damps all. With
+NOTES off nothing is damped, so patches made before are as they were. The
+20 ms and the 0.15 s are mine and untuned.
+
+*PLACE*, a knob beside STRIKE, in either mode. A string struck a share of
+the way along gets the strike and then, once it has been to the near end
+and back, the same again upside down: the strike less itself, later by that
+share of a period. Every harmonic with a still point at that place is then
+missing. The knob runs from a sixteenth of the way along to the middle, an
+eighth and a quarter at its thirds; at nothing the strike is exactly as it
+was, and the first eighth of the knob brings the place in. From the middle
+to a sixth of the way the note itself is kept as loud as it was; nearer the
+end than that it thins, as a string plucked by the bridge does. It is on
+the strike only, not the bow nor what comes in, and it does not change the
+pitch.
+
+Measured (in the tests, at 44.1, 48 and 96 kHz, C3, a soft click): a
+quarter of the way along, the fourth and eighth harmonics are under a
+twentieth and a twelfth of what they were and the note within 3%; in the
+middle the second, fourth and sixth are under 3%, 5% and 8%; an eighth of
+the way, the eighth is gone, the note is 0.77 of what it was and the fourth
+doubled; and the ring is within half a cent of the pitch. In Rack: struck
+in the middle, the octave above the note measures nothing where it was
+0.055 V; a gate's string falls from 0.77 V to 0.0001 V a fifth of a second
+after the gate ends, and a trigger's rings on.
+
+What this does not do: a piano's stiff strings (harmonics stretched sharp),
+its three strings to a note beating against each other, a sounding board, a
+guitar's body, or a pedal. HOLD is not a pedal: it keeps the ring but shuts
+the strikes out.
+
+**A fault found on the way** (it was there before, since the first
+version). For a low note with DECAY short, a ring all but gone after one
+trip round the string, the search for the string's length could run off and
+settle on two samples, with a loop that gave back nearly twice what it was
+given. Standing still that made a click with no pitch; and a pitch moved in
+and out of such notes flung the string's length about until what came out
+was not a number, which a noisy V/OCT with DECAY low could have reached.
+Now, when the search ends more than a quarter of a period from where it
+began, the period itself is used (less what the low-pass holds up) and the
+loop keeps only what DECAY says. And nothing absurd is ever written into a
+string: should it happen, the string starts clean. Checked by a scan run
+once and not kept in the tests (every fiftieth of an octave from C0 to C8,
+every hundredth of DECAY, three settings each of DAMP either way, three
+sample rates: 1,093,527 strings): 25,407 were the wrong length, most of
+them two samples long with a loop near two; now 224 are about a quarter
+short, every one a ring that dies within a trip with a loop that gives back
+under a tenth, and none is otherwise wrong. In the tests: the strike of
+such a note is heard a period on and not before, and eight strings each
+flung to a new pitch and DECAY every three milliseconds, six thousand
+times, give numbers under the ceiling.
+
 ## Tests
 
-`test/test_resonans.cpp`, 1416 checks:
+`test/test_resonans.cpp`, 1485 checks:
 
 - Pitch, as above, and the measuring itself checked against notes known to be off.
 - Harmonics in tune with the note; nothing ringing under it.
@@ -346,7 +433,18 @@ side it sits. Rack's bypass passes IN straight to OUT.
   still in tune; the rattle not repeating; a bowed buzz going on; nothing
   growing; everything at full at once.
 
-And an in-Rack self-test of the jacks (43 checks), as for the other modules.
+- Short low rings: the strike heard a period on and not before; a pitch
+  flung about.
+- PLACE: nothing changed at nothing; the harmonics missing at a quarter, an
+  eighth and the middle; brought in by degrees; in tune; a pluck; every
+  shape, place and pitch.
+- NOTES: strings taken in turn and keeping their notes, in tune; the same
+  note on its own string; the quietest giving way; a late pitch; with
+  nothing at TRIG; the bow; TUNE and DETUNE; into the mode and out of it;
+  how loud. Damping: the fall, a restrike, a short DECAY, a chord at V/OCT,
+  nothing damped with NOTES off; four thousand rounds of everything.
+
+And an in-Rack self-test of the jacks (58 checks), as for the other modules.
 
 ## Later, not in the first version
 
@@ -376,6 +474,13 @@ And an in-Rack self-test of the jacks (43 checks), as for the other modules.
    in in step with the string.
 9. **A mute** was the third preparation proposed. It is left out: it would do
    what DECAY and DAMP already do.
+10. **NOTES:** eight strings and how one is chosen; a note as loud as a
+    string by itself; 20 ms to tell a gate from a trigger; 0.15 s for a
+    damped string, the same for low notes and high (a piano's low dampers
+    are slower); whether damping should also be had with NOTES off.
+11. **PLACE:** its range, that the note is kept as loud from the middle to
+    a sixth of the way and thins beyond, and that it has no CV.
+12. **What a piano or guitar still wants:** stiffness, a body, a pedal.
 
 ## Notes
 

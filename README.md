@@ -249,6 +249,7 @@ Each knob in the three rows has its jack directly underneath it.
 |---|---|
 | TUNE, and V/OCT under it | The pitch of the first string, ±3 octaves around C4; 0 V at V/OCT is C4 |
 | CHORD | Where the second and third strings sit above the first: Unison, Octaves, Fifths, Fourths, Major, Minor, Sus 2, Sus 4, Seventh, Minor 7th, Diminished or Cluster. The name is shown in red; 10 V at its jack steps through the whole list |
+| NOTES | Off, a note at V/OCT is three strings in the chord, and every string moves to each new note. On, it plays single notes as a piano or a guitar does: each strike takes a string of its own (there are eight), which keeps the note it was struck at, so a line rings over itself. A note still ringing is struck again on its own string; otherwise the next silent string is taken, or the quietest if all eight are ringing. A gate at TRIG held for more than 20 ms damps its string when it ends, in about a seventh of a second; a short trigger leaves it to ring for as long as DECAY says. CHORD is then not used, and the panel shows `8 STRINGS` in its place |
 | DETUNE | Pulls the second string sharp and the third flat, up to 50 cents |
 | DECAY | How long a ring lasts: the time to fall by 60 dB, from 50 ms to 30 s, the same for low notes and high. At full it never dies |
 | DAMP | Which part of the ring dies first. In the middle, none. To the left the top dies first: bright and wiry to dull and soft. To the right the note itself dies first and leaves its fourth harmonic, two octaves up, ringing in tune |
@@ -256,6 +257,7 @@ Each knob in the three rows has its jack directly underneath it.
 | RUST | Keeps only so many steps of each period (64 down to 3) and so many bits (14 down to 6). The steps are tied to the pitch, so what they add is in tune |
 | MIX | Dry to wet |
 | STRIKE, and TRIG and VEL under it | A trigger at TRIG strikes the strings; its height is how hard (10 V is full). With a cable at VEL, that says how hard instead, 0 to 10 V, read as the trigger rises, and the trigger's height no longer counts: so a gate and a velocity from a keyboard, a sequencer or Folm play it. A softer strike is duller as well as quieter, as a hammer that meets the string slowly stays on it longer: the note itself is as loud as the strike is hard, and what lies above it falls further (at half strength the eighth harmonic is some 9 dB further down than the note). A full strike is as it always was, and a thump, being as dull as a strike gets, is only quieter. The knob is the sound of the strike: a dull thump, through a click, to a period of noise (a pluck) |
+| PLACE | Where on the string it is struck, from a sixteenth of the way along to the middle. A string struck part-way along has none of the harmonics that are still at that place: a quarter of the way along, no fourth or eighth; in the middle, no even ones at all, which is hollow and round; near the end, thin and bright. Fully left it is nowhere in particular, and the strike is as it always was; the first eighth of the knob brings the place in |
 | BOW | Keeps the strings sounding, this loud, with no strike and nothing coming in: it swells in a fraction of a second, holds, and when it is turned down the ring dies as DECAY says. STRIKE sets its sound: a thump is flute-like, a click reedy, noise breathy. An envelope at its jack plays swells |
 | PREPARE | Puts something on the strings. To the left, a bridge they buzz against: the louder the ring, the higher the buzz, and it falls as the ring dies until the strings no longer reach. To the right, something loose lying on them, which the strings throw off and which knocks them where it lands: a rattle that only speaks when the ring is loud enough. What it is doing is shown in red |
 | HOLD, and GATE under it | Keeps what is ringing and shuts the way in, strikes included |
@@ -263,6 +265,8 @@ Each knob in the three rows has its jack directly underneath it.
 | The row of lights | One for each string, the first on the left |
 
 With two or more channels at V/OCT there is one string for each (up to eight), at that channel's own pitch, so a chord from a sequencer or keyboard is heard exactly; CHORD is then not used, and the panel shows the number of notes in its place. A polyphonic TRIG cable strikes each string by its own channel, and a polyphonic VEL cable says how hard for each by its own; one channel at VEL is for all of them. Folm's V/OCT, GATE and VEL into V/OCT, TRIG and VEL play the strings as a hand would, each note as hard as it was struck.
+
+With NOTES on and a chord at V/OCT the strings are one for each channel as before, and each is damped when its own gate ends (or all of them, with one gate for all): so Folm's GATE holds each note for as long as its finger does. With NOTES on and nothing at TRIG, the one string follows V/OCT, for sound played through it and for the bow; the bow, and what comes in, go only to the string last struck. A pitch that arrives up to 2 ms after its trigger still belongs to that note.
 
 A bowed string is at exactly the pitch asked for, like a struck one. The buzz and the rattle wear a ring down while they sound, as they would a real string; the bow, or HOLD, keeps it up.
 
@@ -489,10 +493,6 @@ The module's menu sets how many channels the notes are given, 1 to 8 (with 1 eve
 
 Nobody has heard a voice played by it yet, and none of its amounts has been tuned by ear. What it is modelled on (measurements of pianists, mostly), what was measured of it and what is still open are in `folm-spec.md`.
 
-## Layout
-
-| Path | Contents |
-|---|---|
 ## Bede: rhythm reckoner
 
 The plugin's thirteenth module is a source of rhythms, 16 HP wide, with no knobs. Each day has its own set of four related rhythms, worked out from the calendar by arithmetic and not by dice: tomorrow's are different, and anyone with the module has the same ones on the same day. It makes gates for other modules to sound and no sound of its own. (Bede, who died in 735, wrote *The Reckoning of Time* at Jarrow; its fifteenth chapter is the only account there is of the months the English kept before they were Christian, and the rest of it is how to reckon the week, the moon and the year. Those are the numbers used here.)
@@ -540,6 +540,10 @@ A patch keeps whether a day is held and which. A patch that follows today sounds
 
 Nobody has heard it play anything yet. The wish for it came from a hardware module that gives a rhythm for the day from a random generator seeded by the date; nothing of that module is used here, and there is nothing random in this one. The reckoning, where it departs from Bede, and what is still open are in `bede-spec.md`.
 
+## Layout
+
+| Path | Contents |
+|---|---|
 | `src/core/` | Song model, cell helpers (`SongEdit.hpp`), compiler, playback engine, JSON. No Rack dependencies; unit-tested in `test/`. |
 | `src/core/DefaultSong.hpp` | The blank starting song and the example song |
 | `src/Movements.*` | The Rack module: I/O, transport, hand-off between UI and audio threads, save/load |

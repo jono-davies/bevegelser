@@ -13,6 +13,7 @@ struct Resonans : Module {
 		TUNE_PARAM, CHORD_PARAM, DETUNE_PARAM, DECAY_PARAM,
 		DAMP_PARAM, DRIVE_PARAM, RUST_PARAM, MIX_PARAM,
 		STRIKE_PARAM, SPREAD_PARAM, HOLD_PARAM, BOW_PARAM, PREPARE_PARAM,
+		NOTES_PARAM, PLACE_PARAM,
 		PARAMS_LEN
 	};
 	enum InputId {
@@ -22,7 +23,7 @@ struct Resonans : Module {
 		INPUTS_LEN
 	};
 	enum OutputId { LEFT_OUTPUT, RIGHT_OUTPUT, OUTPUTS_LEN }; // LEFT_OUTPUT is mono when R is not used
-	enum LightId { ENUMS(RING_LIGHT, MAX_RESONATORS), HOLD_LIGHT, LIGHTS_LEN };
+	enum LightId { ENUMS(RING_LIGHT, MAX_RESONATORS), HOLD_LIGHT, NOTES_LIGHT, LIGHTS_LEN };
 
 	struct DecayQuantity : ParamQuantity {
 		std::string getDisplayValueString() override {
@@ -73,8 +74,22 @@ struct Resonans : Module {
 		}
 	};
 
+	struct PlaceQuantity : ParamQuantity {
+		std::string getDisplayValueString() override {
+			float v = getValue();
+			if (v <= 0.f)
+				return "nowhere in particular";
+			std::string where = string::f("%.0f%% of the way along the string", 100.f * placeShare(v));
+			return placeDepth(v) < 1.f ? where + string::f(", %.0f%% heard", 100.f * placeDepth(v)) : where;
+		}
+	};
+
 	Bank bank;
 	dsp::SchmittTrigger strikes[MAX_RESONATORS];
+	// NOTES: how long each trigger has been up, to tell a gate from a trigger.
+	int heldFor[MAX_RESONATORS] = {};
+	bool wasHigh[MAX_RESONATORS] = {};
+	bool notesShown = false; // one note at V/OCT in NOTES: a string for each strike
 	float rate = 0.f;
 	int lightDivider = 0;
 	int count = CHORD_RESONATORS; // how many resonators are in use, for the panel
@@ -106,7 +121,10 @@ struct Resonans : Module {
 		configInput(LEFT_INPUT, "Left, or mono");
 		configInput(RIGHT_INPUT, "Right");
 		configInput(VOCT_INPUT, "1 V/oct pitch. With several channels, one resonator for each (up to 8)");
-		configInput(STRIKE_INPUT, "Strike trigger: its height is how hard (10 V is full), unless VEL says. Polyphonic: one for each resonator");
+		configInput(STRIKE_INPUT, "Strike trigger: its height is how hard (10 V is full), unless VEL says. Polyphonic: one for each resonator. In NOTES, a gate held for more than 20 ms damps its string when it ends");
+		configSwitch(NOTES_PARAM, 0.f, 1.f, 0.f, "Notes",
+			{"Off: with one note at V/OCT, three strings in the chord, all moved to each new note", "On: each strike takes a string of its own, which keeps its note, and a gate at TRIG damps its string when it ends"});
+		configParam<PlaceQuantity>(PLACE_PARAM, 0.f, 1.f, 0.f, "Place: where on the string it is struck");
 		configInput(VEL_INPUT, "Velocity, 0 to 10 V: how hard a strike is, read as the trigger rises, in place of its height. Polyphonic: one for each resonator");
 		configInput(HOLD_INPUT, "Hold gate");
 		configInput(CHORD_INPUT, "Chord CV (10 V steps through the whole list)");
@@ -165,6 +183,10 @@ struct Resonans : Module {
 		c.rust = knob(RUST_PARAM, RUST_INPUT);
 		c.mix = knob(MIX_PARAM, MIX_INPUT);
 		c.hold = params[HOLD_PARAM].getValue() > 0.5f || inputs[HOLD_INPUT].getVoltage() >= 1.f;
+		c.notes = params[NOTES_PARAM].getValue() > 0.5f;
+		c.tune = tune;
+		c.trig = inputs[STRIKE_INPUT].isConnected();
+		c.place = params[PLACE_PARAM].getValue();
 		// Stereo only when both outputs are used; either one alone carries everything.
 		bool stereo = outputs[LEFT_OUTPUT].isConnected() && outputs[RIGHT_OUTPUT].isConnected();
 		c.spread = stereo ? params[SPREAD_PARAM].getValue() : 0.f;
@@ -180,19 +202,43 @@ struct Resonans : Module {
 				float v = vels == 0 ? trigger : (vels == 1 ? inputs[VEL_INPUT].getVoltage() : (k < vels ? inputs[VEL_INPUT].getVoltage(k) : 0.f));
 				return std::isfinite(v) ? clamp(v * 0.1f, 0.f, 1.f) : 0.f;
 			};
-			if (cables >= 2) {
+			// NOTES: whether trigger k was a gate (up for 20 ms or more)
+			// and has just ended, which damps what it struck. A trigger
+			// shorter than that leaves the string to ring.
+			const int gate = (int) (0.02f * args.sampleRate);
+			auto ended = [&](int k) {
+				bool high = strikes[k].isHigh();
+				bool fell = wasHigh[k] && !high && heldFor[k] >= gate;
+				heldFor[k] = high ? std::min(heldFor[k] + 1, 1 << 30) : 0;
+				wasHigh[k] = high;
+				return fell && c.notes;
+			};
+			if (c.notes && c.channels < 2) {
+				// One note at V/OCT: each strike takes a string of its own.
+				float v = inputs[STRIKE_INPUT].getVoltage();
+				if (strikes[0].process(v, 0.1f, 1.f))
+					bank.strikeNote(c, hard(0, v), shape);
+				if (ended(0))
+					bank.damp(bank.current());
+			}
+			else if (cables >= 2) {
 				// One trigger for each resonator.
 				for (int k = 0; k < MAX_RESONATORS; k++) {
 					float v = k < cables ? inputs[STRIKE_INPUT].getVoltage(k) : 0.f;
 					if (strikes[k].process(v, 0.1f, 1.f) && k < n)
-						bank.strike(k, hard(k, v), shape);
+						bank.strike(k, hard(k, v), shape, c.place);
+					if (ended(k))
+						bank.damp(k);
 				}
 			}
 			else {
 				float v = inputs[STRIKE_INPUT].getVoltage();
 				if (strikes[0].process(v, 0.1f, 1.f))
 					for (int k = 0; k < n; k++)
-						bank.strike(k, hard(k, v), shape);
+						bank.strike(k, hard(k, v), shape, c.place);
+				if (ended(0))
+					for (int k = 0; k < n; k++)
+						bank.damp(k);
 			}
 		}
 
@@ -209,7 +255,9 @@ struct Resonans : Module {
 			lightDivider = 0;
 			count = n;
 			chordShown = c.chord;
-			chordUsed = c.channels < 2;
+			chordUsed = c.channels < 2 && !c.notes;
+			notesShown = c.channels < 2 && c.notes;
+			lights[NOTES_LIGHT].setBrightness(c.notes ? 1.f : 0.f);
 			prepareShown = prepare < 0.f ? -1 : (prepare > 0.f ? 1 : 0);
 			for (int k = 0; k < MAX_RESONATORS; k++)
 				lights[RING_LIGHT + k].setBrightness(clamp(bank.resonators[k].level * 1.5f, 0.f, 1.f));
@@ -237,7 +285,8 @@ const float COL[4] = {39.f, 103.f, 167.f, 231.f};
 const float KNOB_Y[3] = {66.f, 154.f, 246.f};
 const float JACK_Y[3] = {105.f, 193.f, 283.f};
 const float ROW_IO = 346.f;
-const float VEL_X = 71.f; // beside TRIG, in the third band
+const float VEL_X = 71.f; // beside TRIG, in the third band, with PLACE over it
+const float NOTES_X = 71.f; // between TUNE and CHORD
 const float IN_L_X = 27.f, IN_R_X = 63.f, SPREAD_X = 101.f, LOGO_X = 146.f, OUT_L_X = 203.f, OUT_R_X = 243.f;
 // A light for each string, in a row over the logo.
 const float RING_Y = 314.f, RING_PITCH = 7.f;
@@ -310,9 +359,9 @@ struct ResonansLabels : TransparentWidget {
 		nvgTextLetterSpacing(vg, 1.5f);
 		nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_BASELINE);
 		static const struct { float x, y; const char* text; } names[] = {
-			{COL[0], KNOB_Y[0] - 23.f, "TUNE"}, {COL[1], KNOB_Y[0] - 23.f, "CHORD"}, {COL[2], KNOB_Y[0] - 23.f, "DETUNE"}, {COL[3], KNOB_Y[0] - 23.f, "DECAY"},
+			{COL[0], KNOB_Y[0] - 23.f, "TUNE"}, {NOTES_X, KNOB_Y[0] - 23.f, "NOTES"}, {COL[1], KNOB_Y[0] - 23.f, "CHORD"}, {COL[2], KNOB_Y[0] - 23.f, "DETUNE"}, {COL[3], KNOB_Y[0] - 23.f, "DECAY"},
 			{COL[0], KNOB_Y[1] - 23.f, "DAMP"}, {COL[1], KNOB_Y[1] - 23.f, "DRIVE"}, {COL[2], KNOB_Y[1] - 23.f, "RUST"}, {COL[3], KNOB_Y[1] - 23.f, "MIX"},
-			{COL[0], KNOB_Y[2] - 21.f, "STRIKE"}, {COL[1], KNOB_Y[2] - 21.f, "BOW"}, {COL[2], KNOB_Y[2] - 21.f, "PREPARE"}, {COL[3], KNOB_Y[2] - 21.f, "HOLD"},
+			{COL[0], KNOB_Y[2] - 21.f, "STRIKE"}, {VEL_X, KNOB_Y[2] - 21.f, "PLACE"}, {COL[1], KNOB_Y[2] - 21.f, "BOW"}, {COL[2], KNOB_Y[2] - 21.f, "PREPARE"}, {COL[3], KNOB_Y[2] - 21.f, "HOLD"},
 			{COL[0], JACK_Y[0] - 16.f, "V/OCT"},
 			{COL[0], JACK_Y[2] - 16.f, "TRIG"}, {VEL_X, JACK_Y[2] - 16.f, "VEL"}, {COL[3], JACK_Y[2] - 16.f, "GATE"},
 			{IN_L_X, ROW_IO - 17.5f, "IN L"}, {IN_R_X, ROW_IO - 17.5f, "IN R"}, {SPREAD_X, ROW_IO - 17.5f, "SPREAD"},
@@ -342,17 +391,19 @@ struct ResonansLabels : TransparentWidget {
 		// The chord, in red where the other jacks say CV. With several notes
 		// at V/OCT it is not used: then how many resonators there are.
 		int chord = 2;
-		bool used = true;
+		bool used = true, strings = false;
 		int count = CHORD_RESONATORS;
 		if (module) {
 			chord = module->chordShown;
 			used = module->chordUsed;
+			strings = module->notesShown;
 			count = module->count;
 		}
 		nvgFillColor(vg, blood);
 		nvgFontSize(vg, 6.4f);
 		nvgTextLetterSpacing(vg, 1.2f);
-		std::string shown = used ? upper(chordName(chord)) : string::f("%d NOTES", count);
+		// (In NOTES, with one note at V/OCT: how many strings a line is shared among.)
+		std::string shown = used ? upper(chordName(chord)) : (strings ? string::f("%d STRINGS", count) : string::f("%d NOTES", count));
 		nvgText(vg, COL[1] + 0.6f, JACK_Y[0] - 16.f, shown.c_str(), NULL);
 		// And what PREPARE has put on the strings.
 		if (prepared != 0)
@@ -399,6 +450,10 @@ struct ResonansWidget : ModuleWidget {
 		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(COL[0], KNOB_Y[2]), module, Resonans::STRIKE_PARAM));
 		addInput(createInputCentered<PJ301MPort>(Vec(COL[0], JACK_Y[2]), module, Resonans::STRIKE_INPUT));
 		addInput(createInputCentered<PJ301MPort>(Vec(VEL_X, JACK_Y[2]), module, Resonans::VEL_INPUT));
+		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(VEL_X, KNOB_Y[2]), module, Resonans::PLACE_PARAM));
+		// NOTES, beside CHORD, which it takes the place of.
+		addParam(createLightParamCentered<VCVLightLatch<MediumSimpleLight<TRBoneLight<>>>>(Vec(NOTES_X, KNOB_Y[0]), module,
+			Resonans::NOTES_PARAM, Resonans::NOTES_LIGHT));
 		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(COL[1], KNOB_Y[2]), module, Resonans::BOW_PARAM));
 		addInput(createInputCentered<PJ301MPort>(Vec(COL[1], JACK_Y[2]), module, Resonans::BOW_INPUT));
 		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(COL[2], KNOB_Y[2]), module, Resonans::PREPARE_PARAM));
@@ -882,6 +937,149 @@ struct ResonansWidget : ModuleWidget {
 			}
 			unplug(Resonans::VEL_INPUT);
 			m->onReset();
+		}
+
+		// NOTES: a line of notes rings over itself, a gate damps its string,
+		// and PLACE is where the string is struck.
+		{
+			auto fresh = [&]() {
+				for (int i = 0; i < Resonans::INPUTS_LEN; i++)
+					unplug(i);
+				for (int i = 0; i < Resonans::PARAMS_LEN; i++)
+					m->params[i].setValue(m->paramQuantities[i]->getDefaultValue());
+				set(Resonans::MIX_PARAM, 1.f);
+				set(Resonans::TUNE_PARAM, 0.f);
+				set(Resonans::CHORD_PARAM, 0.f);
+				set(Resonans::DECAY_PARAM, 0.8f);
+				m->onReset();
+				plug(Resonans::VOCT_INPUT, 0.f);
+				plug(Resonans::STRIKE_INPUT, 0.f);
+				run(256);
+			};
+			auto awake = [&]() {
+				int n = 0;
+				for (int k = 0; k < MAX_RESONATORS; k++)
+					n += !m->bank.resonators[k].asleep();
+				return n;
+			};
+			static const float line[3] = {0.f, 4.f / 12.f, 7.f / 12.f};
+			// with NOTES off, as it was
+			fresh();
+			for (float note : line) {
+				plug(Resonans::VOCT_INPUT, note);
+				strike(10.f);
+				run(4800);
+			}
+			bool dragged = awake() == 3;
+			for (int k = 0; k < 3; k++)
+				dragged = dragged && std::fabs(m->bank.resonators[k].pitchNow - line[2]) < 1e-4f;
+			check(dragged && m->lights[Resonans::NOTES_LIGHT].getBrightness() == 0.f && m->chordUsed && !m->notesShown, "with NOTES off three notes one after another leave three strings, all at the last note, as before");
+			// and on
+			fresh();
+			set(Resonans::NOTES_PARAM, 1.f);
+			for (float note : line) {
+				plug(Resonans::VOCT_INPUT, note);
+				strike(10.f);
+				run(4800);
+			}
+			int found = 0;
+			for (float note : line)
+				for (int k = 0; k < MAX_RESONATORS; k++)
+					found += !m->bank.resonators[k].asleep() && std::fabs(m->bank.resonators[k].pitchNow - note) < 1e-4f;
+			check(awake() == 3 && found == 3 && m->count == 8 && m->notesShown && !m->chordUsed && m->lights[Resonans::NOTES_LIGHT].getBrightness() == 1.f,
+				string::f("with NOTES on each takes a string of its own and keeps its note: %d strings ringing, at the three notes; the panel says 8 STRINGS", awake()));
+			plug(Resonans::VOCT_INPUT, line[0]);
+			strike(10.f);
+			run(4800);
+			check(awake() == 3, "the first note again is struck on its own string");
+			// the pitch a few samples after its trigger
+			fresh();
+			set(Resonans::NOTES_PARAM, 1.f);
+			m->inputs[Resonans::STRIKE_INPUT].setVoltage(10.f);
+			run(5);
+			plug(Resonans::VOCT_INPUT, 1.f);
+			run(43);
+			m->inputs[Resonans::STRIKE_INPUT].setVoltage(0.f);
+			run(4800);
+			h = run(24000);
+			check(awake() == 1 && std::fabs(cents(h.hz, 523.2511)) < 3.0, string::f("a pitch that comes five samples after its trigger is that note's (%.2f cents from C5)", cents(h.hz, 523.2511)));
+			plug(Resonans::VOCT_INPUT, 0.f);
+			run(4800);
+			h = run(24000);
+			check(std::fabs(cents(h.hz, 523.2511)) < 3.0, "and V/OCT moving afterwards does not move the string");
+
+			// a gate damps; a trigger does not
+			fresh();
+			set(Resonans::NOTES_PARAM, 1.f);
+			m->inputs[Resonans::STRIKE_INPUT].setVoltage(10.f);
+			run(9600);
+			const float held = run(2400).peak;
+			m->inputs[Resonans::STRIKE_INPUT].setVoltage(0.f);
+			run(9600);
+			const float let = run(2400).peak;
+			fresh();
+			set(Resonans::NOTES_PARAM, 1.f);
+			strike(10.f);
+			run(9600 - 48);
+			const float trigHeld = run(2400).peak;
+			run(9600);
+			const float trigLet = run(2400).peak;
+			check(held > 0.3f && let < 0.01f * held, string::f("a gate at TRIG: the string rings while it is up (%.2f V) and is damped when it ends (%.4f V a fifth of a second on)", held, let));
+			check(trigLet > 0.5f * trigHeld, string::f("a trigger leaves it ringing (%.2f V, then %.2f V)", trigHeld, trigLet));
+			// with NOTES off a gate damps nothing
+			fresh();
+			m->inputs[Resonans::STRIKE_INPUT].setVoltage(10.f);
+			run(12000);
+			m->inputs[Resonans::STRIKE_INPUT].setVoltage(0.f);
+			const float offHeld = run(2400).peak;
+			run(9600);
+			const float offLet = run(2400).peak;
+			check(offLet > 0.5f * offHeld, string::f("with NOTES off a gate's end damps nothing (%.2f V, then %.2f V)", offHeld, offLet));
+
+			// a chord at V/OCT, a gate for each: each damps its own
+			fresh();
+			set(Resonans::NOTES_PARAM, 1.f);
+			m->inputs[Resonans::VOCT_INPUT].channels = 3;
+			m->inputs[Resonans::STRIKE_INPUT].channels = 3;
+			for (int k = 0; k < 3; k++) {
+				m->inputs[Resonans::VOCT_INPUT].setVoltage(line[k], k);
+				m->inputs[Resonans::STRIKE_INPUT].setVoltage(0.f, k);
+			}
+			run(64);
+			for (int k = 0; k < 3; k++)
+				m->inputs[Resonans::STRIKE_INPUT].setVoltage(10.f, k);
+			run(4800);
+			m->inputs[Resonans::STRIKE_INPUT].setVoltage(0.f, 1);
+			run(48000);
+			const float s0 = m->bank.resonators[0].level, s1 = m->bank.resonators[1].level, s2 = m->bank.resonators[2].level;
+			check(m->count == 3 && !m->notesShown && s1 < 0.002f && s0 > 0.03f && s2 > 0.03f, string::f("with a chord at V/OCT and a gate for each string, the gate that ends damps its own (%.4f) and the others ring on (%.3f, %.3f)", s1, s0, s2));
+			for (int k = 0; k < 3; k++) {
+				m->inputs[Resonans::VOCT_INPUT].setVoltage(0.f, k);
+				m->inputs[Resonans::STRIKE_INPUT].setVoltage(0.f, k);
+			}
+
+			// PLACE: struck in the middle, the octave above the note is gone
+			auto octave = [&](float place) {
+				fresh();
+				set(Resonans::NOTES_PARAM, 1.f);
+				set(Resonans::DAMP_PARAM, 0.f);
+				set(Resonans::PLACE_PARAM, place);
+				strike(2.5f);
+				run(2400);
+				// how much of the left output is at 523.25 Hz, over a tenth of a second
+				double re = 0.0, im = 0.0;
+				for (int i = 0; i < 4800; i++) {
+					m->process(args);
+					args.frame++;
+					double v = m->outputs[Resonans::LEFT_OUTPUT].getVoltage() * (0.5 - 0.5 * std::cos(2.0 * M_PI * (i + 0.5) / 4800.0));
+					re += v * std::cos(2.0 * M_PI * 523.2511 * i / 48000.0);
+					im += v * std::sin(2.0 * M_PI * 523.2511 * i / 48000.0);
+				}
+				return std::sqrt(re * re + im * im) / 1200.0;
+			};
+			const double plain = octave(0.f), middle = octave(1.f);
+			check(plain > 0.01 && middle < 0.05 * plain, string::f("PLACE: struck in the middle of the string the octave above the note is gone (%.4f V of it, against %.4f V struck nowhere in particular)", middle, plain));
+			fresh();
 		}
 
 		// Put everything back as it was found.

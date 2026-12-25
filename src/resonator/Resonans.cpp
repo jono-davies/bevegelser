@@ -112,6 +112,10 @@ float bowLevel(float bow, float drive) {
 	return std::min(1.f, 0.5f * clamp01(bow) * std::pow(driveGain(drive), 0.75f));
 }
 
+float placeShare(float place) { return 0.0625f * std::pow(8.f, clamp01(place)); }
+float placeDepth(float place) { return std::min(1.f, 8.f * clamp01(place)); }
+float dampedDecay() { return std::log(DAMPED_SECONDS / 0.05f) / std::log(600.f); }
+
 float buzzHeight(float buzz) { return 1.2f * std::pow(0.01f / 1.2f, clamp01(buzz)); }
 float rattleHeight(float rattle) { return 0.8f * std::pow(0.02f / 0.8f, clamp01(rattle)); }
 
@@ -147,6 +151,8 @@ void Resonator::setSampleRate(float rate) {
 		size *= 2;
 	buffer.assign(size, 0.f);
 	mask = size - 1;
+	// A strike is never longer than a period of the lowest note.
+	struck.assign((int) std::ceil(rate / pitchHz(LOW_PITCH)) + 8, 0.f);
 	reset();
 }
 
@@ -181,14 +187,15 @@ void Resonator::reset() {
 	stepCount = 0;
 	open = openTarget = 1.f;
 	pending = false;
-	strikeAt = strikeLength = 0;
+	strikeAt = strikeLength = strikeEnd = 0;
 	level = 0.f;
 }
 
-void Resonator::strike(float strength, float shape) {
+void Resonator::strike(float strength, float shape, float place) {
 	pending = true;
 	pendingStrength = std::max(0.f, strength);
 	pendingShape = clamp01(shape);
+	pendingPlace = clamp01(place);
 }
 
 // How much of a rounded pulse is at the note itself, for a pulse this share
@@ -228,7 +235,23 @@ void Resonator::startStrike() {
 	noiseEase = 1.f - std::exp(-(float) (2.0 * PI) * SOFTER_HARMONIC / period);
 	noiseKept = 0.f;
 	strikeLength = noiseMix > 0.f ? std::max(pulseLength, (int) std::ceil(period)) : pulseLength;
+	strikeLength = std::min(strikeLength, (int) struck.size());
 	strikeAt = 0;
+	// PLACE. Struck a share of the way along, the string gets the strike and
+	// then, once it has been to the near end and back, the same upside down:
+	// so every harmonic that has a still point at that place is missing, the
+	// fourth and eighth for a quarter of the way along, all the even ones in
+	// the middle. From the middle to a sixth of the way the note itself is
+	// kept as loud as it was; nearer the end than that it thins, as it does.
+	placeMix = placeDepth(pendingPlace);
+	strikeEnd = strikeLength;
+	if (placeMix > 0.f) {
+		placeDelay = std::max(1.f, placeShare(pendingPlace) * period);
+		double turn = 2.0 * PI * placeDelay / period;
+		double atNote = std::sqrt(1.0 + placeMix * placeMix - 2.0 * placeMix * std::cos(turn));
+		placeScale = (float) (1.0 / std::max(1.0, atNote));
+		strikeEnd = strikeLength + (int) std::ceil(placeDelay) + 1;
+	}
 }
 
 namespace {
@@ -359,6 +382,7 @@ void Resonator::update(const Tone& tone) {
 		Complex back = std::polar(std::exp(grow), -w);
 		Complex low = lowPart * (1.0 + back) / (1.0 - (1.0 - 2.0 * lowPart) * back);
 		double want = period * (1.0 + std::arg(low) / (2.0 * PI));
+		const double first = std::min(std::max(want, least), most);
 		Complex round(1.0, 0.0);
 		for (int pass = 0; pass < 12; pass++) {
 			want = std::min(std::max(want, least), most);
@@ -369,8 +393,15 @@ void Resonator::update(const Tone& tone) {
 			want += off / w;
 		}
 		want = std::min(std::max(want, least), most);
+		// A ring that is all but gone after one trip round (a low note with
+		// DECAY short) is hardly a note dying at a rate, and for it that
+		// search can run off to a length that is nothing like the period.
+		// Then the period itself is used, less what the low-pass holds up,
+		// and the loop keeps only what DECAY says: such a ring is over
+		// before its pitch could be heard to be a hair out.
+		bool lost = std::fabs(want - first) > 0.25 * period;
 		double size = std::abs(round);
-		if (leaning > 0.0) {
+		if (leaning > 0.0 && !lost) {
 			// The loop no longer loses least at the note itself. Find the
 			// harmonic it does lose least at, put that one exactly in tune,
 			// and set the gain by it: DECAY is then how long the last of the
@@ -396,6 +427,12 @@ void Resonator::update(const Tone& tone) {
 			size = 0.0;
 			for (int n = 1; n <= last && w * n < 0.9 * PI; n++)
 				size = std::max(size, std::abs(roundAt(n, want)));
+			lost = std::fabs(want - first) > 0.25 * period;
+		}
+		if (lost) {
+			want = first;
+			// (DAMP's other way can as much as double what goes round.)
+			size = (1.0 + leaning) / std::max(keep, 1e-6);
 		}
 		madeWant = (float) want;
 		lean = (float) leaning;
@@ -676,17 +713,31 @@ float Resonator::process(float in, const Tone& tone) {
 
 	// The exciter
 	float hit = 0.f;
-	if (strikeAt < strikeLength) {
-		float pulse = 0.f;
-		if (strikeAt < pulseLength)
-			pulse = 0.5f - 0.5f * std::cos((float) (2.0 * PI) * ((float) strikeAt + 0.5f) / (float) pulseLength);
-		float noise = 0.f;
-		if (noiseMix > 0.f) {
-			noise = rng.bipolar();
-			noiseKept += (noise - noiseKept) * noiseEase;
-			noise += (noiseKept - noise) * noiseSoft;
+	if (strikeAt < strikeEnd) {
+		if (strikeAt < strikeLength) {
+			float pulse = 0.f;
+			if (strikeAt < pulseLength)
+				pulse = 0.5f - 0.5f * std::cos((float) (2.0 * PI) * ((float) strikeAt + 0.5f) / (float) pulseLength);
+			float noise = 0.f;
+			if (noiseMix > 0.f) {
+				noise = rng.bipolar();
+				noiseKept += (noise - noiseKept) * noiseEase;
+				noise += (noiseKept - noise) * noiseSoft;
+			}
+			hit = strikeLevel * pulse * (1.f - noiseMix) + noiseLevel * noise * noiseMix;
 		}
-		hit = strikeLevel * pulse * (1.f - noiseMix) + noiseLevel * noise * noiseMix;
+		if (placeMix > 0.f) {
+			if (strikeAt < strikeLength)
+				struck[strikeAt] = hit;
+			float back = (float) strikeAt - placeDelay, again = 0.f;
+			if (back >= 0.f) {
+				int whole = (int) back;
+				float a = whole < strikeLength ? struck[whole] : 0.f;
+				float b = whole + 1 < strikeLength ? struck[whole + 1] : 0.f;
+				again = a + (b - a) * (back - (float) whole);
+			}
+			hit = (hit - placeMix * again) * placeScale;
+		}
 		strikeAt++;
 	}
 	bowPhase += perTrip;
@@ -719,6 +770,17 @@ float Resonator::process(float in, const Tone& tone) {
 	// that repeats every period has no average over one, so the note and its
 	// harmonics are untouched, and anything steady is taken out.
 	float write = feed + loop * y - (float) (sum / delay);
+	// Nothing absurd is ever let round: should the sum of what is in the
+	// delay have been thrown out by a pitch flung about, start it clean.
+	if (!(std::fabs(write) < 1e6f)) {
+		std::fill(buffer.begin(), buffer.end(), 0.f);
+		lowState = 0.f;
+		sum = 0.0;
+		inState1 = inState2 = 0.f;
+		keptIn = keptOut = meanIn = meanOut = 0.f;
+		write = 0.f;
+		x = 0.f;
+	}
 	buffer[at] = write;
 	at = (at + 1) & mask;
 	sum += (double) write - (double) x * (1.0 - moved);
@@ -728,7 +790,7 @@ float Resonator::process(float in, const Tone& tone) {
 
 	// Once a whole trip round the loop has been silent, with nothing coming
 	// in, the ring is over: clear it out so that silence is exactly silence.
-	if (std::fabs(feed) < SILENCE * 1e-3f && size < SILENCE && strikeAt >= strikeLength) {
+	if (std::fabs(feed) < SILENCE * 1e-3f && size < SILENCE && strikeAt >= strikeEnd) {
 		if (++silent > (int) (delay + leanGap) + 64) {
 			std::fill(buffer.begin(), buffer.end(), 0.f);
 			lowState = 0.f;
@@ -795,10 +857,18 @@ void Bank::reset() {
 	for (Resonator& r : resonators)
 		r.reset();
 	blockLeft = blockRight = 0.f;
+	for (int k = 0; k < MAX_RESONATORS; k++) {
+		held[k] = 0.f;
+		damped[k] = false;
+	}
+	now = follow = 0;
+	singleWas = false;
 }
 
 int Bank::count(const Controls& c) {
-	return c.channels >= 2 ? std::min(c.channels, MAX_RESONATORS) : CHORD_RESONATORS;
+	if (c.channels >= 2)
+		return std::min(c.channels, MAX_RESONATORS);
+	return c.notes ? NOTE_STRINGS : CHORD_RESONATORS;
 }
 
 float Bank::pitchOf(const Controls& c, int k) {
@@ -819,16 +889,84 @@ float Bank::positionOf(int k, int count, bool chord) {
 	return count > 1 ? 2.f * (float) k / (float) (count - 1) - 1.f : 0.f;
 }
 
-void Bank::strike(int k, float strength, float shape) {
+void Bank::strike(int k, float strength, float shape, float where) {
+	if (k >= 0 && k < MAX_RESONATORS) {
+		resonators[k].strike(strength, shape, where);
+		damped[k] = false;
+	}
+}
+
+int Bank::strikeNote(const Controls& c, float strength, float shape) {
+	const float want = c.pitch[0] - c.tune;
+	if (!singleWas) {
+		// The first note in NOTES: the strings of the chord stay where they are.
+		for (int k = 0; k < MAX_RESONATORS; k++)
+			held[k] = want + (float) chordSteps(c.chord, k) / 12.f;
+		now = 0;
+		singleWas = true;
+	}
+	int pick = -1;
+	// A note that is still ringing is struck again on its own string (within
+	// five cents or so: the same key).
+	for (int i = 0; i < NOTE_STRINGS && pick < 0; i++) {
+		int k = (now + i) % NOTE_STRINGS;
+		const Resonator& r = resonators[k];
+		if ((!r.sleeping || r.pending) && std::fabs(held[k] - want) < 0.004f)
+			pick = k;
+	}
+	// Otherwise the next that is silent, the last one used first.
+	for (int i = 0; i < NOTE_STRINGS && pick < 0; i++) {
+		int k = (now + i) % NOTE_STRINGS;
+		if (resonators[k].sleeping && !resonators[k].pending)
+			pick = k;
+	}
+	// And with every string ringing, the quietest gives way.
+	if (pick < 0) {
+		pick = 0;
+		for (int k = 1; k < NOTE_STRINGS; k++)
+			if (resonators[k].level < resonators[pick].level)
+				pick = k;
+	}
+	now = pick;
+	held[now] = want;
+	// The pitch may come a moment after its trigger, through a quantiser or
+	// a cable or two: the string listens for two milliseconds more.
+	follow = (int) (0.002f * sampleRate);
+	strike(now, strength, shape, c.place);
+	return now;
+}
+
+void Bank::damp(int k) {
 	if (k >= 0 && k < MAX_RESONATORS)
-		resonators[k].strike(strength, shape);
+		damped[k] = true;
 }
 
 void Bank::process(float inLeft, float inRight, const Controls& c, float& outLeft, float& outRight) {
 	int n = count(c);
 	bool chord = c.channels < 2;
+	// NOTES, with one note at V/OCT: each string has a pitch of its own.
+	bool single = c.notes && chord;
 	float spread = clamp01(c.spread);
 	float wetLeft = 0.f, wetRight = 0.f;
+
+	if (single) {
+		if (!singleWas) {
+			// The strings of the chord stay where they are.
+			for (int k = 0; k < MAX_RESONATORS; k++)
+				held[k] = c.pitch[0] - c.tune + (float) chordSteps(c.chord, k) / 12.f;
+			now = follow = 0;
+		}
+		if (!c.trig || follow > 0) {
+			held[now] = c.pitch[0] - c.tune;
+			if (follow > 0)
+				follow--;
+		}
+	}
+	singleWas = single;
+	if (!c.notes)
+		for (int k = 0; k < MAX_RESONATORS; k++)
+			damped[k] = false;
+	const float short_ = dampedDecay();
 
 	for (int k = 0; k < MAX_RESONATORS; k++) {
 		Resonator& r = resonators[k];
@@ -846,14 +984,25 @@ void Bank::process(float inLeft, float inRight, const Controls& c, float& outLef
 		tone.rattle = c.rattle;
 		float in = 0.f;
 		if (used) {
-			tone.bow = c.bow;
+			// In NOTES only the string last struck is bowed, and hears
+			// what comes in.
+			bool live = !single || k == now;
+			tone.bow = live ? c.bow : 0.f;
 			tone.shape = c.shape;
-			place[k] = positionOf(k, n, chord) * spread;
-			tone.pitch = pitchOf(c, k);
-			tone.decay = c.decay;
+			place[k] = positionOf(k, n, chord && !single) * spread;
+			if (single) {
+				float cents = detuneCents(c.detune);
+				float pitch = c.tune + held[k] + (k > 0 ? (k % 2 == 1 ? cents : -cents) / 1200.f : 0.f);
+				tone.pitch = std::min(std::max(pitch, LOW_PITCH), HIGH_PITCH);
+			}
+			else {
+				tone.pitch = pitchOf(c, k);
+			}
+			tone.decay = c.notes && damped[k] ? std::min(c.decay, short_) : c.decay;
 			tone.hold = c.hold;
 			// Each resonator hears more of the side it sits on.
-			in = inLeft * 0.5f * (1.f - place[k]) + inRight * 0.5f * (1.f + place[k]);
+			if (live)
+				in = inLeft * 0.5f * (1.f - place[k]) + inRight * 0.5f * (1.f + place[k]);
 		}
 		else {
 			// One no longer wanted rings out quickly where it was.
@@ -868,7 +1017,9 @@ void Bank::process(float inLeft, float inRight, const Controls& c, float& outLef
 		wetRight += y * right;
 	}
 
-	float scale = 1.f / std::sqrt((float) n);
+	// In NOTES a string is as loud as it is by itself: there is mostly one
+	// being struck at a time, and the rest are dying away under it.
+	float scale = single ? 1.f : 1.f / std::sqrt((float) n);
 	wetLeft *= scale;
 	wetRight *= scale;
 
