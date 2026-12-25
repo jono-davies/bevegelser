@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bevegelser: arrangement automation · Raskeld Modular</title>
+<meta name="description" content="A Raskeld Modular module: arrangement automation for VCV Rack 2.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body id="top">
+<header class="site">
+<a class="brand" href="../index.html">Raskeld</a>
+<nav>
+<a href="../index.html#music">Music</a>
+<a href="index.html">Modules</a>
+<a href="https://github.com/jono-davies/bevegelser">GitHub</a>
+</nav>
+</header>
+<main>
+<p class="crumb"><a href="index.html">Modules</a> <span class="no">01</span></p>
+<h1>Bevegelser</h1>
+<p class="tagline">arrangement automation</p>
+<figure class="panel mid"><div class="scroll" tabindex="0"><img src="../img/bevegelser.png" alt="The Bevegelser panel" width="1710" height="1140"></div><figcaption>Scroll sideways for the rest of the panel.</figcaption></figure>
+<nav class="contents" aria-label="On this page"><ul>
+<li><a href="#quick-start">Quick start</a></li>
+<li><a href="#editing">Editing</a></li>
+<li><a href="#playing">Playing</a></li>
+<li><a href="#expander-more-lanes">Expander: more lanes</a></li>
+<li><a href="#times">Times</a></li>
+<li><a href="#patches-from-earlier-versions">Patches from earlier versions</a></li>
+</ul></nav>
+<p>A Raskeld Modular module: arrangement automation for VCV Rack 2. A song is a row of sections (A, B, C…). For each section, each of the 8 lanes does exactly one thing: holds a voltage, ramps between two voltages, or fires a trigger as the section starts. Patch a clock in and press RUN.</p>
+<p>The full design is in <a href="https://github.com/jono-davies/bevegelser/blob/main/movements-spec.md"><code>movements-spec.md</code></a>.</p>
+<p>The module was called Movements while it was being built, which is why some source files still carry that name. The plugin's identifier is <code>RaskeldModular</code>; the modules are <code>Bevegelser</code> and <code>BevegelserExpander</code>.</p>
+<h2 id="quick-start">Quick start</h2>
+<ol>
+<li>Add Bevegelser to a patch. It opens with five 8-bar sections, A to E, and eight lanes labelled 1 to 8, all flat at 0 V.</li>
+<li>Patch a lane output (right-hand column, level with its lane) to something, e.g. a VCA's level input.</li>
+<li>Double-click the lane in the sections where you want it on. It jumps to max; double-click again to drop it back to min.</li>
+<li>Press RUN. With nothing patched into CLOCK it plays at its internal tempo (120 BPM; module menu to change). For sync, patch a clock into CLOCK and set its resolution in the module menu (default: 4 pulses per quarter note).</li>
+</ol>
+<p>The module menu has "Load the example song" if you want to see a filled-in arrangement.</p>
+<h2 id="editing">Editing</h2>
+<p>The grid is sections across, lanes down. Each square is a cell: what that lane does during that section.</p>
+<table class="controls">
+<thead><tr>
+<th>A cell can be</th>
+<th>What it does</th>
+</tr></thead>
+<tbody>
+<tr>
+<th scope="row" data-label="A cell can be"><strong>Gate</strong></th>
+<td data-label="What it does">Holds one voltage for the whole section. Min and Max are the quick settings.</td>
+</tr>
+<tr>
+<th scope="row" data-label="A cell can be"><strong>Ramp</strong></th>
+<td data-label="What it does">Slides from a start voltage to an end voltage over the section. The shape can be linear, exponential (slow start, fast finish), logarithmic (fast start, slow finish) or an S-curve (slow at both ends).</td>
+</tr>
+<tr>
+<th scope="row" data-label="A cell can be"><strong>Trigger</strong></th>
+<td data-label="What it does">Sits at 0 V and fires a short pulse to the top of the lane's range as the section starts (on every repeat).</td>
+</tr>
+<tr>
+<th scope="row" data-label="A cell can be"><strong>Random</strong></th>
+<td data-label="What it does">A new random voltage on the clock: on every clock pulse, or every 2, 3, 4 ... 64 pulses. Set the lowest and highest voltage, whether it steps or glides to each new value, and optionally quantise to semitones, a scale, or octaves (1 V per octave, C at 0 V).</td>
+</tr>
+</tbody></table>
+<p>Cells don't carry over: each section starts at its own value.</p>
+<p>A random cell plays new values each time the song starts, loops or jumps, and the display shows the values it is about to play. Turn on "Same values every time" in its menu to fix them. Quantising a smooth one gives a run of notes rather than a glide.</p>
+<table class="controls">
+<thead><tr>
+<th>Do this</th>
+<th>To</th>
+</tr></thead>
+<tbody>
+<tr>
+<th scope="row" data-label="Do this">Double-click a cell</th>
+<td data-label="To">Switch it between min and max (quick mute / unmute)</td>
+</tr>
+<tr>
+<th scope="row" data-label="Do this">Drag a cell up or down</th>
+<td data-label="To">Set its voltage. On a ramp, the left half sets the start and the right half the end; on a random cell, the lowest and the highest. Hold Shift for fine steps.</td>
+</tr>
+<tr>
+<th scope="row" data-label="Do this">Alt-drag a ramp up or down</th>
+<td data-label="To">Bend it: down towards exponential, up towards logarithmic</td>
+</tr>
+<tr>
+<th scope="row" data-label="Do this">Right-click a cell</th>
+<td data-label="To">Min, Max, a typed voltage; Gate / Ramp / Trigger / Random; ramp start, end and curve; random range, rate, stepped or smooth, quantise; copy, paste; use the same setting in every section</td>
+</tr>
+<tr>
+<th scope="row" data-label="Do this">Delete</th>
+<td data-label="To">Reset the selected cell to 0 V</td>
+</tr>
+<tr>
+<th scope="row" data-label="Do this">Cmd/Ctrl-C, Cmd/Ctrl-V</th>
+<td data-label="To">Copy the selected cell; paste into the cell under the mouse</td>
+</tr>
+<tr>
+<th scope="row" data-label="Do this">Right-click a lane label</th>
+<td data-label="To">Label, voltage range, slew, mute; set every section to min or max</td>
+</tr>
+<tr>
+<th scope="row" data-label="Do this">Double-click a lane label</th>
+<td data-label="To">Rename it</td>
+</tr>
+<tr>
+<th scope="row" data-label="Do this">Right-click a section</th>
+<td data-label="To">Optional name, length (a quarter of a bar, half a bar, or whole bars up to 64), colour, repeats; insert a new section before or after; move, delete; copy settings from another section</td>
+</tr>
+<tr>
+<th scope="row" data-label="Do this">Double-click a section</th>
+<td data-label="To">Name it</td>
+</tr>
+<tr>
+<th scope="row" data-label="Do this">Drag a section</th>
+<td data-label="To">Reorder the song</td>
+</tr>
+<tr>
+<th scope="row" data-label="Do this">Click the bar ruler</th>
+<td data-label="To">Move the playhead (stopped) or cue that section (playing)</td>
+</tr>
+<tr>
+<th scope="row" data-label="Do this">Cmd/Ctrl-scroll, scroll</th>
+<td data-label="To">Zoom, then scroll when zoomed in</td>
+</tr>
+</tbody></table>
+<p>Everything is undoable with Rack's normal undo.</p>
+<p>A new section always gets a letter of its own and starts blank. While no section has a custom name, the letters are kept in order from left to right (A, B, C…) whenever sections are inserted, moved or deleted; a section's settings and colour go with it, only its letter changes. Once any section has a custom name, letters are left alone and a new section takes the next unused letter.</p>
+<p>A section can be shorter than a bar. Its Length menu offers 1/4 bar and 1/2 bar above the whole numbers, and the box under them takes any length in quarters of a bar, typed as <code>0.5</code>, <code>1/2</code> or <code>1 1/2</code>. Bars are then counted from the start of each section, and of each repeat of it: after half a bar the next section starts on a bar line, the ruler numbers it as the next bar, and BAR fires there. A cue set to wait for the next bar waits for that line too. In a song of whole bars nothing is different. A short section is a narrow block in a long song; ZOOM shows it at full width.</p>
+<p>Sections never share settings. "Copy settings from" in the section menu copies what each lane does in another section into this one, once; the section keeps its own letter, name and length, and the two can be changed separately afterwards. (Songs from earlier builds may contain sections that share a letter; "Copy to a new letter" separates one.)</p>
+<h2 id="playing">Playing</h2>
+<table class="controls">
+<thead><tr>
+<th>Control</th>
+<th>Does</th>
+</tr></thead>
+<tbody>
+<tr>
+<th scope="row" data-label="Control">RUN</th>
+<td data-label="Does">Start / stop. The RUN input takes a clock module's run output as it comes: a pulse on start, pulses on start and stop, or a gate held while running. A rising edge starts playback, or stops it if the clock has been ticking steadily; an edge that arrives while the clock is stopped, or within 150 ms of it starting again, always starts. While the clock is stopped the RUN light is dim. The module menu can force one behaviour: trigger toggles, gate, or start pulse (always starts).</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">RST</th>
+<td data-label="Does">Back to the start</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">LOOP</th>
+<td data-label="Does">Hold the current section, repeating it until pressed again</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">PART ◂ ▸</th>
+<td data-label="Does">Cue the previous / next section. It starts when the current one finishes (or at the next bar, or at once: module menu). The CUE input does the same as ▸, or selects a section by voltage.</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">ZOOM</th>
+<td data-label="Does">Show just one section (the one playing; when stopped, the selected one) instead of the whole song</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">BAR, PART, END</th>
+<td data-label="Does">Triggers on each bar (counted from the start of each section), each section start, and the end of the song</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">INDEX</th>
+<td data-label="Does">A voltage identifying the current section letter (1/12 V or 1 V per letter)</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">PHASE</th>
+<td data-label="Does">0–10 V ramp across the current section (or the whole song)</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">POLY</th>
+<td data-label="Does">All 8 lanes on one polyphonic cable</td>
+</tr>
+</tbody></table>
+<p>Lane lights show the lane's level in white and flash red on a trigger.</p>
+<h2 id="expander-more-lanes">Expander: more lanes</h2>
+<figure class="panel mid"><div class="scroll" tabindex="0"><img src="../img/bevegelser-expander.png" alt="Bevegelser with an expander beside it" width="1710" height="1140"></div><figcaption>Scroll sideways for the rest of the panel.</figcaption></figure>
+<p>Bevegelser Expander adds eight more lanes. Place it so it touches the right-hand side of Bevegelser and it links by itself (the LINK light comes on); a second and third expander can follow, for 32 lanes in all.</p>
+<table class="controls">
+<thead><tr>
+<th>Position</th>
+<th>Lanes</th>
+</tr></thead>
+<tbody>
+<tr>
+<th scope="row" data-label="Position">Bevegelser</th>
+<td data-label="Lanes">1–8</td>
+</tr>
+<tr>
+<th scope="row" data-label="Position">First expander</th>
+<td data-label="Lanes">9–16</td>
+</tr>
+<tr>
+<th scope="row" data-label="Position">Second expander</th>
+<td data-label="Lanes">17–24</td>
+</tr>
+<tr>
+<th scope="row" data-label="Position">Third expander</th>
+<td data-label="Lanes">25–32</td>
+</tr>
+</tbody></table>
+<ul>
+<li>Each expander shows the same sections and playhead as the main module, with its own eight lanes, outputs and lights, and a POLY output for those eight.</li>
+<li>Editing works exactly as on the main module. The sections are shared: insert, move or rename one on any panel and all of them follow.</li>
+<li>Every lane's settings are stored in the main module's song. An expander holds nothing itself, so taking one away and putting it back loses nothing, and one undo history covers everything.</li>
+<li>An expander that is not touching Bevegelser (or a linked expander) outputs 0 V and says so on its display. Rack only links modules side by side in the same row.</li>
+<li>Expander outputs are one audio sample behind the main module's (about 0.02 ms).</li>
+</ul>
+<h2 id="times">Times</h2>
+<p>Once the module knows the tempo, the display shows clock times as well as bars:</p>
+<ul>
+<li>top right: time left in the song and its total length (<code>-0:47 of 1:04</code>), and the tempo;</li>
+<li>on each section in the song strip: how long it lasts, when the block is wide enough (the section's right-click menu always shows it).</li>
+</ul>
+<p>With a clock patched in, the tempo is measured from the clock, so times read <code>--:--</code> until two pulses have arrived, and they follow tempo changes. With no clock, the internal tempo is used.</p>
+<h2 id="patches-from-earlier-versions">Patches from earlier versions</h2>
+<p>Earlier builds allowed several events anywhere inside a part, song-wide events, gate lanes and waves. Those songs are converted when loaded: each lane keeps the first thing it did in each part, stretched to the whole section; everything else is dropped. Gate lanes become ordinary lanes (a gate becomes "max").</p>
+<nav class="pager" aria-label="Other modules">
+<span></span>
+<a class="next" href="guthan.html"><span>Next</span> Guthan</a>
+</nav>
+</main>
+<footer class="site">
+<p>Copyright © 2026 Jonathan Davies (Raskeld Modular). <a href="index.html#licence">Licence</a>.</p>
+<p>These pages are made from the <a href="https://github.com/jono-davies/bevegelser/blob/main/README.md">README</a> of the <a href="https://github.com/jono-davies/bevegelser">plugin's repository</a>.</p>
+</footer>
+</body>
+</html>

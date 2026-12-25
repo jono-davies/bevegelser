@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blandan: ultrawide mix degrader · Raskeld Modular</title>
+<meta name="description" content="The plugin&#x27;s sixth module is a mixer of twenty-four strips, each stereo or mono as it is patched, 112 HP wide.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body id="top">
+<header class="site">
+<a class="brand" href="../index.html">Raskeld</a>
+<nav>
+<a href="../index.html#music">Music</a>
+<a href="index.html">Modules</a>
+<a href="https://github.com/jono-davies/bevegelser">GitHub</a>
+</nav>
+</header>
+<main>
+<p class="crumb"><a href="index.html">Modules</a> <span class="no">06</span></p>
+<h1>Blandan</h1>
+<p class="tagline">ultrawide mix degrader</p>
+<figure class="panel wide"><div class="scroll" tabindex="0"><img src="../img/blandan.png" alt="The Blandan panel" width="5040" height="1140"></div><figcaption>Scroll sideways for the rest of the panel.</figcaption></figure>
+<p>The plugin's sixth module is a mixer of twenty-four strips, each stereo or mono as it is patched, 112 HP wide. (The name is Old English: to blend, to mix.) Clean, it changes nothing it was not asked to: in its tests what goes into a strip comes out to the sample. Its difference is that every strip can be worn in four ways of its own, and the desk has faults of its own. The full description is in <a href="https://github.com/jono-davies/bevegelser/blob/main/blandan-spec.md">blandan-spec.md</a>.</p>
+<p>Every strip is the same. From the top:</p>
+<table class="controls">
+<thead><tr>
+<th>Control</th>
+<th>Does</th>
+</tr></thead>
+<tbody>
+<tr>
+<th scope="row" data-label="Control">IN L, IN R</th>
+<td data-label="Does">The strip's inputs. One cable, in either, makes it a mono strip</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">VCA</th>
+<td data-label="Does">CV for the level, 0 to 10 V</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">CV</th>
+<td data-label="Does">A second CV input. Right-click it to point it at PAN, a send, a cut, or one of the four wear knobs; what it is pointed at is written under it. 10 V is the whole of the knob</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">LOW CUT, HIGH CUT</th>
+<td data-label="Does">A high-pass up to 1 kHz and a low-pass down to 1 kHz, each off when fully down</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">DRIFT</th>
+<td data-label="Does">The strip's level and place wander, slowly and at random</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">WOW</th>
+<td data-label="Does">Its pitch wobbles as tape does, up to 25 cents either way</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">HEAT</th>
+<td data-label="Does">Tape pushed hard: fuller, duller at the top, and hissing a little</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">DIRT</th>
+<td data-label="Does">Scratchy controls, which crackle when the fader, pan or sends are moved, and bad contacts, which cut the strip out for a moment now and then</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">SEND A, SEND B</th>
+<td data-label="Does">How much of the strip goes to each send</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">PAN</th>
+<td data-label="Does">Where it sits, or the balance of a stereo strip</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">The fader, MUTE, SOLO</th>
+<td data-label="Does">Level from nothing to +6 dB (0 dB three quarters of the way up); the fader's light shows what is passing it</td>
+</tr>
+</tbody></table>
+<p>On the right, the desk:</p>
+<table class="controls">
+<thead><tr>
+<th>Control</th>
+<th>Does</th>
+</tr></thead>
+<tbody>
+<tr>
+<th scope="row" data-label="Control">WEAR, and its CV</th>
+<td data-label="Does">How much of every strip's drift, wow, heat and dirt is let through. At nothing the desk is clean whatever the strips say</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">BLEED</th>
+<td data-label="Does">The top of each strip's sound leaks into the strips either side, so a muted strip is not quite silent</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">SAG</th>
+<td data-label="Does">The desk's supply gives way under a loud mix, and comes back when it is quiet. The bar under the knob shows it</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">SEND A, SEND B, RETURN A, RETURN B</th>
+<td data-label="Does">Two stereo sends and their returns. A return's left jack alone goes to both sides. Each return has a LEVEL, and a CV jack beside it that works as a VCA over the knob: 0 V shuts the return, 10 V is all the knob gives, so a loop that is feeding back can be closed with a gate or an envelope</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">SCENE, STORE, GLIDE, and CV</th>
+<td data-label="Does">Eight stored mixes. STORE writes the desk to the scene shown; turning SCENE, or a voltage at its jack (1 V a scene), moves the faders and knobs themselves to the mix there over the GLIDE time. A voltage between two scenes gives the mix between them</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">DUCK</th>
+<td data-label="Does">Everything else dips under one strip, chosen in the module's menu</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">OVERLOAD</th>
+<td data-label="Does">The mix driven into a soft limit</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">MASTER</th>
+<td data-label="Does">The output level, with a meter for each side</td>
+</tr>
+</tbody></table>
+<p>While any strip's WOW is up, every strip is held back by the same 6 ms so that they stay in step. The module's menu also sets each send to be taken before or after the fader.</p>
+<p>With a Stilk standing against either side, every strip, both returns and the mix can be recorded to files of their own: see <a href="stilk.html">Stilk</a> below.</p>
+<nav class="pager" aria-label="Other modules">
+<a class="prev" href="resonans.html"><span>Before</span> Resonans</a>
+<a class="next" href="brecan.html"><span>Next</span> Brecan</a>
+</nav>
+</main>
+<footer class="site">
+<p>Copyright © 2026 Jonathan Davies (Raskeld Modular). <a href="index.html#licence">Licence</a>.</p>
+<p>These pages are made from the <a href="https://github.com/jono-davies/bevegelser/blob/main/README.md">README</a> of the <a href="https://github.com/jono-davies/bevegelser">plugin's repository</a>.</p>
+</footer>
+</body>
+</html>

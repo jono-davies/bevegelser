@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Endebyrdnes: a note sequencer · Raskeld Modular</title>
+<meta name="description" content="The plugin&#x27;s third module is a sixteen-step note sequencer drawn as a grid: steps run left to right, the twelve notes of one octave bottom to top, and each step holds one note or a rest.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body id="top">
+<header class="site">
+<a class="brand" href="../index.html">Raskeld</a>
+<nav>
+<a href="../index.html#music">Music</a>
+<a href="index.html">Modules</a>
+<a href="https://github.com/jono-davies/bevegelser">GitHub</a>
+</nav>
+</header>
+<main>
+<p class="crumb"><a href="index.html">Modules</a> <span class="no">03</span></p>
+<h1>Endebyrdnes</h1>
+<p class="tagline">a note sequencer</p>
+<figure class="panel mid"><div class="scroll" tabindex="0"><img src="../img/endebyrdnes.png" alt="The Endebyrdnes panel" width="1260" height="1140"></div><figcaption>Scroll sideways for the rest of the panel.</figcaption></figure>
+<p>The plugin's third module is a sixteen-step note sequencer drawn as a grid: steps run left to right, the twelve notes of one octave bottom to top, and each step holds one note or a rest. (The name is Old English for order or sequence.) It is a rebuild, in the Raskeld style, of an earlier module of the author's called MonoGrid.</p>
+<table class="controls">
+<thead><tr>
+<th>Where</th>
+<th>What it does</th>
+</tr></thead>
+<tbody>
+<tr>
+<th scope="row" data-label="Where">The grid</th>
+<td data-label="What it does">Steps run left to right; the rows are the notes of the scale, climbing from the root at the bottom (twelve semitones in chromatic, nearly two and a half octaves in a pentatonic). Click a square to put that step's note there; click a note to remove it. Drag to draw several steps</td>
+</tr>
+<tr>
+<th scope="row" data-label="Where">PLAY</th>
+<td data-label="What it does">Forward, reverse, ping-pong, random, or random walk (to a neighbouring step each time)</td>
+</tr>
+<tr>
+<th scope="row" data-label="Where">ROOT, SCALE</th>
+<td data-label="What it does">The rows where the root falls are lighter. Changing the scale or root moves every note to the nearest note of the new scale (the lower of two equally near), and the notes stay where they land. There are 36 scales: the usual modes and pentatonics, then Locrian, melodic minor, Phrygian dominant, double harmonic, Hungarian minor, Ukrainian Dorian, Neapolitan minor, Persian, enigmatic, Lydian dominant, altered, bebop dominant, both diminished scales, Messiaen's third mode, augmented, Prometheus, tritone, Hirajoshi, In-sen, Iwato, Yo, Pelog (as near as twelve notes get) and Egyptian</td>
+</tr>
+<tr>
+<th scope="row" data-label="Where">OCTAVE</th>
+<td data-label="What it does">Moves the grid up or down an octave, and shows the note of the bottom row. Notes out of view show as arrows at the top or bottom edge</td>
+</tr>
+<tr>
+<th scope="row" data-label="Where">VEL, GATE, PROB, RATCHET, RATCHET PROB</th>
+<td data-label="What it does">Choose what the bars under the grid show and set, one per step: velocity, the step's share of the gate length, the chance that it plays, ratchets, and the chance that the step ratchets at all (otherwise it sounds as one note). Drag across them; right-click puts one back. A step that may not play is drawn hollow</td>
+</tr>
+<tr>
+<th scope="row" data-label="Where">Ratchets</th>
+<td data-label="What it does">A step can sound up to eight times, evenly spaced, within its own step; each gets its own gate and trigger. A ratcheted note is drawn cut into that many pieces. With a ratchet probability below 100%, the pieces after the first are red, darker the less likely the ratchet</td>
+</tr>
+<tr>
+<th scope="row" data-label="Where">Right-click a note</th>
+<td data-label="What it does">A menu for that step: ratchet, which passes it ratchets on (every pass, or only every 2nd, 3rd, 4th… up to 16th), ratchet probability, velocity, gate, probability, reset, clear accumulator notes, and remove note</td>
+</tr>
+<tr>
+<th scope="row" data-label="Where">Accumulator</th>
+<td data-label="What it does">Right-click another square in a column that has a note and it becomes an accumulator note (right-click it again to take it out). Each time the sequence comes round to that step it plays the next one: the step's own note, then the accumulator notes above it going up, then any below it going down, then its own again. Accumulator notes are drawn smaller and dimmer; the one due next is bright. A reset starts every step from its own note</td>
+</tr>
+<tr>
+<th scope="row" data-label="Where">RATE</th>
+<td data-label="What it does">Divides or multiplies the clock: one step every 16, 8, 6, 4, 3 or 2 clocks, one per clock, or 2, 3, 4, 6, 8 or 16 steps per clock. Multiplied steps are spread across the time the last clock took, so they need two clocks to get going</td>
+</tr>
+<tr>
+<th scope="row" data-label="Where">STEPS</th>
+<td data-label="What it does">Sequence length, 1 to 16</td>
+</tr>
+<tr>
+<th scope="row" data-label="Where">GATE</th>
+<td data-label="What it does">Gate length as a share of the time between steps. At 100% a note runs into the next one (tied), though TRIG still fires</td>
+</tr>
+<tr>
+<th scope="row" data-label="Where">RUN</th>
+<td data-label="What it does">Stops and starts it; stopped, clocks are ignored</td>
+</tr>
+</tbody></table>
+<p>RUN, RATE, STEPS and GATE each have a CV input straight below them, and the small figure between shows what the setting comes to with the CV added. RATE covers its whole range over 10 V (so ±5 V from the middle reaches both ends), STEPS 15 steps over 10 V, GATE 100% over 10 V.</p>
+<p>The RUN input works as on Bevegelser and takes a clock module's run output as it comes: a pulse on start, pulses on start and stop, or a gate held while running. A rising edge starts it, or stops it if the clock has been ticking steadily; an edge that arrives while the clock is stopped, or within 150 ms of it starting again, always starts. While the clock is stopped the RUN light is dim. A clock module's first clock, reset and run pulses can arrive in any order and the first clock still plays step one. The module menu can force one behaviour: trigger toggles, gate, or start pulse.</p>
+<p>Other inputs: CLOCK (each pulse plays the next step, at the RATE) and RESET (the next step played is the first, and the clock division starts again). Outputs: V/OCT, GATE, TRIG and VEL (0 to 10 V). Edits can be undone with Rack's undo. The module's menu has Clear sequence and Reset every step's settings; Rack's Randomize makes a pattern in the scale and octave on show.</p>
+<nav class="pager" aria-label="Other modules">
+<a class="prev" href="guthan.html"><span>Before</span> Guthan</a>
+<a class="next" href="hearm.html"><span>Next</span> Hearm</a>
+</nav>
+</main>
+<footer class="site">
+<p>Copyright © 2026 Jonathan Davies (Raskeld Modular). <a href="index.html#licence">Licence</a>.</p>
+<p>These pages are made from the <a href="https://github.com/jono-davies/bevegelser/blob/main/README.md">README</a> of the <a href="https://github.com/jono-davies/bevegelser">plugin's repository</a>.</p>
+</footer>
+</body>
+</html>

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stilk: stem recorder · Raskeld Modular</title>
+<meta name="description" content="The plugin&#x27;s tenth module stands beside Blandan and records it, 8 HP wide: every strip with a cable in it, the two effect returns and the mix, each to a WAV file of its own, all starting on the same sample.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body id="top">
+<header class="site">
+<a class="brand" href="../index.html">Raskeld</a>
+<nav>
+<a href="../index.html#music">Music</a>
+<a href="index.html">Modules</a>
+<a href="https://github.com/jono-davies/bevegelser">GitHub</a>
+</nav>
+</header>
+<main>
+<p class="crumb"><a href="index.html">Modules</a> <span class="no">10</span></p>
+<h1>Stilk</h1>
+<p class="tagline">stem recorder</p>
+<figure class="panel tall"><img src="../img/stilk.png" alt="The Stilk panel" width="360" height="1140"></figure>
+<p>The plugin's tenth module stands beside Blandan and records it, 8 HP wide: every strip with a cable in it, the two effect returns and the mix, each to a WAV file of its own, all starting on the same sample. (The name is Norwegian: a stalk, a stem.) Put it against either side of the mixer; the MIXER light comes on when the two are joined. It needs no cables for the sound. Press REC and a take begins; press it again and the files are there to be dropped into a DAW, or kept as they are.</p>
+<table class="controls">
+<thead><tr>
+<th>Control</th>
+<th>Does</th>
+</tr></thead>
+<tbody>
+<tr>
+<th scope="row" data-label="Control">The screen</th>
+<td data-label="Does">READY, ARMED, REC or SAVED, and the time the take has run; how many files; how long the disk has left at the rate the take is using it (how much room, when nothing is being recorded); and the sample rate, bit depth and kind of stem. In place of those it says what is wrong: NO MIXER, NO FOLDER, DISK FULL, CAN'T WRITE</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">REC, and its jack</th>
+<td data-label="Does">The button starts a take and stops it. At the jack a trigger does the same; or, by the module's menu, a gate records while it is high. Either can come from Bevegelser, so that a take begins with the song and ends with it. The jack starts a take only while ARM is lit</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">STOP</th>
+<td data-label="Does">A trigger here ends the take, however it was begun and whether ARM is lit or not. With a cable in STOP, a trigger at REC only starts a take and no longer ends one, so a second trigger there cannot cut a take short</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">ARM</th>
+<td data-label="Does">Lit, the REC jack can start a take; unlit, it cannot, so a cable can be left in the jack and the patch played without anything being recorded. The jack can always stop a take, armed or not. The REC button needs no arming. While it is armed and waiting on the jack the screen says ARMED</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">MIX ONLY</th>
+<td data-label="Does">Lit, a take is <code>mix.wav</code> and nothing else: no strips, no returns, whatever the menu says. It is read as a take begins, so pressing it during a take is for the next one. The screen's last line then says MIX</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">MIXER, DROPPED</th>
+<td data-label="Does">MIXER: a Blandan is beside it. DROPPED: the disk could not keep up for a moment, and that part of the take is silence in every file (see below)</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">RUN</th>
+<td data-label="Does">10 V while a take is being recorded</td>
+</tr>
+</tbody></table>
+<p><strong>Wet, dry, or both</strong> (the module's menu). Wet is the usual one: each strip as it goes into the mix, after its cuts, its wear, its fader, VCA, mute, solo and pan, and with DUCK, SAG and MASTER as the desk applied them; each return after its LEVEL. Every wet file is stereo. Laid back together at unity they are the mix: with OVERLOAD at nothing, to the sample. What a strip sent to an effect is in that effect's return file, not in the strip's own. Dry is each strip as it arrives at its jacks, before anything, in a file with <code>dry</code> in its name: one channel for a strip with one cable. Both records the two side by side.</p>
+<p><strong>The files.</strong> Each take has a folder of its own, named for when it began (<code>2026-12-24 14.05.33</code>), inside the folder chosen in the menu; until one is chosen, that is <code>recordings</code> in Rack's user folder. In it are <code>strip 01.wav</code> to <code>strip 24.wav</code> for the strips in use, <code>return A.wav</code>, <code>return B.wav</code>, <code>mix.wav</code>, and <code>take.txt</code>, which says what the take is. Files are at Rack's own sample rate, 24 bits unless the menu says 16 or 32 (floating point), with 10 V as full scale. A strip patched part of the way through a take gets a file with silence before it, so that every file starts together. All of it at 48 kHz and 24 bits, every strip in use, is about 470 MB a minute.</p>
+<p><strong>What it does when things go wrong.</strong> The sound never waits for the disk: the mixer hands over each sample, and a separate writer puts it in the files. If the disk falls behind for longer than the two seconds that can be held in memory, what could not be kept is written as silence, so that the files stay in line; DROPPED lights and <code>take.txt</code> says where. Each file is brought up to date every two seconds, so a take cut off by a crash still opens, less its last moments. A take is closed, whole, when the disk has under 500 MB left, when Rack's sample rate changes, and when the mixer is taken away. A WAV file cannot pass 4 GB (about four hours of stereo at 48 kHz and 24 bits); there the take goes on, with no sample lost, in another folder.</p>
+<p>It has been through its tests but not yet through a long take on a real disk. The design, what was measured and what is still open are in <a href="https://github.com/jono-davies/bevegelser/blob/main/stilk-spec.md"><code>stilk-spec.md</code></a>.</p>
+<nav class="pager" aria-label="Other modules">
+<a class="prev" href="swearm.html"><span>Before</span> Swearm</a>
+<a class="next" href="draen.html"><span>Next</span> Dræn</a>
+</nav>
+</main>
+<footer class="site">
+<p>Copyright © 2026 Jonathan Davies (Raskeld Modular). <a href="index.html#licence">Licence</a>.</p>
+<p>These pages are made from the <a href="https://github.com/jono-davies/bevegelser/blob/main/README.md">README</a> of the <a href="https://github.com/jono-davies/bevegelser">plugin's repository</a>.</p>
+</footer>
+</body>
+</html>

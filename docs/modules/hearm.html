@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hearm: industrial drums · Raskeld Modular</title>
+<meta name="description" content="The plugin&#x27;s fourth module is four drum voices side by side (a kick, a snare, a hat and a metal voice) with a step sequencer to play them on the left.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body id="top">
+<header class="site">
+<a class="brand" href="../index.html">Raskeld</a>
+<nav>
+<a href="../index.html#music">Music</a>
+<a href="index.html">Modules</a>
+<a href="https://github.com/jono-davies/bevegelser">GitHub</a>
+</nav>
+</header>
+<main>
+<p class="crumb"><a href="index.html">Modules</a> <span class="no">04</span></p>
+<h1>Hearm</h1>
+<p class="tagline">industrial drums</p>
+<figure class="panel wide"><div class="scroll" tabindex="0"><img src="../img/hearm.png" alt="The Hearm panel" width="2655" height="1140"></div><figcaption>Scroll sideways for the rest of the panel.</figcaption></figure>
+<p>The plugin's fourth module is four drum voices side by side (a kick, a snare, a hat and a metal voice) with a step sequencer to play them on the left. (The name is Old English for harm.) Each is a simple source followed by damage, after the way industrial drum sounds were made: plain drum machine and sampler sounds, overdriven and played back at low sample rates.</p>
+<table class="controls wide">
+<thead><tr>
+<th>Voice</th>
+<th>What makes the sound</th>
+<th>Its three own controls</th>
+</tr></thead>
+<tbody>
+<tr>
+<th scope="row" data-label="Voice">KICK</th>
+<td data-label="What makes the sound">A sine oscillator whose pitch drops after the hit</td>
+<td data-label="Its three own controls">BEND: how far it drops (up to five octaves). SNAP: how long the drop takes. SHAPE: sine to square</td>
+</tr>
+<tr>
+<th scope="row" data-label="Voice">SNARE</th>
+<td data-label="What makes the sound">A drum body (two tuned modes) and band-passed noise</td>
+<td data-label="Its three own controls">NOISE: body to noise. TONE: where the noise sits. CLAP: splits the attack into three bursts</td>
+</tr>
+<tr>
+<th scope="row" data-label="Voice">HAT</th>
+<td data-label="What makes the sound">Noise that is renewed only so many times a second, and a cluster of six squares, through a resonant high-pass filter</td>
+<td data-label="Its three own controls">WARP: noise to squares. FILTER: the cutoff. RESO: its resonance</td>
+</tr>
+<tr>
+<th scope="row" data-label="Voice">METAL</th>
+<td data-label="What makes the sound">Two pairs of sine oscillators, the second of each pair bending and ring-modulating the first</td>
+<td data-label="Its three own controls">RATIO: the second oscillator's multiple of the first (0.5 to 8). FM: how hard it bends the first, most at the strike. RING: ring modulation</td>
+</tr>
+</tbody></table>
+<p>Every voice also has:</p>
+<table class="controls">
+<thead><tr>
+<th>Control</th>
+<th>What it does</th>
+</tr></thead>
+<tbody>
+<tr>
+<th scope="row" data-label="Control">TUNE</th>
+<td data-label="What it does">Two octaves either way. On the hat, tuning down makes the noise coarse and pitched</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">DECAY</th>
+<td data-label="What it does">How long the hit rings, from a tick to several seconds</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">DRIVE</th>
+<td data-label="What it does">A lopsided overdrive after the envelope, so the tail cleans up as it dies away</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">RUST</th>
+<td data-label="What it does">Holds the sound to a low sample rate (32 kHz down to about 350 Hz) and a few bits (14 down to 5), with nothing smoothing the steps</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">LEVEL</th>
+<td data-label="What it does">The voice's loudness, in the mix and at its own output</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">PAN</th>
+<td data-label="What it does">Where the voice sits in the stereo mix. A new module has them spread a little, as a kit is seen from the front: kick in the middle, snare just right of it, hat to the right, metal to the left</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">SOLO</th>
+<td data-label="What it does">With any solo on, only the soloed voices are heard, at the mix and at their own outputs. The others keep playing underneath, so they come back mid-hit</td>
+</tr>
+</tbody></table>
+<p>Each voice also has a random loop, in the third column of its knobs, which makes one voice sound like several instruments taking turns. Every hit takes the next step of the loop, and each step holds two numbers drawn at random: one pushes a setting up or down for that hit, the other decides whether the hit is left out.</p>
+<table class="controls">
+<thead><tr>
+<th>Control</th>
+<th>What it does</th>
+</tr></thead>
+<tbody>
+<tr>
+<th scope="row" data-label="Control">RANDOM</th>
+<td data-label="What it does">How far each step pushes the chosen setting. At 0 the loop changes nothing; at full it can cross the setting's whole range (two octaves either way on TUNE)</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">The knob under RANDOM</th>
+<td data-label="What it does">What is pushed: TUNE, DECAY, any of the voice's three own controls, DRIVE, RUST or LEVEL. Its name above the knob, in red, is the one chosen</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">The knob under that</th>
+<td data-label="What it does">How many hits before the loop comes round: 2 to 8, 10, 12, 16, 24 or 32 steps, or FREE, where every hit is a new draw. Shortening the loop throws away the steps beyond its new end, so lengthening it again brings new ones and keeps the start; going to FREE throws all of it away</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">SKIP</th>
+<td data-label="What it does">The share of triggers left out. In a loop the same steps are left out each time round, and turning it up only takes more away. The HIT button always sounds</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">NEW</th>
+<td data-label="What it does">Draws a whole new pattern for the voice</td>
+</tr>
+</tbody></table>
+<p>The loops count hits, not time, so a loop as long as the number of hits in a bar repeats with the bar. A trigger at RESET (with the sequencer's jacks) sends every voice's loop back to its first step. The patterns are saved with the patch.</p>
+<p>Jacks, per voice: TRIG, ACC (0 to 10 V, read at each hit: how hard it lands, which sets both its loudness and how hard it meets the overdrive; full with nothing plugged in), CV for TUNE (1 V/oct), DECAY and the first of the voice's own controls (10 V covers the whole knob), and two outputs on the plate at the bottom of its column. OUT is the voice alone (mono); plugging in takes it out of the mix. TRIG sends a 10 V pulse of a millisecond each time the voice is hit, whether by its TRIG jack, the sequencer or its button, and only for hits that sound: SKIP, the mutes and MISFIRE (its late and doubled hits included) have all had their say. So it carries the pattern as it is actually played, for driving other modules. A voice silenced by another's solo still sends its triggers. The HIT button plays the voice by hand and lights with each hit.</p>
+<p>The mix carries every voice whose own output is not in use, so a voice can be taken out for separate treatment. Plug into L/MONO alone for the mix in mono; with R plugged in as well it is in stereo and the PAN knobs apply. FILTER and WIDTH are a band-pass filter on the mix, before the overload. FILTER is the middle of the band, 20 Hz to about 20 kHz; the CV jack beside it is 1 V/oct. WIDTH is how much either side of that is let through, from half an octave to everything: at full, which is where a new module has it, the filter is off. Its CV jack adds to the knob (10 V is its whole range), so with the knob at full a negative voltage brings the filter in. The band grows resonant as it narrows, and its level is brought back so the middle of the band comes out about as loud as it went in. The voices' own outputs are not filtered.</p>
+<p>OVERLOAD overdrives the whole mix, and the mix outputs lean towards a ceiling of 10 V instead of going past it. The CV jack beside it adds to the knob: 10 V is its whole range.</p>
+<p>DUCK makes each kick push the other three voices down, in the mix and at their own outputs: at full they are silent at the moment of the kick. RECOVER is how long they take to come back (20 ms to 2 s). A softer kick (by ACC) pushes less, and a kick left out by SKIP pushes nothing. The push follows the kick's trigger, not its sound, so it still works with the kick's LEVEL at zero.</p>
+<h2 id="faults">Faults</h2>
+<p>Three ways for the machine to go wrong, each with a knob that does nothing at zero. They act on the voices, so they are heard at the voices' own outputs as well as in the mix. The column reads from the top: SAG with its SUPPLY meter and REFILL under it, then MISFIRE and DROPOUT, then the AMOUNT jack and the ACTIVE light, which shows when any fault is at work.</p>
+<table class="controls">
+<thead><tr>
+<th>Control</th>
+<th>What it does</th>
+</tr></thead>
+<tbody>
+<tr>
+<th scope="row" data-label="Control">SAG</th>
+<td data-label="What it does">Every hit draws on a supply the four voices share (the kick most, the hat least), and the supply fills again in about a second. While it is low the voices play lower, shorter and quieter, so a busy pattern starves itself and a sparse one stays healthy. At full, an empty supply is an octave down</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">SUPPLY (meter)</th>
+<td data-label="What it does">The sag's supply as the voices feel it: every segment lit is full, it empties from the top, and the last two segments are red</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">REFILL</th>
+<td data-label="What it does">With this on, the sag's supply is full again at the start of every bar (the sequencer's eight steps; in a chain, each of the four patterns), so every bar starts the same. The first step's own hits then draw on it as usual. Off, it fills only with time</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">MISFIRE</th>
+<td data-label="What it does">The share of triggers that go wrong, each in one of three ways: late (by 5 to 45 ms), twice (a second, softer hit 20 to 70 ms behind), or weak. It never repeats, unlike SKIP. The HIT buttons always play true</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">DROPOUT</th>
+<td data-label="What it does">A bad contact on each voice's output: it cuts out for a moment and comes back, crackling as it goes and as it catches. Further round is more often and for longer; at full a voice is out about half the time</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">AMOUNT (jack)</th>
+<td data-label="What it does">While plugged in, 0 to 10 V scales the three knobs together, so a gate turns the faults on and off and an envelope or LFO fades them in. At 0 V nothing goes wrong</td>
+</tr>
+</tbody></table>
+<h2 id="the-sequencer">The sequencer</h2>
+<p>On the left of the panel: four patterns of eight steps, with a lane of eight buttons for each voice. Press a button to set a step, and again to take it off. A set step is lit; the step playing is red.</p>
+<table class="controls">
+<thead><tr>
+<th>Control</th>
+<th>What it does</th>
+</tr></thead>
+<tbody>
+<tr>
+<th scope="row" data-label="Control">PATTERN (four buttons)</th>
+<td data-label="What it does">Chooses which pattern plays. The lanes show that pattern, and presses go into it. The one on show is bright, others with steps in them are faint, empty ones are dark. Right-click a button for Copy to the next empty pattern</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">CHAIN</th>
+<td data-label="What it does">On, the four patterns play one after another as a single pattern of 32 steps. The pattern buttons then choose which eight steps are on show for pressing (the one playing is red), and PREV, NEXT and PATTERN are not read. Switched off, the pattern on show is the one that plays</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">RUN</th>
+<td data-label="What it does">Starts and stops the sequencer. It is dim while running with its clock stopped</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">RATE</th>
+<td data-label="What it does">Divides or multiplies the clock, from one step every 16 clocks to 16 steps per clock. Its setting, with the CV added, is written above it</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">SWING</th>
+<td data-label="What it does">Holds back every second step (2, 4, 6 and 8), counted as drum machines count it: 50% is even, about 66% is a triplet feel, 75% is half a step late. The delay is a share of the time between the clock's steps, so it follows the tempo and the RATE. Triggers at the TRIG jacks are not swung</td>
+</tr>
+</tbody></table>
+<table class="controls">
+<thead><tr>
+<th>Jack</th>
+<th>What it does</th>
+</tr></thead>
+<tbody>
+<tr>
+<th scope="row" data-label="Jack">CLOCK</th>
+<td data-label="What it does">Each pulse plays the next step, at the RATE. The sequencer has no clock of its own</td>
+</tr>
+<tr>
+<th scope="row" data-label="Jack">RESET</th>
+<td data-label="What it does">Goes back to the first pattern: the next clock plays its first step, and a pattern waiting its turn is forgotten. The random loops go back to their first steps too. With a cable at PATTERN, the voltage still chooses the pattern</td>
+</tr>
+<tr>
+<th scope="row" data-label="Jack">RUN</th>
+<td data-label="What it does">A clock module's run output: a start pulse, start and stop pulses, or a gate. The module's menu sets how it is read, as on Endebyrdnes and Bevegelser</td>
+</tr>
+<tr>
+<th scope="row" data-label="Jack">RATE</th>
+<td data-label="What it does">CV for the rate: 10 V is the knob's whole range</td>
+</tr>
+<tr>
+<th scope="row" data-label="Jack">PREV, NEXT</th>
+<td data-label="What it does">A trigger chooses the pattern before or after, round the ends</td>
+</tr>
+<tr>
+<th scope="row" data-label="Jack">PATTERN</th>
+<td data-label="What it does">Chooses a pattern by voltage: 0 to 10 V in four equal parts, so under 2.5 V is the first and 7.5 V or more the fourth. While plugged in, it decides</td>
+</tr>
+<tr>
+<th scope="row" data-label="Jack">MUTE (one per voice)</th>
+<td data-label="What it does">While high, the sequencer's steps for that voice are left out. Its lane dims. The voice's own TRIG jack and HIT button still play it</td>
+</tr>
+</tbody></table>
+<p>A newly chosen pattern takes over at the next step, carrying on from the same place in the bar; the module's menu can make it wait until the pattern playing ends, and then the waiting pattern's button is red. The menu also has Copy this pattern to and Clear this pattern. Rack's Randomize fills the pattern on show.</p>
+<p>The voices' TRIG jacks work alongside the sequencer, so triggers from elsewhere can be added to a pattern or used instead of it. Sequenced hits go through the random loops, SKIP and ACC like any other hit. The patterns are saved with the patch.</p>
+<nav class="pager" aria-label="Other modules">
+<a class="prev" href="endebyrdnes.html"><span>Before</span> Endebyrdnes</a>
+<a class="next" href="resonans.html"><span>Next</span> Resonans</a>
+</nav>
+</main>
+<footer class="site">
+<p>Copyright © 2026 Jonathan Davies (Raskeld Modular). <a href="index.html#licence">Licence</a>.</p>
+<p>These pages are made from the <a href="https://github.com/jono-davies/bevegelser/blob/main/README.md">README</a> of the <a href="https://github.com/jono-davies/bevegelser">plugin's repository</a>.</p>
+</footer>
+</body>
+</html>

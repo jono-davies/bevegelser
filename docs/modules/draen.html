@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dræn: drone voice · Raskeld Modular</title>
+<meta name="description" content="The plugin&#x27;s eleventh module is a drone, 41 HP wide: five saws, each tuned on a knob of its own over one root, then a rough filter on each side and three LFOs.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body id="top">
+<header class="site">
+<a class="brand" href="../index.html">Raskeld</a>
+<nav>
+<a href="../index.html#music">Music</a>
+<a href="index.html">Modules</a>
+<a href="https://github.com/jono-davies/bevegelser">GitHub</a>
+</nav>
+</header>
+<main>
+<p class="crumb"><a href="index.html">Modules</a> <span class="no">11</span></p>
+<h1>Dræn</h1>
+<p class="tagline">drone voice</p>
+<figure class="panel wide"><div class="scroll" tabindex="0"><img src="../img/draen.png" alt="The Dræn panel" width="1845" height="1140"></div><figcaption>Scroll sideways for the rest of the panel.</figcaption></figure>
+<p>The plugin's eleventh module is a drone, 41 HP wide: five saws, each tuned on a knob of its own over one root, then a rough filter on each side and three LFOs. (The name is Old English: the drone, the male bee; a companion to Swearm.) It has no envelope: it sounds until it is told not to. Unlike the drones it takes after, the root follows 1 V/oct, so the whole chord can be played; and eight chords sit under eight buttons.</p>
+<p>The screen shows the five saws as lines where they sit over the root, from two octaves under it to three over, each as tall as it is loud, saw 1 in red; the root, the tuning and the chord above them, and each saw's note beneath. Beside the root, in red, is what the saws make together, if it is a chord: <code>Cmaj7</code>, <code>Dm</code>, <code>G5</code>, and <code>Fm/C</code> when the lowest saw is not the chord's root. It goes by the saws that are on and up, follows the root, IN KEY and a polyphonic V/OCT, and is left out while a chord is on its way, and when the saws are all one note or make nothing with a name.</p>
+<table class="controls">
+<thead><tr>
+<th>Control</th>
+<th>Does</th>
+</tr></thead>
+<tbody>
+<tr>
+<th scope="row" data-label="Control">TUNE, SCALE, ROOT, and V/OCT</th>
+<td data-label="Does">V/OCT goes through a quantiser (the same scales as Guthan, or OFF), then TUNE is added: three octaves either way, C2 with nothing patched. A polyphonic cable at V/OCT gives each saw a note of its own, the first five channels, and the saws' TUNE knobs are then left out; with fewer than five channels the saws left over take them round again an octave up</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">The five saws: TUNE, LEVEL, ON, and a jack</th>
+<td data-label="Does">TUNE is where the saw sits over the root, from two octaves under to three over. LEVEL and ON are its own; the jack is its level too, 0 to 10 V, all the way up with nothing in it. Saw 1 is the root's own and red</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">TUNING</th>
+<td data-label="Does">How the TUNE knobs are read. EQUAL: in semitones. PURE: in semitones, each made its exact ratio over the root (a fifth 3:2, a major third 5:4), so a chord stands still and does not beat. FREE: as they are, and the screen then gives the cents</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">IN KEY</th>
+<td data-label="Does">Each saw is moved to the scale's own note for its place in the chord: a third stays a third and a seventh a seventh, major or minor as the scale has it over that root. So one chord, played up a scale, is the right chord on every note. In a scale of five notes each saw goes to the nearest note of it; in FREE, and with SCALE off, it does nothing</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">The eight CHORD buttons, STORE</th>
+<td data-label="Does">A chord is where the five TUNE knobs are, with the LEVELs and ONs. Pressing a button moves the knobs themselves there, over the GLIDE time, the saws sliding and not stepping; pressing the lit one again brings it back after the knobs have been moved by hand. STORE keeps the knobs as the lit chord. A new module has Octaves, Fifths, Sus 2, Sus 4, Triad, Seventh, Ninth and Harmonics. A right click on a button has a list of twenty chords: choosing one lays it into that button, and the knobs go to it if that is the chord they are at; if it is another, it waits there until its button is pressed. Above that list, <strong>Copy from</strong> lays another button's chord into this one, its TUNEs, LEVELs and ONs, as a place to start from; the two are then separate. The module's menu has the list of twenty for the lit button, and can put the eight back</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">CHORD (the jack)</th>
+<td data-label="Does">1 V a chord, added to the lit button. Between two chords the saws are between them</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">PREV CHORD, NEXT CHORD</th>
+<td data-label="Does">Two buttons, each with a jack beside it for a trigger: the chord before the lit one, or the one after it, as if its button had been pressed. They go round: NEXT from the eighth is the first, PREV from the first the eighth. A clock at NEXT's jack walks through the eight</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">GLIDE</th>
+<td data-label="Does">How long a chord takes to arrive, and how long the root takes to move: at once, to 20 s</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">BEAT</th>
+<td data-label="Does">Saws 2 and 3 are moved a step above and below their notes, 4 and 5 two steps, a step being from nothing to 4 Hz. It is in Hz and not in cents, so the beating is as fast on a low root as on a high one</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">IN TIME</th>
+<td data-label="Does">FREE, or 1 BEAT, 1 BAR, 4 BARS. With a clock each saw is then a whole number of cycles from its note in that time, so the beating repeats exactly</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">DRIFT</th>
+<td data-label="Does">How far saws 2 to 5 wander, up to 20 cents, each in its own slow time. Saw 1 keeps still</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">TANGLE</th>
+<td data-label="Does">Each saw pushes the pitch of the next, round in a ring, as hard as it is loud: turn a saw down and the one after it clears</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">STARVE</th>
+<td data-label="Does">The supply is starved: the more saws are sounding the further everything droops, the higher saws further, with the filter closing and losing its edge; and it flinches when a saw is brought in. It bends the tuning on purpose</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">FADE</th>
+<td data-label="Does">How long a saw takes to come and go when its ON is pressed or a chord turns it on: 5 ms to 20 s</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">CUTOFF, RES, DRIVE</th>
+<td data-label="Does">A filter of 12 dB an octave on each side, 20 Hz to 20 kHz, 1 V/oct at its jack. From four fifths of the way up RES it sings by itself, in tune. DRIVE pushes the saws into it, up to 30 dB, made up in level after</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">SPLIT, MODE, KEY</th>
+<td data-label="Does">SPLIT moves the left side's cutoff down and the right side's up, as far as an octave each. MODE is LOW or BAND. With KEY lit the cutoff follows the root (it is where the knob says at C2)</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">The LFOs: RATE, TO, SHAPE, DEPTH</th>
+<td data-label="Does">Three, from a cycle in five minutes to 20 Hz. SHAPE: sine, triangle, ramp, square, steps (a new level each cycle) or wander (the same, smoothed). TO is where it goes: OFF, CUTOFF, RES, SPLIT, DRIVE, TANGLE, BEAT, WIDTH, STARVE, PITCH, TIDE or NEXT, as far as DEPTH says. TIDE lets each saw fall away and come back once a cycle, each a fifth of a cycle after the one before; NEXT moves the rate of the LFO after it</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">SYNC</th>
+<td data-label="Does">Lit, with a clock, each LFO's RATE is counted in beats, from sixteen bars to a quarter of a beat, and its cycle begins on one</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">LEVEL, WIDTH</th>
+<td data-label="Does">The level of the whole voice, with a jack (0 to 10 V); and how far left and right the saws are placed, saw 1 in the middle</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">The row of CV jacks</th>
+<td data-label="Does">Each is the CV for the knob at the top of its column, 10 V the whole knob (CUTOFF's is 1 V/oct); DRIVE's is on the row beneath</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">CLOCK</th>
+<td data-label="Does">A pulse a beat, for IN TIME and SYNC</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">LFO 1, 2, 3, OUT L, OUT R</th>
+<td data-label="Does">The three LFOs, -5 to 5 V whatever DEPTH is; and the sound. With a cable in only one of the two outs it carries both sides</td>
+</tr>
+</tbody></table>
+<p>Nobody has heard it yet, and none of its amounts has been tuned by ear. The design, what was measured and what is still open are in <a href="https://github.com/jono-davies/bevegelser/blob/main/draen-spec.md"><code>draen-spec.md</code></a>.</p>
+<nav class="pager" aria-label="Other modules">
+<a class="prev" href="stilk.html"><span>Before</span> Stilk</a>
+<a class="next" href="folm.html"><span>Next</span> Folm</a>
+</nav>
+</main>
+<footer class="site">
+<p>Copyright © 2026 Jonathan Davies (Raskeld Modular). <a href="index.html#licence">Licence</a>.</p>
+<p>These pages are made from the <a href="https://github.com/jono-davies/bevegelser/blob/main/README.md">README</a> of the <a href="https://github.com/jono-davies/bevegelser">plugin's repository</a>.</p>
+</footer>
+</body>
+</html>

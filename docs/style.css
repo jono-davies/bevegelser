@@ -1,0 +1,386 @@
+/* Raskeld: the look of the panels. Black, bone lettering, a little red.
+   Written by hand; tools/build-site.py does not touch this file. */
+
+:root {
+  color-scheme: dark;
+  --black: #0b0b0b;
+  --bone: #d8d3c6;
+  --ash: #7a766c;
+  --blood: #e01c26;
+  --rule: #3a3832;
+  --caps: "Avenir Next", Avenir, "Century Gothic", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --text: "Avenir Next", Avenir, "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+
+html {
+  background: var(--black);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  scroll-padding-top: 1rem;
+}
+
+body {
+  margin: 0 auto;
+  padding: 0 1.25rem;
+  max-width: 52rem;
+  background: var(--black);
+  color: var(--bone);
+  font: 400 1.0625rem/1.65 var(--text);
+}
+
+a {
+  color: var(--bone);
+  text-decoration: underline;
+  text-decoration-color: var(--ash);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+a:hover, a:focus-visible { text-decoration-color: var(--blood); }
+:focus-visible { outline: 1px solid var(--blood); outline-offset: 3px; }
+
+/* ---- lettering, as on the panels ------------------------------------- */
+
+h1, h2, h3, .brand, header.site nav, .tagline, .crumb, .no,
+.modules .name, .pager, thead th, .plates a, .label {
+  font-family: var(--caps);
+  text-transform: uppercase;
+  font-weight: 400;
+}
+
+h1 {
+  margin: 0;
+  font-size: clamp(1.5rem, 6.5vw, 2.5rem);
+  line-height: 1.2;
+  letter-spacing: 0.34em;
+  overflow-wrap: anywhere;
+}
+
+h2 {
+  margin: 3.5rem 0 1.25rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--rule);
+  font-size: 1.05rem;
+  letter-spacing: 0.3em;
+}
+
+h3 {
+  margin: 2.5rem 0 1rem;
+  font-size: 0.9rem;
+  letter-spacing: 0.26em;
+  color: var(--ash);
+}
+
+.tagline {
+  margin: 0.6rem 0 0;
+  color: var(--ash);
+  font-size: 0.8rem;
+  letter-spacing: 0.3em;
+}
+
+p, ul, ol { margin: 0 0 1.1rem; }
+main ul, main ol { padding-left: 1.3rem; }
+li { margin-bottom: 0.4rem; }
+strong { font-weight: 600; }
+
+code {
+  font: 0.88em var(--mono);
+  color: var(--bone);
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  padding: 0.05em 0.3em;
+  overflow-wrap: anywhere;
+}
+a code { border-color: var(--ash); }
+
+/* ---- the top and bottom of every page -------------------------------- */
+
+header.site {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+  padding: 1.5rem 0 1.1rem;
+  border-bottom: 1px solid var(--rule);
+}
+.brand {
+  font-size: 1.05rem;
+  letter-spacing: 0.42em;
+  text-decoration: none;
+}
+header.site nav {
+  display: flex;
+  gap: 1.4rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.26em;
+}
+header.site nav a { color: var(--ash); text-decoration: none; }
+header.site nav a:hover,
+header.site nav a:focus-visible,
+header.site nav a[aria-current] { color: var(--bone); }
+header.site nav a[aria-current] {
+  text-decoration: underline;
+  text-decoration-color: var(--blood);
+  text-underline-offset: 0.5em;
+}
+
+main { padding: 2.5rem 0 1rem; }
+
+footer.site {
+  margin-top: 4rem;
+  padding: 1.25rem 0 2.5rem;
+  border-top: 1px solid var(--rule);
+  color: var(--ash);
+  font-size: 0.85rem;
+}
+footer.site p { margin: 0 0 0.3rem; }
+footer.site a { color: var(--ash); }
+footer.site a:hover { color: var(--bone); }
+
+/* ---- the front page --------------------------------------------------- */
+
+.hero {
+  padding: 3.5rem 0 1rem;
+  text-align: center;
+}
+.hero img {
+  display: block;
+  width: min(100%, 26rem);
+  height: auto;
+  margin: 0 auto 1.25rem;
+}
+.hero h1 { padding-left: 0.34em; }           /* the last letter's spacing, balanced */
+.hero .lede {
+  margin: 1.5rem auto 0;
+  max-width: 30rem;
+  color: var(--bone);
+}
+
+.label {                                     /* a small heading over a group of links */
+  margin: 3.5rem 0 1rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--rule);
+  font-size: 0.8rem;
+  letter-spacing: 0.3em;
+  color: var(--ash);
+}
+
+/* Links out, on bone plates like the panels' output jacks. */
+.plates {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.plates li { margin: 0; }
+.plates a {
+  display: block;
+  padding: 1.1rem 1rem;
+  border-radius: 14px;
+  background: var(--bone);
+  color: var(--black);
+  text-align: center;
+  text-decoration: none;
+  font-size: 0.82rem;
+  font-weight: 500;
+  letter-spacing: 0.26em;
+}
+.plates a:hover, .plates a:focus-visible { background: #f1ede2; }
+
+.ruled {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ruled li { margin: 0; border-bottom: 1px solid var(--rule); }
+.ruled li:first-child { border-top: 1px solid var(--rule); }
+.ruled a {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+  padding: 0.9rem 0;
+  text-decoration: none;
+}
+.ruled a span { color: var(--ash); font-size: 0.9rem; text-align: right; }
+.ruled a:hover span, .ruled a:focus-visible span { color: var(--blood); }
+
+/* ---- the list of modules --------------------------------------------- */
+
+.crumb {
+  margin: 0 0 1rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.26em;
+}
+.crumb a { color: var(--ash); text-decoration: none; }
+.crumb a:hover { color: var(--bone); }
+.no { color: var(--blood); letter-spacing: 0.1em; }
+.crumb .no { margin-left: 0.6rem; }
+
+ol.modules {
+  margin: 2.5rem 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--rule);
+}
+ol.modules li { margin: 0; border-bottom: 1px solid var(--rule); }
+ol.modules a {
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 15rem) 1fr;
+  align-items: baseline;
+  gap: 0.2rem 0.5rem;
+  padding: 0.95rem 0;
+  text-decoration: none;
+}
+ol.modules .no { font-size: 0.72rem; }
+ol.modules .name { letter-spacing: 0.3em; font-size: 1rem; }
+ol.modules .what { color: var(--ash); }
+ol.modules a:hover .what, ol.modules a:focus-visible .what { color: var(--bone); }
+
+/* ---- a module's page -------------------------------------------------- */
+
+figure.panel { margin: 2rem 0 2.5rem; }
+figure.panel .scroll {
+  overflow-x: auto;
+  padding-bottom: 0.5rem;
+  scrollbar-color: var(--rule) transparent;
+}
+figure.panel img {
+  display: block;
+  height: clamp(18rem, 62vh, 32rem);
+  width: auto;
+  max-width: none;
+  margin: 0 auto;
+}
+figure.panel.tall img {                      /* fitted to the page, never scrolled */
+  height: auto;
+  max-width: 100%;
+  max-height: 32rem;
+}
+figure.panel figcaption {
+  display: none;
+  margin-top: 0.4rem;
+  color: var(--ash);
+  font-size: 0.8rem;
+  text-align: center;
+}
+figure.panel.wide figcaption { display: block; }
+h2 + figure.panel { margin-top: 0; }
+
+nav.contents ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.4rem;
+  margin: 0 0 2rem;
+  padding: 0.9rem 0;
+  list-style: none;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+  font-size: 0.9rem;
+}
+nav.contents li { margin: 0; }
+nav.contents a { color: var(--ash); text-decoration: none; }
+nav.contents a:hover, nav.contents a:focus-visible { color: var(--bone); }
+
+nav.pager {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 4rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--rule);
+  font-size: 0.85rem;
+  letter-spacing: 0.26em;
+}
+nav.pager a { text-decoration: none; }
+nav.pager .next { text-align: right; }
+nav.pager a span {
+  display: block;
+  margin-bottom: 0.2rem;
+  color: var(--ash);
+  font-size: 0.68rem;
+}
+nav.pager a:hover span, nav.pager a:focus-visible span { color: var(--blood); }
+
+/* ---- tables of controls ----------------------------------------------- */
+
+table.controls {
+  width: 100%;
+  margin: 0 0 1.75rem;
+  border-collapse: collapse;
+  font-size: 0.97rem;
+  line-height: 1.55;
+}
+table.controls th, table.controls td {
+  padding: 0.7rem 1rem 0.7rem 0;
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+  vertical-align: top;
+}
+table.controls tr > :last-child { padding-right: 0; }
+table.controls thead th {
+  padding-top: 0;
+  color: var(--ash);
+  font-size: 0.68rem;
+  letter-spacing: 0.26em;
+  border-bottom-color: var(--ash);
+}
+table.controls tbody th {
+  width: 30%;
+  font-weight: 600;
+  overflow-wrap: break-word;
+}
+table.controls.wide tbody th { width: 18%; }
+
+/* On a narrow screen each row is set as a block: the control's name, then
+   what it does under it. A table of more than two columns names each part. */
+@media (max-width: 40rem) {
+  body { padding: 0 1rem; }
+  h2 { margin-top: 2.75rem; }
+  .plates { grid-template-columns: 1fr; }
+
+  figure.panel.mid figcaption { display: block; }
+
+  ol.modules a { grid-template-columns: 2.25rem 1fr; }
+  ol.modules .what { grid-column: 2; }
+
+  table.controls, table.controls tbody, table.controls tr,
+  table.controls th, table.controls td { display: block; width: auto; }
+  table.controls thead {
+    position: absolute;
+    width: 1px; height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  table.controls { border-top: 1px solid var(--rule); }
+  table.controls tr { padding: 0.8rem 0; border-bottom: 1px solid var(--rule); }
+  table.controls th, table.controls td,
+  table.controls.wide tbody th { padding: 0; border: 0; width: auto; }
+  table.controls tbody th { width: auto; margin-bottom: 0.2rem; }
+  table.controls.wide td { margin-top: 0.5rem; }
+  table.controls.wide td::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--ash);
+    font: 400 0.66rem/1.6 var(--caps);
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+  }
+  table.controls.wide td:empty { display: none; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
+}
+
+@media print {
+  html, body { background: #fff; color: #000; }
+  a, code, .plates a { color: #000; }
+  header.site nav, nav.pager, nav.contents { display: none; }
+}

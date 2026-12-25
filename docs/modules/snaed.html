@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snæd: sample mangler · Raskeld Modular</title>
+<meta name="description" content="The plugin&#x27;s eighth module plays and chops one sample, 36 HP wide.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body id="top">
+<header class="site">
+<a class="brand" href="../index.html">Raskeld</a>
+<nav>
+<a href="../index.html#music">Music</a>
+<a href="index.html">Modules</a>
+<a href="https://github.com/jono-davies/bevegelser">GitHub</a>
+</nav>
+</header>
+<main>
+<p class="crumb"><a href="index.html">Modules</a> <span class="no">08</span></p>
+<h1>Snæd</h1>
+<p class="tagline">sample mangler</p>
+<figure class="panel mid"><div class="scroll" tabindex="0"><img src="../img/snaed.png" alt="The Snæd panel" width="1620" height="1140"></div><figcaption>Scroll sideways for the rest of the panel.</figcaption></figure>
+<p>The plugin's eighth module plays and chops one sample, 36 HP wide. (The name is Old English: a piece cut off.) A trigger plays a stretch of the sample; the same stretch can be read as grains, whose order is a random pattern that repeats until you ask for another, and whose rate can be free, a division of a clock, or a note. Whatever is played wears the sample where it was played. Eight stretches of the sample can be kept, each under a key, and chosen by hand or by a voltage. The full description, with what was measured, is in <a href="https://github.com/jono-davies/bevegelser/blob/main/snaed-spec.md">snaed-spec.md</a>.</p>
+<p>Load a WAV or AIFF file from the module's menu, or drop one on the panel. The screen shows the whole of it: bright where it will be played, ticks along the top at the hits found in it, a red line where it is playing and short red marks where each grain is reading, a red stain where it is worn, and a number where each selection begins. Dragging across the screen sets START and LENGTH. With every other knob where it starts, and a file at Rack's own sample rate, what comes out is the file, to the sample.</p>
+<table class="controls">
+<thead><tr>
+<th>Control</th>
+<th>Does</th>
+</tr></thead>
+<tbody>
+<tr>
+<th scope="row" data-label="Control">START, LENGTH</th>
+<td data-label="Does">Where playing begins and how much is played, each with a CV jack</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">The eight keys under the screen</th>
+<td data-label="Does">Eight selections, each its own setting of every knob and switch on the panel but MODE: the stretch, PITCH, the grains, the pattern, WEAR, QUALITY, the filter, MIX and LEVEL. Pressing a key brings the panel to what was last set under it; a key not used before starts as a new module does. The menu copies the chosen selection to another key. A key's number is red while its selection plays, and pale once something has been set under it</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">SELECT</th>
+<td data-label="Does">A voltage that says which selection plays: 0 V the first, and each 1.25 V the next, so 10 V covers the eight. The keys then choose only which one the panel sets and shows, so one can be changed while a sequence runs through them all</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">PITCH, and V/OCT</th>
+<td data-label="Does">Speed and pitch together, two octaves either way; V/OCT is added, 0 V being the sample as recorded</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">MODE</th>
+<td data-label="Does">Steps through what a trigger does, named in red: SHOT (plays the stretch once), GATE (plays while the gate is high) or LOOP (round and round)</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">SNAP</th>
+<td data-label="Does">OFF, the stretch begins and ends anywhere; HITS, at the hits found in the sample; GRID, at equal divisions of it (8, 16 or 32, in the menu). With SNAP on, a voltage at START steps through the slices; the menu can make that a semitone a slice, for a keyboard</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">REVERSE</th>
+<td data-label="Does">Plays backwards. A gate at REV turns the button's choice round</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">PLAY</th>
+<td data-label="Does">The trigger by hand. In LOOP it starts the loop and stops it</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">SIZE</th>
+<td data-label="Does">How long each grain is, 5 ms to 2 s</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">RATE, and RATE IS</th>
+<td data-label="Does">How often a grain starts. The button under it sets what that means: FREE, 0.5 to 200 a second; CLOCK, from one in eight beats of the clock to sixteen a beat; NOTE, the pitch at V/OCT, so the grains sound that note whatever the sample is (the knob then moves it by octaves)</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">SCATTER</th>
+<td data-label="Does">How far each grain is thrown from where it would be</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">SHAPE, EDGE</th>
+<td data-label="Does">Where a grain is loudest, from its start to its end, and how hard its edges are, from a bell to a box that clicks</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">TRAVEL</th>
+<td data-label="Does">How fast the place the grains read from moves through the stretch, from twice the sample's speed backwards, through standing still, to twice forwards. It is not the pitch: a sound can be slowed without falling, or held still</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">STEPS</th>
+<td data-label="Does">How many grains before the pattern repeats, 2 to 32, and at the top never</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">SKIP, FLIP, SPREAD</th>
+<td data-label="Does">How many steps are left out, how many grains play backwards, and how far left and right they are thrown. The pattern decides which; the knobs decide how much</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">NEW</th>
+<td data-label="Does">Another pattern (a button and a trigger jack)</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">WEAR</th>
+<td data-label="Does">How fast playing wears the sample. A worn part is duller, rougher and unsteady, and at the worst it crumbles into gaps that stay where they are. At nothing no more is added, and what is there stays. The file itself is never changed</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">RESTORE</th>
+<td data-label="Does">The sample as it was loaded (a button and a trigger jack)</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">QUALITY</th>
+<td data-label="Does">The machine the sample is kept in. At the top, none. Turned down, an old sampler's: fewer frames a second, each held until the next, in fewer bits (24 kHz and 12 bits at 0.8, 6 kHz and 8 bits at 0.4, 1.5 kHz and 4 bits at the bottom). The steps belong to the sample, so played low they are longer and rougher. A voltage at its jack makes it cleaner</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">FILTER, RES</th>
+<td data-label="Does">After the mix. In the middle, none; to the left a low-pass closing to 30 Hz; to the right a high-pass opening to 8 kHz; 12 dB an octave. RES sharpens the corner. 5 V at its jack is all the way to one side</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">MIX, LEVEL</th>
+<td data-label="Does">From the plain sample to the grains, and the level out</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">END, GRAIN</th>
+<td data-label="Does">A trigger when the stretch finishes or goes round, and one as each grain starts</td>
+</tr>
+</tbody></table>
+<p>Chopping a loop is the same thing with long grains: SIZE up, RATE IS at CLOCK, SNAP at HITS and SCATTER up, and each grain is a whole hit of the loop thrown to another, in an order that repeats every STEPS.</p>
+<p>The patch remembers where the file is, and the wear, the pattern and the eight selections with it; the menu can keep a copy of the file with the patch as well. None of its amounts has been tuned by ear yet.</p>
+<nav class="pager" aria-label="Other modules">
+<a class="prev" href="brecan.html"><span>Before</span> Brecan</a>
+<a class="next" href="swearm.html"><span>Next</span> Swearm</a>
+</nav>
+</main>
+<footer class="site">
+<p>Copyright © 2026 Jonathan Davies (Raskeld Modular). <a href="index.html#licence">Licence</a>.</p>
+<p>These pages are made from the <a href="https://github.com/jono-davies/bevegelser/blob/main/README.md">README</a> of the <a href="https://github.com/jono-davies/bevegelser">plugin's repository</a>.</p>
+</footer>
+</body>
+</html>

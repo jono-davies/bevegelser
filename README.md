@@ -588,6 +588,8 @@ Nobody has heard it play anything yet. The wish for it came from a hardware modu
 
 The engine underneath still understands the older, freer event model (it is what the unit tests in `test/` exercise, via `DemoSong.hpp`); the module only ever gives it one whole-section event per lane per part.
 
+The website is in `docs/`. Its module pages are made from this file: after changing it, run `python3 tools/build-site.py`, which writes `docs/modules/` and copies the panel pictures from `screenshots/` into `docs/img/`. The front page (`docs/index.html`) and the stylesheet (`docs/style.css`) are written by hand. To look at it before it goes up, run `python3 -m http.server --directory docs` and open `http://localhost:8000`.
+
 ## Licence
 
 Copyright © 2026 Jonathan Davies (Raskeld Modular).

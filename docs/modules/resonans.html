@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Resonans: a resonator that plays in tune · Raskeld Modular</title>
+<meta name="description" content="The plugin&#x27;s fifth module is a resonator: three tuned strings that sound takes on the pitch of when it is played through them, and that can be struck to play as a voice.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body id="top">
+<header class="site">
+<a class="brand" href="../index.html">Raskeld</a>
+<nav>
+<a href="../index.html#music">Music</a>
+<a href="index.html">Modules</a>
+<a href="https://github.com/jono-davies/bevegelser">GitHub</a>
+</nav>
+</header>
+<main>
+<p class="crumb"><a href="index.html">Modules</a> <span class="no">05</span></p>
+<h1>Resonans</h1>
+<p class="tagline">a resonator that plays in tune</p>
+<figure class="panel tall"><img src="../img/resonans.png" alt="The Resonans panel" width="810" height="1140"></figure>
+<p>The plugin's fifth module is a resonator: three tuned strings that sound takes on the pitch of when it is played through them, and that can be struck to play as a voice. (The name is Norwegian for resonance.) It follows 1 V/oct: in its tests every C from C0 to C8 is within 0.04 cents of the pitch asked for, and its harmonics are within half a cent of the note's own multiples. The full description is in <a href="https://github.com/jono-davies/bevegelser/blob/main/resonans-spec.md">resonans-spec.md</a>.</p>
+<p>Each knob in the three rows has its jack directly underneath it.</p>
+<table class="controls">
+<thead><tr>
+<th>Control</th>
+<th>Does</th>
+</tr></thead>
+<tbody>
+<tr>
+<th scope="row" data-label="Control">TUNE, and V/OCT under it</th>
+<td data-label="Does">The pitch of the first string, ±3 octaves around C4; 0 V at V/OCT is C4</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">CHORD</th>
+<td data-label="Does">Where the second and third strings sit above the first: Unison, Octaves, Fifths, Fourths, Major, Minor, Sus 2, Sus 4, Seventh, Minor 7th, Diminished or Cluster. The name is shown in red; 10 V at its jack steps through the whole list</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">NOTES</th>
+<td data-label="Does">Off, a note at V/OCT is three strings in the chord, and every string moves to each new note. On, it plays single notes as a piano or a guitar does: each strike takes a string of its own (there are eight), which keeps the note it was struck at, so a line rings over itself. A note still ringing is struck again on its own string; otherwise the next silent string is taken, or the quietest if all eight are ringing. A gate at TRIG held for more than 20 ms damps its string when it ends, in about a seventh of a second; a short trigger leaves it to ring for as long as DECAY says. CHORD is then not used, and the panel shows <code>8 STRINGS</code> in its place</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">DETUNE</th>
+<td data-label="Does">Pulls the second string sharp and the third flat, up to 50 cents</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">DECAY</th>
+<td data-label="Does">How long a ring lasts: the time to fall by 60 dB, from 50 ms to 30 s, the same for low notes and high. At full it never dies</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">DAMP</th>
+<td data-label="Does">Which part of the ring dies first. In the middle, none. To the left the top dies first: bright and wiry to dull and soft. To the right the note itself dies first and leaves its fourth harmonic, two octaves up, ringing in tune</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">DRIVE</th>
+<td data-label="Does">An overdrive inside the loop, so it bites again on every trip round. A driven ring still falls at the rate DECAY sets, and under HOLD it stays</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">RUST</th>
+<td data-label="Does">Keeps only so many steps of each period (64 down to 3) and so many bits (14 down to 6). The steps are tied to the pitch, so what they add is in tune</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">MIX</th>
+<td data-label="Does">Dry to wet</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">STRIKE, and TRIG and VEL under it</th>
+<td data-label="Does">A trigger at TRIG strikes the strings; its height is how hard (10 V is full). With a cable at VEL, that says how hard instead, 0 to 10 V, read as the trigger rises, and the trigger's height no longer counts: so a gate and a velocity from a keyboard, a sequencer or Folm play it. A softer strike is duller as well as quieter, as a hammer that meets the string slowly stays on it longer: the note itself is as loud as the strike is hard, and what lies above it falls further (at half strength the eighth harmonic is some 9 dB further down than the note). A full strike is as it always was, and a thump, being as dull as a strike gets, is only quieter. The knob is the sound of the strike: a dull thump, through a click, to a period of noise (a pluck)</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">PLACE</th>
+<td data-label="Does">Where on the string it is struck, from a sixteenth of the way along to the middle. A string struck part-way along has none of the harmonics that are still at that place: a quarter of the way along, no fourth or eighth; in the middle, no even ones at all, which is hollow and round; near the end, thin and bright. Fully left it is nowhere in particular, and the strike is as it always was; the first eighth of the knob brings the place in</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">BOW</th>
+<td data-label="Does">Keeps the strings sounding, this loud, with no strike and nothing coming in: it swells in a fraction of a second, holds, and when it is turned down the ring dies as DECAY says. STRIKE sets its sound: a thump is flute-like, a click reedy, noise breathy. An envelope at its jack plays swells</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">PREPARE</th>
+<td data-label="Does">Puts something on the strings. To the left, a bridge they buzz against: the louder the ring, the higher the buzz, and it falls as the ring dies until the strings no longer reach. To the right, something loose lying on them, which the strings throw off and which knocks them where it lands: a rattle that only speaks when the ring is loud enough. What it is doing is shown in red</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">HOLD, and GATE under it</th>
+<td data-label="Does">Keeps what is ringing and shuts the way in, strikes included</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">SPREAD</th>
+<td data-label="Does">With both outputs in use, how far apart the strings sit: the first in the middle, the others either side</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">The row of lights</th>
+<td data-label="Does">One for each string, the first on the left</td>
+</tr>
+</tbody></table>
+<p>With two or more channels at V/OCT there is one string for each (up to eight), at that channel's own pitch, so a chord from a sequencer or keyboard is heard exactly; CHORD is then not used, and the panel shows the number of notes in its place. A polyphonic TRIG cable strikes each string by its own channel, and a polyphonic VEL cable says how hard for each by its own; one channel at VEL is for all of them. Folm's V/OCT, GATE and VEL into V/OCT, TRIG and VEL play the strings as a hand would, each note as hard as it was struck.</p>
+<p>With NOTES on and a chord at V/OCT the strings are one for each channel as before, and each is damped when its own gate ends (or all of them, with one gate for all): so Folm's GATE holds each note for as long as its finger does. With NOTES on and nothing at TRIG, the one string follows V/OCT, for sound played through it and for the bow; the bow, and what comes in, go only to the string last struck. A pitch that arrives up to 2 ms after its trigger still belongs to that note.</p>
+<p>A bowed string is at exactly the pitch asked for, like a struck one. The buzz and the rattle wear a ring down while they sound, as they would a real string; the bow, or HOLD, keeps it up.</p>
+<p>Plug into L / MONO alone for everything in mono. Nothing far under a string's note is let into it, so the wet sound is only what rings; the dry sound is untouched. Each string is held under 6 V by a soft ceiling in its loop, and nothing but the bow makes a ring larger.</p>
+<nav class="pager" aria-label="Other modules">
+<a class="prev" href="hearm.html"><span>Before</span> Hearm</a>
+<a class="next" href="blandan.html"><span>Next</span> Blandan</a>
+</nav>
+</main>
+<footer class="site">
+<p>Copyright © 2026 Jonathan Davies (Raskeld Modular). <a href="index.html#licence">Licence</a>.</p>
+<p>These pages are made from the <a href="https://github.com/jono-davies/bevegelser/blob/main/README.md">README</a> of the <a href="https://github.com/jono-davies/bevegelser">plugin's repository</a>.</p>
+</footer>
+</body>
+</html>
