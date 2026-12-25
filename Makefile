@@ -27,6 +27,7 @@ SOURCES += $(wildcard src/sampler/*.cpp)
 SOURCES += $(wildcard src/swarm/*.cpp)
 SOURCES += $(wildcard src/recorder/*.cpp)
 SOURCES += $(wildcard src/drone/*.cpp)
+SOURCES += $(wildcard src/folm/*.cpp)
 
 DISTRIBUTABLES += res
 DISTRIBUTABLES += $(wildcard LICENSE*)

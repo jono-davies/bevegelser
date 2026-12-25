@@ -16,3 +16,4 @@ extern Model* modelSnaed;
 extern Model* modelSwearm;
 extern Model* modelStilk;
 extern Model* modelDraen;
+extern Model* modelFolm;

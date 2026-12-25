@@ -146,6 +146,18 @@
         "Low-frequency oscillator",
         "Quantizer"
       ]
+    },
+    {
+      "slug": "Folm",
+      "name": "Folm",
+      "description": "A playing hand: it takes a chord on a polyphonic cable, or builds one over a single note, and plays it as a hand would for other modules to sound, with a pitch, a gate and a velocity for each note. The notes are rolled over a set span, in six orders, with the bass apart if wanted; soft notes speak late as a piano's do, one voice is brought out, each finger has its own small habits and the whole strays slowly from one chord to the next. A switch makes it a strum, with a lighter back stroke. Single lines get the same touch. It makes no sound of its own",
+      "tags": [
+        "Arpeggiator",
+        "Polyphonic",
+        "Quantizer",
+        "Random",
+        "Utility"
+      ]
     }
   ]
 }
