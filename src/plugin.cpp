@@ -17,4 +17,5 @@ void init(Plugin* p) {
 	p->addModel(modelStilk);
 	p->addModel(modelDraen);
 	p->addModel(modelFolm);
+	p->addModel(modelBede);
 }

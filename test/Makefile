@@ -8,7 +8,7 @@ BUILD := build
 ENGINE_SRC := ../src/core/Compiled.cpp ../src/core/Engine.cpp
 ENGINE_HDR := $(wildcard ../src/core/*.hpp) check.hpp
 
-all: engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk draen folm
+all: engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk draen folm bede
 
 engine: $(BUILD)/test_engine
 	./$(BUILD)/test_engine
@@ -95,10 +95,17 @@ $(BUILD)/test_folm: test_folm.cpp ../src/folm/Folm.cpp ../src/folm/Folm.hpp ../s
 	@mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) -o $@ test_folm.cpp ../src/folm/Folm.cpp ../src/drone/Draen.cpp
 
+bede: $(BUILD)/test_bede
+	./$(BUILD)/test_bede
+
+$(BUILD)/test_bede: test_bede.cpp ../src/bede/Bede.cpp ../src/bede/Bede.hpp check.hpp
+	@mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) -o $@ test_bede.cpp ../src/bede/Bede.cpp
+
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk draen folm clean
+.PHONY: all engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk draen folm bede clean
 
 stilk: $(BUILD)/test_stilk
 	./$(BUILD)/test_stilk

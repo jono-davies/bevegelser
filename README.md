@@ -493,6 +493,53 @@ Nobody has heard a voice played by it yet, and none of its amounts has been tune
 
 | Path | Contents |
 |---|---|
+## Bede: rhythm reckoner
+
+The plugin's thirteenth module is a source of rhythms, 16 HP wide, with no knobs. Each day has its own set of four related rhythms, worked out from the calendar by arithmetic and not by dice: tomorrow's are different, and anyone with the module has the same ones on the same day. It makes gates for other modules to sound and no sound of its own. (Bede, who died in 735, wrote *The Reckoning of Time* at Jarrow; its fifteenth chapter is the only account there is of the months the English kept before they were Christian, and the rest of it is how to reckon the week, the moon and the year. Those are the numbers used here.)
+
+Patch a clock into the first CLOCK jack and take DAY, WEEK, MOON and YEAR to four drums.
+
+Each lane is a wheel: a ring of steps, some of them hits, the hits spread as evenly as they will go. A clock pulse moves the wheel a step, and on a hit the pulse goes through to the lane's output, as long as the clock's own pulse. Each wheel is one of the calendar's cycles, and is turned (read from so many steps on) by the cycle above it:
+
+| Lane | Steps | Hits | Turned by |
+|---|---|---|---|
+| DAY | 24, the hours | The hours of light at Jarrow: 7 at midwinter to 17 at midsummer | The day of the week |
+| WEEK | 7, the days | The day's number in the week: 1 on Sunday to all 7 on Saturday | The day of the moon |
+| MOON | 30 or 29, this moon's days | As full as the moon: none on the day it is new, one more each day to 15 at the full (14 in a moon of 29), and back | The month, and the day of the moon |
+| YEAR | 12 or 13, this year's moons | The light of the year: 1 in the months of Yule, one more each month to 6 or 7 at midsummer, and back | The year's place in the cycle of nineteen |
+
+So midwinter is sparse and midsummer full, the lane for the moon is silent when it is new, and the four lengths (24 against 7 against 29 or 30 against 12 or 13) never line up for long. The moon is the mean moon, a new one every 29.530588853 days, so its day can be one out from an almanac's. The months are those Bede gives, by the moon: the year begins with the first new moon after 21 December, and seven years in nineteen have a thirteenth moon, Þriliða, at midsummer (2028 is the next).
+
+Some months have a custom, from what Bede says their names mean, which changes the wheels each time they come round:
+
+| Month | Custom | What it does |
+|---|---|---|
+| Ærra Geola and Æfterra Geola (about December and January) | TURN | The sun is turning. Each time a wheel comes round it is turned a step further: backwards before the solstice, forwards after, so the four drift against each other |
+| Þrimilce (about May) | THRICE | The cattle were milked three times a day. Every hit of DAY is three short ones in the step, timed from the clock |
+| Weodmonað (about August) | GROW | Weeds. Each time round a wheel gains a hit, in the middle of its widest gap, until it has half as many again; then it is cut back |
+| Blotmonað (about November) | CULL | The slaughter. Each time round a wheel loses a hit, the last first, down to one; then all are back |
+| The Liða months (about June and July) | CALM | A smooth sea. Nothing changes |
+
+The other five months are read plainly.
+
+The screen draws the wheels as a reckoner's book does, one ring inside another: MOON outermost, then DAY, YEAR and WEEK, the first step at the top, each hit a bone dot and the step now sounding in red, with the moon as it stands in the middle. Beside them: the month in Old English, in red; the day of the week by its Old English name; the day of the moon and the moon's length; the month's number in the year's moons; the golden number (the year's place in the nineteen); the custom in force; and the date.
+
+| Control | What it does |
+|---|---|
+| CLOCKS: DAY, WEEK, MOON, YEAR | A pulse moves that lane's wheel a step. Each is fed by the jack to its left when it has no cable, so one clock at DAY moves all four, and any lane can have a clock of its own |
+| RESET | A trigger puts every wheel at its first step |
+| TODAY | Follows today (its light is on): at midnight by the computer's clock the day changes. A wheel takes up a new day when it next comes round to its first step, so no pattern is cut short; a small red mark over a ring means it has one waiting |
+| PREV, NEXT, and the jack beside each | The day before and the day after, by the button or a trigger; the module then stays on that day, and the screen says HELD. A slow clock at NEXT walks through the calendar, a new set of rhythms each time |
+| DAY, WEEK, MOON, YEAR (outputs) | Each lane's gates, 10 V |
+| ANY, MEET | High when any lane's gate is; and when two or more are at once |
+| MOON CV, SUN CV | The day as two voltages: 0 V at the new moon to 10 V at the full, and 0 V at midwinter to 10 V at midsummer |
+| NEW DAY | A trigger when the day changes, at midnight or by PREV, NEXT or TODAY |
+| The red lights | One at the shoulder of each output that fires (the four lanes, ANY, MEET and NEW DAY): it comes on when the output does and fades, so that even a millisecond is seen |
+
+A patch keeps whether a day is held and which. A patch that follows today sounds different tomorrow, which is the point of it; hold the day for a piece that must stay as it was made.
+
+Nobody has heard it play anything yet. The wish for it came from a hardware module that gives a rhythm for the day from a random generator seeded by the date; nothing of that module is used here, and there is nothing random in this one. The reckoning, where it departs from Bede, and what is still open are in `bede-spec.md`.
+
 | `src/core/` | Song model, cell helpers (`SongEdit.hpp`), compiler, playback engine, JSON. No Rack dependencies; unit-tested in `test/`. |
 | `src/core/DefaultSong.hpp` | The blank starting song and the example song |
 | `src/Movements.*` | The Rack module: I/O, transport, hand-off between UI and audio threads, save/load |
@@ -521,7 +568,9 @@ Nobody has heard a voice played by it yet, and none of its amounts has been tune
 | `src/Draen.cpp` | The Dræn module: panel, screen, jacks, the chord buttons and their menu |
 | `src/folm/` | Folm's player: the roll, the touch, the fingers and their habits, and which channel a note takes. It uses Dræn's chords, scales and chord names. No Rack dependencies; unit-tested in `test/test_folm.cpp` |
 | `src/Folm.cpp` | The Folm module: panel, screen, jacks, menu |
-| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg`, `res/Swearm.svg`, `res/Stilk.svg`, `res/Draen.svg`, `res/Folm.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
+| `src/bede/` | Bede's reckoning and wheels: the day of the week, the moon, the month and the hours of light from a date, the four wheels, the customs of the months, and the clocks that play them. No Rack dependencies; unit-tested in `test/test_bede.cpp` |
+| `src/Bede.cpp` | The Bede module: panel, screen, jacks, and the day it is on |
+| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg`, `res/Swearm.svg`, `res/Stilk.svg`, `res/Draen.svg`, `res/Folm.svg`, `res/Bede.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
 | `res/bevegelser-tree.png` | The linoprint behind Bevegelser's lanes (by Jonathan Davies), prepared and drawn the same way |
 | `res/endebyrdnes-landscape.png` | The linoprint behind Endebyrdnes's grid (by Jonathan Davies), prepared and drawn the same way |
 | `res/hearm-bird.png` | The linoprint behind Hearm's panel (by Jonathan Davies), prepared and drawn the same way |

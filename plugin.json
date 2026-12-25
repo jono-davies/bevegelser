@@ -158,6 +158,15 @@
         "Random",
         "Utility"
       ]
+    },
+    {
+      "slug": "Bede",
+      "name": "Bede",
+      "description": "The day's rhythms, reckoned from the calendar: four wheels of gates, one each for the day, the week, the moon and the year, played by a clock. Their hits are the hours of light, the day of the week, the fullness of the moon and the month of the old English year as Bede gives it, spread evenly and each turned by the cycle above it, so that today's four belong together and tomorrow's are different. Some months have a custom that changes the wheels from pass to pass. Nothing in it is random, and it has no knobs",
+      "tags": [
+        "Clock modulator",
+        "Sequencer"
+      ]
     }
   ]
 }
