@@ -75,9 +75,9 @@
 </tr>
 </tbody></table>
 <p>A spot is a place in the site and the microphones that heard it: a spaced pair of omnidirectional microphones, a pair of cardioids, or a Soundfield microphone decoded to stereo or to binaural (which is meant for headphones). The screen and the SPOT knob's tooltip say which.</p>
-<p><strong>Moving between places.</strong> SITE and SPOT each have a CV input, so a sequencer can give each note a room of its own. TAILS says what becomes of the sound still ringing when the place changes. At RING it rings on in the place it was in while new sound goes to the new one; two places can ring at once, and if the place changes again while both ring, the older is faded out. Going back to a place that is still ringing takes it up again with nothing lost. At CUT the old tail is faded out in 30 ms, so a long room chopped by a sequencer becomes a gated reverb.</p>
-<p><strong>One place within another.</strong> Press WITHIN and the place now chosen is held as the outer place; SITE and SPOT then choose the inner one. The sound is in the inner place and that is heard in the outer: a drum in the submarine, and the submarine in the covered slip. The screen says which is within which. Press WITHIN again to let the outer place go.</p>
-<p><strong>Shaping the place.</strong> SIZE, DECAY, RUIN and REVERSE change the response itself. Each change makes a new response, which takes the new sound; what was already ringing is treated as TAILS says. So these are for setting, and for slow movement, not for sweeping while a long tail rings.</p>
+<p><strong>Moving between places.</strong> SITE and SPOT each have a CV input, so a sequencer can give each note a room of its own. TAILS says what becomes of the sound still ringing when the place changes. At RING it rings on in the place it was in while new sound goes to the new one; two places can ring at once, and if the place changes again while both ring, the older is faded out. Going back to a place that is still ringing takes it up again with nothing lost. At CUT the old tail is faded out in 30 ms, so a long room chopped by a sequencer becomes a gated reverb. At MOVE the sound goes with the change: what was ringing is from then on heard in the new place, as if it had been played there all along. The start of the place's answer crosses in about 6 ms, the rest follows in pieces, and the last of it is across within a fifth of a second, each piece faded from the old place to the new. If the place changes again before that is done, the older place is faded out and the sound goes on to the newest. A place holds the past only for as long as it rings, so moving from a short place to a long one takes that much of the past and no more.</p>
+<p><strong>One place within another.</strong> Press WITHIN and the place now chosen is held as the outer place; SITE and SPOT then choose the inner one. The sound is in the inner place and that is heard in the outer: a drum in the submarine, and the submarine in the covered slip. The screen says which is within which. Press WITHIN again to let the outer place go. The jack beside the button is a gate for doing this from a sequencer: the place chosen when the gate rises is held as the outer place until the gate falls. So raise it while on the place that is to be the outer one, and then move SITE and SPOT.</p>
+<p><strong>Shaping the place.</strong> SIZE, DECAY, RUIN and REVERSE change the response itself. Each change makes a new response, which takes the new sound; what was already ringing is treated as TAILS says. At RING it rings on in the old shape and at CUT it is gone, so there these are for setting, and for slow movement, not for sweeping while a long tail rings. At MOVE the tail takes the new shape as it rings, and a knob can be turned under it; while the knob is moving the late part of the tail has no time to cross and thins, and it comes back when the knob stops.</p>
 <table class="controls">
 <thead><tr>
 <th>Control</th>
@@ -125,16 +125,16 @@
 <td data-label="What it does">From the dry sound to the place alone</td>
 </tr>
 <tr>
-<th scope="row" data-label="Control">WITHIN</th>
-<td data-label="What it does">Holds the place now chosen as the outer place, or lets it go</td>
+<th scope="row" data-label="Control">WITHIN, and the gate beside it</th>
+<td data-label="What it does">The button holds the place now chosen as the outer place, or lets it go. The gate holds it from its rise to its fall</td>
 </tr>
 <tr>
-<th scope="row" data-label="Control">REVERSE</th>
-<td data-label="What it does">The response backwards, so the room swells up to each sound</td>
+<th scope="row" data-label="Control">REVERSE, and the gate beside it</th>
+<td data-label="What it does">The response backwards, so the room swells up to each sound. While the gate is high it is the other way round from the button: backwards, or forwards if the button has it backwards</td>
 </tr>
 <tr>
 <th scope="row" data-label="Control">TAILS</th>
-<td data-label="What it does">RING or CUT, as above</td>
+<td data-label="What it does">MOVE, RING or CUT, as above</td>
 </tr>
 <tr>
 <th scope="row" data-label="Control">IN L, IN R</th>

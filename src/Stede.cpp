@@ -103,7 +103,7 @@ struct Stede : Module {
 		WITHIN_PARAM, REVERSE_PARAM, TAILS_PARAM,
 		PARAMS_LEN
 	};
-	enum InputId { IN_L_INPUT, IN_R_INPUT, SITE_INPUT, SPOT_INPUT, SIZE_INPUT, DECAY_INPUT, RUIN_INPUT, MIX_INPUT, INPUTS_LEN };
+	enum InputId { IN_L_INPUT, IN_R_INPUT, SITE_INPUT, SPOT_INPUT, SIZE_INPUT, DECAY_INPUT, RUIN_INPUT, MIX_INPUT, WITHIN_INPUT, REVERSE_INPUT, INPUTS_LEN };
 	enum OutputId { OUT_L_OUTPUT, OUT_R_OUTPUT, RING_OUTPUT, OUTPUTS_LEN };
 	enum LightId { WITHIN_LIGHT, REVERSE_LIGHT, LIGHTS_LEN };
 
@@ -131,6 +131,8 @@ struct Stede : Module {
 	// held between looks at the knobs, so that a voltage at an edge does not chatter
 	int site = 1, spot = 0, sizeStep = STEPS / 2, decayStep = STEPS, ruinStep = 0;
 	bool withinHeld = false;
+	int withinGate = -1;      // the WITHIN gate as last seen: -1 before it has been
+	bool reverseGate = false;
 	std::atomic<int> outer{-1}; // the outer place, when one is within another
 
 	// Rooms are made ready by `maker`, a thread of this module's own, and
@@ -172,7 +174,7 @@ struct Stede : Module {
 		configParam(MIX_PARAM, 0.f, 1.f, 0.35f, "Mix", "% wet", 0.f, 100.f);
 		configButton(WITHIN_PARAM, "Within: holds this place as the outer one, or lets it go");
 		configSwitch(REVERSE_PARAM, 0.f, 1.f, 0.f, "Reverse", {"As it was measured", "Backwards"});
-		configSwitch(TAILS_PARAM, 0.f, 1.f, 1.f, "When the place changes, what is still ringing", {"Is cut", "Rings on where it was"});
+		configSwitch(TAILS_PARAM, 0.f, 2.f, 1.f, "When the place changes, what is still ringing", {"Is cut", "Rings on where it was", "Moves to the new place"});
 		configInput(IN_L_INPUT, "Left");
 		configInput(IN_R_INPUT, "Right (takes the left when it has no cable)");
 		configInput(SITE_INPUT, "Site CV: 0 to 10 V across the seven, added to the knob");
@@ -181,6 +183,8 @@ struct Stede : Module {
 		configInput(DECAY_INPUT, "Decay CV");
 		configInput(RUIN_INPUT, "Ruin CV");
 		configInput(MIX_INPUT, "Mix CV");
+		configInput(WITHIN_INPUT, "Within gate: the place chosen when it rises is held as the outer one until it falls");
+		configInput(REVERSE_INPUT, "Reverse gate: while high, the other way round from the button");
 		configOutput(OUT_L_OUTPUT, "Left");
 		configOutput(OUT_R_OUTPUT, "Right");
 		configOutput(RING_OUTPUT, "How loudly the place is ringing, 0 to 10 V");
@@ -206,6 +210,7 @@ struct Stede : Module {
 	void onReset() override {
 		outer.store(-1);
 		withinHeld = false;
+		withinGate = -1;
 	}
 
 	json_t* dataToJson() override {
@@ -321,6 +326,7 @@ struct Stede : Module {
 
 	// ---- the audio side
 
+	static bool up(bool was, float volts) { return was ? volts > 0.1f : volts >= 1.f; }
 	static int stepOf(float v, int held) {
 		const float at = clamp(v, 0.f, 1.f) * STEPS;
 		return std::fabs(at - held) > 0.75f ? (int) std::lround(at) : held;
@@ -344,6 +350,21 @@ struct Stede : Module {
 		if (within && !withinHeld)
 			outer.store(outer.load() >= 0 ? -1 : place);
 		withinHeld = within;
+		// The gate: its rise holds the place now chosen, its fall lets go. Only
+		// its edges do anything, so the button still works between them, and
+		// a gate found already high (a cable put in, a patch opened) waits
+		// for its next rise.
+		if (inputs[WITHIN_INPUT].isConnected()) {
+			const bool high = up(withinGate == 1, inputs[WITHIN_INPUT].getVoltage());
+			if (withinGate == 0 && high)
+				outer.store(place);
+			else if (withinGate == 1 && !high)
+				outer.store(-1);
+			withinGate = high ? 1 : 0;
+		}
+		else
+			withinGate = -1;
+		reverseGate = inputs[REVERSE_INPUT].isConnected() && up(reverseGate, inputs[REVERSE_INPUT].getVoltage());
 
 		sizeStep = stepOf(params[SIZE_PARAM].getValue() + inputs[SIZE_INPUT].getVoltage() / 10.f, sizeStep);
 		decayStep = stepOf(params[DECAY_PARAM].getValue() + inputs[DECAY_INPUT].getVoltage() / 10.f, decayStep);
@@ -355,7 +376,7 @@ struct Stede : Module {
 		w.size = sizeStep;
 		w.decay = decayStep;
 		w.ruin = ruinStep;
-		w.reverse = params[REVERSE_PARAM].getValue() > 0.5f;
+		w.reverse = (params[REVERSE_PARAM].getValue() > 0.5f) != reverseGate;
 		w.rate = (int) std::lround(args.sampleRate);
 		const uint64_t key = w.packed();
 		wanted.store(key, std::memory_order_relaxed);
@@ -363,7 +384,7 @@ struct Stede : Module {
 		controls.pre = params[PRE_PARAM].getValue();
 		controls.tone = params[TONE_PARAM].getValue();
 		controls.duck = params[DUCK_PARAM].getValue();
-		controls.cut = params[TAILS_PARAM].getValue() < 0.5f;
+		controls.tails = clamp((int) std::lround(params[TAILS_PARAM].getValue()), 0, 2);
 
 		shownPlace.store(place, std::memory_order_relaxed);
 		shownOuter.store(w.outer, std::memory_order_relaxed);
@@ -563,9 +584,9 @@ struct StedeLabels : TransparentWidget {
 		for (int i = 0; i < 4; i++)
 			nvgText(vg, col(i) + 0.75f, Y_B - 21.f, mid[i], NULL);
 		nvgText(vg, col(4) + 0.75f, Y_B - 17.f, "MIX CV", NULL);
-		nvgText(vg, col(0) + 0.75f, Y_C - 16.f, "WITHIN", NULL);
-		nvgText(vg, col(1) + 0.75f, Y_C - 16.f, "REVERSE", NULL);
-		nvgText(vg, col(2) + 0.75f, Y_C - 20.f, "TAILS", NULL);
+		nvgText(vg, col(0) + 0.75f, Y_C - 18.f, "WITHIN", NULL);
+		nvgText(vg, col(1) + 0.75f, Y_C - 18.f, "REVERSE", NULL);
+		nvgText(vg, col(2) + 0.75f, Y_C - 23.f, "TAILS", NULL);
 		nvgText(vg, col(0) + 0.75f, ROW - 17.5f, "IN L", NULL);
 		nvgText(vg, col(1) + 0.75f, ROW - 17.5f, "IN R", NULL);
 		// the switch's two ends
@@ -573,8 +594,9 @@ struct StedeLabels : TransparentWidget {
 		nvgFontSize(vg, 5.6f);
 		nvgTextLetterSpacing(vg, 1.f);
 		nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
-		nvgText(vg, col(2) + 12.f, Y_C - 5.5f, "RING", NULL);
-		nvgText(vg, col(2) + 12.f, Y_C + 6.f, "CUT", NULL);
+		nvgText(vg, col(2) + 4.f, Y_C - 9.f, "MOVE", NULL);
+		nvgText(vg, col(2) + 4.f, Y_C + 0.5f, "RING", NULL);
+		nvgText(vg, col(2) + 4.f, Y_C + 10.f, "CUT", NULL);
 
 		// The outputs, on the bone plate.
 		nvgFillColor(vg, ink);
@@ -617,9 +639,12 @@ struct StedeWidget : ModuleWidget {
 		for (int i = 0; i < 4; i++)
 			addParam(createParamCentered<RoundBlackKnob>(Vec(col(i), Y_B), module, Stede::PRE_PARAM + i));
 		addInput(createInputCentered<PJ301MPort>(Vec(col(4), Y_B), module, Stede::MIX_INPUT));
-		addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<TRBoneLight<>>>>(Vec(col(0), Y_C), module, Stede::WITHIN_PARAM, Stede::WITHIN_LIGHT));
-		addParam(createLightParamCentered<VCVLightLatch<MediumSimpleLight<TRBoneLight<>>>>(Vec(col(1), Y_C), module, Stede::REVERSE_PARAM, Stede::REVERSE_LIGHT));
-		addParam(createParamCentered<CKSS>(Vec(col(2), Y_C), module, Stede::TAILS_PARAM));
+		// WITHIN and REVERSE: each a button with its gate jack beside it
+		addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<TRBoneLight<>>>>(Vec(col(0) - 15.f, Y_C), module, Stede::WITHIN_PARAM, Stede::WITHIN_LIGHT));
+		addInput(createInputCentered<PJ301MPort>(Vec(col(0) + 13.f, Y_C), module, Stede::WITHIN_INPUT));
+		addParam(createLightParamCentered<VCVLightLatch<MediumSimpleLight<TRBoneLight<>>>>(Vec(col(1) - 15.f, Y_C), module, Stede::REVERSE_PARAM, Stede::REVERSE_LIGHT));
+		addInput(createInputCentered<PJ301MPort>(Vec(col(1) + 13.f, Y_C), module, Stede::REVERSE_INPUT));
+		addParam(createParamCentered<CKSSThree>(Vec(col(2) - 8.f, Y_C), module, Stede::TAILS_PARAM));
 
 		addInput(createInputCentered<PJ301MPort>(Vec(col(0), ROW), module, Stede::IN_L_INPUT));
 		addInput(createInputCentered<PJ301MPort>(Vec(col(1), ROW), module, Stede::IN_R_INPUT));
@@ -904,7 +929,7 @@ struct StedeWidget : ModuleWidget {
 		double ringing = 0.0;
 		for (float v : outL)
 			ringing = std::max(ringing, (double) std::fabs(v));
-		check(two && ringing > 0.01 && !m->controls.cut, string::f("TAILS at RING: after a change of place the slip's tail rings on (%.3f V a quarter of a second in)", ringing));
+		check(two && ringing > 0.01 && m->controls.tails == stede::TAILS_RING, string::f("TAILS at RING: after a change of place the slip's tail rings on (%.3f V a quarter of a second in)", ringing));
 		choose(ground);
 		take();
 		run(1, 5.f);
@@ -917,7 +942,71 @@ struct StedeWidget : ModuleWidget {
 		double cut = 0.0;
 		for (float v : outL)
 			cut = std::max(cut, (double) std::fabs(v));
-		check(m->controls.cut && cut == 0.0 && !m->reverb.two(), string::f("TAILS at CUT: it is gone (%.2g V)", cut));
+		check(m->controls.tails == stede::TAILS_CUT && cut == 0.0 && !m->reverb.two(), string::f("TAILS at CUT: it is gone (%.2g V)", cut));
+		// MOVE: the slip's tail, a fifth of a second in, goes to the house's billiard room
+		set(Stede::TAILS_PARAM, 1.f);
+		choose(ground);
+		take();
+		run(want.size() + 20000); // (whatever was left of the last room is gone)
+		forget();
+		run(1, 5.f);
+		run(9599);
+		set(Stede::TAILS_PARAM, 2.f);
+		const int billiards = sites().first[5] + 2;
+		choose(billiards);
+		k = take();
+		const bool onItsWay = m->reverb.moving();
+		run(12000); // (the last of it crosses within 8,192 samples and the fade of when the room was given)
+		const stede::Response there = stede::shaped(m->file(billiards), stede::Shape(), 48000.0);
+		double moved = 0.0, heard = 0.0;
+		const size_t from = outL.size() - 4000;
+		for (size_t i = from; i < outL.size(); i++) {
+			const float w = i < (size_t) there.size() ? 5.f * there.l[i] : 0.f;
+			moved = std::max(moved, (double) std::fabs(outL[i] - w));
+			heard = std::max(heard, (double) std::fabs(w));
+		}
+		check(m->controls.tails == stede::TAILS_MOVE && onItsWay && !m->reverb.two() && moved < 1e-3 && heard > 1e-4,
+			string::f("TAILS at MOVE: the sound goes with the change, and is then as if it had been played in the %s all along (worst difference %.2g V of %.2g)", PLACE[billiards].spot, moved, heard));
+
+		// ---- the gates
+		fresh();
+		plug(Stede::WITHIN_INPUT, 10.f);
+		choose(shelter);
+		const bool waited = m->outer.load() == -1;
+		plug(Stede::WITHIN_INPUT, 0.f);
+		m->look(args);
+		plug(Stede::WITHIN_INPUT, 10.f);
+		m->look(args);
+		const bool heldByGate = m->outer.load() == shelter && m->lights[Stede::WITHIN_LIGHT].getBrightness() == 1.f;
+		choose(ocelot);
+		const bool stays = m->outer.load() == shelter && m->shownPlace.load() == ocelot;
+		plug(Stede::WITHIN_INPUT, 0.f);
+		m->look(args);
+		check(waited && heldByGate && stays && m->outer.load() == -1,
+			"the WITHIN gate: found already high it waits; its rise holds the place then chosen as the outer one, SITE and SPOT then choose the inner, and its fall lets go");
+		plug(Stede::WITHIN_INPUT, 10.f);
+		m->look(args);
+		set(Stede::WITHIN_PARAM, 1.f);
+		m->look(args);
+		set(Stede::WITHIN_PARAM, 0.f);
+		m->look(args);
+		const bool buttonLetsGo = m->outer.load() == -1;
+		unplug(Stede::WITHIN_INPUT);
+		check(buttonLetsGo, "and the button still lets go while the gate is high");
+		fresh();
+		plug(Stede::REVERSE_INPUT, 10.f);
+		m->look(args);
+		const bool back = Want::from(m->wanted.load()).reverse && m->lights[Stede::REVERSE_LIGHT].getBrightness() == 1.f;
+		set(Stede::REVERSE_PARAM, 1.f);
+		m->look(args);
+		const bool forth = !Want::from(m->wanted.load()).reverse && m->lights[Stede::REVERSE_LIGHT].getBrightness() == 0.f;
+		plug(Stede::REVERSE_INPUT, 0.5f);
+		m->look(args);
+		const bool heldHigh = !Want::from(m->wanted.load()).reverse;
+		plug(Stede::REVERSE_INPUT, 0.f);
+		m->look(args);
+		check(back && forth && heldHigh && Want::from(m->wanted.load()).reverse,
+			"the REVERSE gate: while high the response is backwards, or forwards if the button has it backwards; it is high from 1 V until it falls to 0.1 V");
 
 		// ---- the maker, left to itself
 		fresh();
@@ -966,7 +1055,7 @@ struct StedeWidget : ModuleWidget {
 		for (int i = 0; i < Stede::PARAMS_LEN; i++)
 			set(i, m->paramQuantities[i]->getMaxValue());
 		set(Stede::DUCK_PARAM, 0.5f); // (at full, sound this loud silences the room, and there would be nothing to see)
-		set(Stede::REVERSE_PARAM, 0.f); // (and backwards, a response this long gives nothing for seconds)
+		// (REVERSE's button on and its gate high is forwards: backwards, a response this long gives nothing for seconds)
 		for (int i = 0; i < Stede::INPUTS_LEN; i++)
 			plug(i, 10.f);
 		finite = true;
@@ -984,7 +1073,7 @@ struct StedeWidget : ModuleWidget {
 			most = std::max(most, std::max(std::fabs(outL[i]), std::fabs(outR[i])));
 			rang = std::max(rang, ring[i]);
 		}
-		check(finite && rang <= 10.f, string::f("every knob all the way up but DUCK, REVERSE off, and 10 V at every jack: every output still a number (largest %.1f V, RING %.1f V)", most, rang));
+		check(finite && rang <= 10.f, string::f("every knob all the way up but DUCK, and 10 V at every jack: every output still a number (largest %.1f V, RING %.1f V)", most, rang));
 		check(m->bypassRoutes.size() == 2, "bypassed, each input goes to its output");
 
 		still();

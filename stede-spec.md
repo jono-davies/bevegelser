@@ -120,6 +120,64 @@ Settled by me without being asked; any can be changed.
   `res/rooms/README.md`, the module's menu and its description in
   `plugin.json`.
 
+## Gates and MOVE (2026-12-26)
+
+Asked what was left unbuilt, I listed the spec's "later" items and the
+small gaps, and said gate inputs for WITHIN and REVERSE and the MOVE
+setting would add most to playing it from a sequencer. The user:
+
+> Add gate inputs for WITHIN and REVERSE and the MOVE setting, add the move
+> setting for that.
+
+So: a gate input each for WITHIN and REVERSE, and MOVE as a setting of
+TAILS. How each behaves is mine.
+
+**As built:**
+
+- **TAILS is a switch of three:** MOVE at the top, RING in the middle (as
+  it starts), CUT at the bottom. Its values are 2, 1 and 0, so a patch
+  saved with the switch of two opens as it was.
+- **MOVE.** The new room takes over what the old one held (the convolver's
+  `inherit`: a copy of what has gone in, as far back as both rooms keep).
+  The old room and the new are both given the sound, and each piece of the
+  answer (the direct sum, and the three stages) is faded from the old room
+  to the new over 5 ms as soon as the new room has made that piece itself:
+  the direct sum at once, the stages at most 64, 1,024 and 8,192 samples
+  later. Then the old room is given back. The sum of the two weights is
+  one throughout, so between two rooms that sound alike it cannot be told
+  from no change at any sample (tested).
+- **A change during a move:** the older room is faded out in 30 ms, as a
+  third room always was, and the newest takes over from the one between.
+  Asked to go back to the room it is leaving, the move turns round. At MOVE
+  a room still ringing from an earlier RING makes way first.
+- **What is lost:** a room holds the past for as long as it rings, so a
+  move from a short room to a long one carries only that much. And while
+  moves come faster than the last piece can cross (171 ms at 48 kHz), the
+  late part of the tail is not heard until they stop.
+- **The shaping knobs at MOVE** reshape the tail as it rings, which is
+  what the draft first had them do.
+- **The WITHIN gate** acts on its edges only: its rise holds the place then
+  chosen as the outer one, its fall lets go. The button still toggles
+  between them. A gate found already high (a cable put in, a patch opened)
+  does nothing until it next rises, so a saved outer place is kept.
+- **The REVERSE gate** is a level: while high the response is the other way
+  round from the button.
+- Both gates are high from 1 V and low again at 0.1 V, as Folm's are, and
+  are looked at every 32 samples.
+- **The panel:** each button has its jack beside it under the one name.
+
+**Measured:** engine 147 checks (`make -C test stede`), in Rack 40. After a
+move the output is the plain sum of everything that went in, before and
+after, in the new room (worst difference 2e-4 of the sound's size in the
+engine test; 3e-9 V in Rack, the slip's tail moved to the billiard room).
+The sample that takes over costs 0.19 ms at worst between two of the
+longest rooms (3.6% of a block of 256), and a move in progress 1.7% of a
+core, about what two rooms ringing cost.
+
+**Not checked:** by ear. Nor whether the thinning of the late tail under a
+turning knob, or under changes faster than a fifth of a second, is
+acceptable or wants the stages' crossing made quicker.
+
 ## The responses
 
 ### What they are
@@ -378,9 +436,10 @@ read, has the length and decay the table says, and each can be chosen.
 ## Later, not in the first version
 
 - Loading a response of the user's own.
-- A third setting of TAILS, MOVE: the place changes under the sound still
-  ringing, so the tail is suddenly heard in the new place. The engine will
-  be able to do it already, since the shaping knobs work that way.
+- (Built 2026-12-26, see Gates and MOVE.) A third setting of TAILS, MOVE:
+  the place changes under the sound still ringing, so the tail is suddenly
+  heard in the new place.
+- CV for PRE, TONE and DUCK.
 - A way to ring longer than was measured, by feeding the output back.
 - The Soundfield's four channels, should the project publish them, for a
   width control that is true to the room.
@@ -401,7 +460,9 @@ read, has the length and decay the table says, and each can be chosen.
    (its dozen moments there fall within 40 to 60 ms).
 6. **The panel's picture.** The other panels carry the user's prints. The
    dockyard might suit one.
-7. **The VCV Library** and a plugin of 23 MB: I have not checked whether
-   there is a limit. To check before the next submission.
+7. **The VCV Library** and a plugin of 23 MB. Checked 2026-12-26: VCV's
+   pages state no limit. The largest Library packages I could measure were
+   12 to 15 MB (Surge XT, Substation), so this is larger than those; say
+   the size and why when submitting. At 16 bits it would be about 13 MB.
 8. **Telling the Sonic Palimpsest team.** The licence does not ask it. It
    would be a courtesy, and is the user's to send.

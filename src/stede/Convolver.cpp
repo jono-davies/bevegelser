@@ -195,6 +195,8 @@ float Convolver::Stage::step(float x) {
 	}
 	if (++pos == block) {
 		pos = 0;
+		if (late)
+			late--;
 		if (spread) {
 			now.swap(next);
 			transform();
@@ -224,13 +226,58 @@ Convolver::Convolver(std::shared_ptr<const Kernel> kernel) : k(kernel) {
 	quiet = rest + 1;
 }
 
-void Convolver::process(float inL, float inR, float& outL, float& outR) {
+void Convolver::inherit(const Convolver& from) {
+	for (int c = 0; c < 2; c++) {
+		Side& to = side[c];
+		const Side& of = from.side[c];
+		std::memcpy(to.recent, of.recent, sizeof(to.recent));
+		to.at = of.at;
+		for (int s = 0; s < STAGES; s++) {
+			Stage& st = to.stage[s];
+			const Stage& sf = of.stage[s];
+			if (!st.parts)
+				continue;
+			if (!sf.parts)
+				continue; // the other never kept this far back: this stage starts from nothing, as it is
+			// Nothing it plays is its own yet: an unspread stage answers at
+			// the end of the block now coming in, a spread one a block later.
+			st.late = st.spread ? 2 : 1;
+			st.job = false;
+			st.done = 0;
+			st.pos = sf.pos;
+			std::memcpy(st.in.data(), sf.in.data(), sizeof(float) * st.block);
+			std::memcpy(st.before.data(), sf.before.data(), sizeof(float) * st.block);
+			// the blocks that went in, newest first, as many as both keep
+			const int bins = st.block + 1, both = std::min(st.parts, sf.parts);
+			st.head = 0;
+			for (int p = 0; p < both; p++) {
+				const size_t mine = (size_t) ((st.parts - p) % st.parts) * bins, theirs = (size_t) ((sf.head - p + sf.parts) % sf.parts) * bins;
+				std::memcpy(&st.hre[mine], &sf.hre[theirs], sizeof(float) * bins);
+				std::memcpy(&st.him[mine], &sf.him[theirs], sizeof(float) * bins);
+			}
+		}
+	}
+	// as long without sound as the other has been; with nothing in the other, nothing here
+	quiet = from.quiet > from.rest ? rest + 1 : from.quiet;
+}
+
+bool Convolver::live(int piece) const {
+	if (piece <= 0 || piece > STAGES || quiet > rest)
+		return true;
+	return side[0].stage[piece - 1].late == 0;
+}
+
+void Convolver::process(float inL, float inR, float& outL, float& outR, const float* weight) {
 	if (!std::isfinite(inL))
 		inL = 0.f;
 	if (!std::isfinite(inR))
 		inR = 0.f;
 	if (inL == 0.f && inR == 0.f) {
 		if (quiet > rest) {
+			// nothing in it: the silence it plays is the right answer, whatever was still to come
+			for (int c = 0; c < 2; c++)
+				for (int s = 0; s < STAGES; s++)
+					side[c].stage[s].late = 0;
 			outL = outR = 0.f;
 			return;
 		}
@@ -250,8 +297,15 @@ void Convolver::process(float inL, float inR, float& outL, float& outR) {
 		float y = 0.f;
 		for (int i = 0; i < DIRECT; i++)
 			y += x[i] * h[i];
-		for (int st = 0; st < STAGES; st++)
-			y += s.stage[st].step(in[c]);
+		if (weight) {
+			y *= weight[0];
+			for (int st = 0; st < STAGES; st++)
+				y += weight[1 + st] * s.stage[st].step(in[c]);
+		}
+		else {
+			for (int st = 0; st < STAGES; st++)
+				y += s.stage[st].step(in[c]);
+		}
 		out[c] = y;
 	}
 	outL = out[0];

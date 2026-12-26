@@ -40,6 +40,7 @@ const int STAGES = 3;
 const int BLOCK[STAGES] = {64, 512, 4096};
 const int FROM[STAGES] = {64, 1024, 8192}; // where in the response each stage begins
 const int OUTLINE = 96;                    // points in the picture of a response
+const int PIECES = 1 + STAGES;             // the direct sum and the stages, as process() can weigh them
 
 // A response made ready: cut up and transformed. It is not changed once
 // made, so any number of convolvers can share one.
@@ -64,7 +65,22 @@ std::shared_ptr<Kernel> makeKernel(const float* left, const float* right, int le
 class Convolver {
 public:
 	explicit Convolver(std::shared_ptr<const Kernel> kernel);
-	void process(float inL, float inR, float& outL, float& outR);
+	// `weight`, if given, is PIECES numbers: how much of the direct sum and
+	// of each stage's answer is in the output.
+	void process(float inL, float inR, float& outL, float& outR, const float* weight = NULL);
+
+	// Takes over what has gone into another: the sound it still holds is
+	// from then on in this room. For a convolver not yet used; the other is
+	// not changed. It copies and gets nothing, so it may be done where the
+	// sound is made. What the other no longer held (it keeps only as much as
+	// its own room rings for) is not there to be taken.
+	//
+	// A stage's answers are made a block or two ahead, so after this the
+	// direct sum is right at once, but each stage's answer is silent until
+	// the first it has made itself: at most 64, 1,024 and 8,192 samples
+	// later. live() says when a piece's answer is of everything it holds.
+	void inherit(const Convolver& from);
+	bool live(int piece) const;
 	// False once nothing has gone in for longer than the room rings: it is
 	// then silent, and costs nothing, until something goes in again.
 	bool ringing() const { return quiet <= rest; }
@@ -74,6 +90,7 @@ public:
 private:
 	struct Stage {
 		int block = 0, parts = 0, pos = 0, head = 0, done = 0;
+		int late = 0; // blocks to go before what it plays is its own answer to what it holds
 		bool spread = false, job = false;
 		std::vector<float> in, before, now, next; // the block coming in, the one before; the answer being played, the one being made
 		std::vector<float> hre, him;               // what has gone in, transformed, a block to a slot

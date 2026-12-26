@@ -38,13 +38,22 @@ void Reverb::letGo(Convolver*& room) {
 	room = NULL;
 }
 
+void Reverb::dropBefore() {
+	letGo(before);
+	crossing = false;
+	for (int p = 0; p < PIECES; p++)
+		beforePiece[p] = 1.f;
+}
+
 void Reverb::reset() {
 	letGo(now);
-	letGo(before);
+	dropBefore();
 	letGo(incoming);
 	nowIn = beforeIn = 0.f;
 	beforeOut = 1.f;
 	fading = false;
+	for (int p = 0; p < PIECES; p++)
+		nowPiece[p] = 1.f;
 	for (int c = 0; c < 2; c++) {
 		std::fill(line[c].begin(), line[c].end(), 0.f);
 		low[c] = high[c] = 0.f;
@@ -75,44 +84,85 @@ void Reverb::process(const Controls& c, float inL, float inR, float& outL, float
 		setRate(rate);
 
 	// ---- a change of room
+	const bool move = c.tails == TAILS_MOVE;
 	if (incoming) {
 		if (!now) {
 			now = incoming;
 			incoming = NULL;
 			nowIn = 0.f;
 		}
-		else if (before && !fading && before->key() == incoming->key()) {
-			// back to the room that is still ringing: it takes the new sound again
+		else if (before && !fading && before->key() == incoming->key() && (crossing || !move)) {
+			// Back to the room that is still ringing: it takes the new sound
+			// again. If the sound was on its way from it, it turns round.
 			std::swap(now, before);
 			std::swap(nowIn, beforeIn);
-			beforeOut = 1.f;
-			fading = c.cut;
+			for (int p = 0; p < PIECES; p++)
+				std::swap(nowPiece[p], beforePiece[p]);
+			if (!crossing) {
+				beforeOut = 1.f;
+				fading = c.tails == TAILS_CUT;
+			}
 			letGo(incoming);
 		}
 		else if (!before) {
 			before = now;
-			beforeIn = nowIn;
-			beforeOut = 1.f;
-			fading = c.cut;
 			now = incoming;
 			incoming = NULL;
-			nowIn = 0.f;
+			beforeIn = nowIn;
+			beforeOut = 1.f;
+			for (int p = 0; p < PIECES; p++)
+				beforePiece[p] = nowPiece[p];
+			if (move) {
+				// The new room takes over what the old one held. Both are
+				// given the sound until every piece has crossed.
+				now->inherit(*before);
+				crossing = true;
+				fading = false;
+				for (int p = 0; p < PIECES; p++)
+					nowPiece[p] = 0.f;
+			}
+			else {
+				crossing = false;
+				fading = c.tails == TAILS_CUT;
+				nowIn = 0.f;
+				for (int p = 0; p < PIECES; p++)
+					nowPiece[p] = 1.f;
+			}
 		}
 		else
 			fading = true; // a third: the oldest makes way
 	}
+	const float change = 1.f / (CHANGE * rate);
+	if (now) {
+		// a piece is heard once the room has made it for itself
+		bool all = true;
+		for (int p = 0; p < PIECES; p++) {
+			if (nowPiece[p] < 1.f && now->live(p)) {
+				nowPiece[p] = std::min(1.f, nowPiece[p] + change);
+				if (before && crossing)
+					beforePiece[p] = std::max(0.f, beforePiece[p] - change);
+			}
+			all = all && nowPiece[p] >= 1.f;
+		}
+		if (before && crossing && all)
+			dropBefore(); // everything has crossed
+	}
 	if (before) {
+		if (!crossing) {
+			for (int p = 0; p < PIECES; p++)
+				if (beforePiece[p] < 1.f && before->live(p))
+					beforePiece[p] = std::min(1.f, beforePiece[p] + change);
+		}
 		if (fading) {
 			beforeOut -= 1.f / (CUT * rate);
 			if (beforeOut <= 0.f)
-				letGo(before);
+				dropBefore();
 		}
-		else if (beforeIn <= 0.f && !before->ringing())
-			letGo(before);
+		else if (!crossing && beforeIn <= 0.f && !before->ringing())
+			dropBefore();
 	}
-	const float move = 1.f / (CHANGE * rate);
-	nowIn = std::min(1.f, nowIn + move);
-	beforeIn = std::max(0.f, beforeIn - move);
+	nowIn = std::min(1.f, nowIn + change);
+	beforeIn = before && crossing ? nowIn : std::max(0.f, beforeIn - change);
 
 	// ---- the delay before the room
 	const double want = (double) preSeconds(c.pre) * rate;
@@ -135,13 +185,13 @@ void Reverb::process(const Controls& c, float inL, float inR, float& outL, float
 	float wl = 0.f, wr = 0.f;
 	if (now) {
 		float l, r;
-		now->process(dl * nowIn, dr * nowIn, l, r);
+		now->process(dl * nowIn, dr * nowIn, l, r, nowPiece);
 		wl += l;
 		wr += r;
 	}
 	if (before) {
 		float l, r;
-		before->process(dl * beforeIn, dr * beforeIn, l, r);
+		before->process(dl * beforeIn, dr * beforeIn, l, r, beforePiece);
 		wl += l * beforeOut;
 		wr += r * beforeOut;
 	}

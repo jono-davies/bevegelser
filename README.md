@@ -650,11 +650,11 @@ Patch a sound into IN L (and IN R, if it is stereo), take OUT L and OUT R, and t
 
 A spot is a place in the site and the microphones that heard it: a spaced pair of omnidirectional microphones, a pair of cardioids, or a Soundfield microphone decoded to stereo or to binaural (which is meant for headphones). The screen and the SPOT knob's tooltip say which.
 
-**Moving between places.** SITE and SPOT each have a CV input, so a sequencer can give each note a room of its own. TAILS says what becomes of the sound still ringing when the place changes. At RING it rings on in the place it was in while new sound goes to the new one; two places can ring at once, and if the place changes again while both ring, the older is faded out. Going back to a place that is still ringing takes it up again with nothing lost. At CUT the old tail is faded out in 30 ms, so a long room chopped by a sequencer becomes a gated reverb.
+**Moving between places.** SITE and SPOT each have a CV input, so a sequencer can give each note a room of its own. TAILS says what becomes of the sound still ringing when the place changes. At RING it rings on in the place it was in while new sound goes to the new one; two places can ring at once, and if the place changes again while both ring, the older is faded out. Going back to a place that is still ringing takes it up again with nothing lost. At CUT the old tail is faded out in 30 ms, so a long room chopped by a sequencer becomes a gated reverb. At MOVE the sound goes with the change: what was ringing is from then on heard in the new place, as if it had been played there all along. The start of the place's answer crosses in about 6 ms, the rest follows in pieces, and the last of it is across within a fifth of a second, each piece faded from the old place to the new. If the place changes again before that is done, the older place is faded out and the sound goes on to the newest. A place holds the past only for as long as it rings, so moving from a short place to a long one takes that much of the past and no more.
 
-**One place within another.** Press WITHIN and the place now chosen is held as the outer place; SITE and SPOT then choose the inner one. The sound is in the inner place and that is heard in the outer: a drum in the submarine, and the submarine in the covered slip. The screen says which is within which. Press WITHIN again to let the outer place go.
+**One place within another.** Press WITHIN and the place now chosen is held as the outer place; SITE and SPOT then choose the inner one. The sound is in the inner place and that is heard in the outer: a drum in the submarine, and the submarine in the covered slip. The screen says which is within which. Press WITHIN again to let the outer place go. The jack beside the button is a gate for doing this from a sequencer: the place chosen when the gate rises is held as the outer place until the gate falls. So raise it while on the place that is to be the outer one, and then move SITE and SPOT.
 
-**Shaping the place.** SIZE, DECAY, RUIN and REVERSE change the response itself. Each change makes a new response, which takes the new sound; what was already ringing is treated as TAILS says. So these are for setting, and for slow movement, not for sweeping while a long tail rings.
+**Shaping the place.** SIZE, DECAY, RUIN and REVERSE change the response itself. Each change makes a new response, which takes the new sound; what was already ringing is treated as TAILS says. At RING it rings on in the old shape and at CUT it is gone, so there these are for setting, and for slow movement, not for sweeping while a long tail rings. At MOVE the tail takes the new shape as it rings, and a knob can be turned under it; while the knob is moving the late part of the tail has no time to cross and thins, and it comes back when the knob stops.
 
 | Control | What it does |
 |---|---|
@@ -668,9 +668,9 @@ A spot is a place in the site and the microphones that heard it: a spaced pair o
 | TONE | What comes back made darker, to the left, or thinner, to the right. Flat at the middle |
 | DUCK | The place gives way to what is played into it and comes up in the gaps. At full, a sound at 5 V silences the room while it lasts |
 | MIX, and MIX CV | From the dry sound to the place alone |
-| WITHIN | Holds the place now chosen as the outer place, or lets it go |
-| REVERSE | The response backwards, so the room swells up to each sound |
-| TAILS | RING or CUT, as above |
+| WITHIN, and the gate beside it | The button holds the place now chosen as the outer place, or lets it go. The gate holds it from its rise to its fall |
+| REVERSE, and the gate beside it | The response backwards, so the room swells up to each sound. While the gate is high it is the other way round from the button: backwards, or forwards if the button has it backwards |
+| TAILS | MOVE, RING or CUT, as above |
 | IN L, IN R | The sound. The right takes the left when it has no cable, which is how the places were measured: one source, two microphones |
 | OUT L, OUT R | The sound and the place, as MIX has them |
 | RING | How loudly the place is ringing, 0 to 10 V, to move something else with the tail |

@@ -157,6 +157,96 @@ TEST(rest) {
 	check(l == 0.f && r == 0.f, "and what is not a number is taken as nothing");
 }
 
+// Sparse noise for `count` samples, then nothing, `n` samples in all.
+static std::vector<float> sparse(int n, int count, uint32_t seed) {
+	std::vector<float> x(n, 0.f);
+	g_seed = seed;
+	for (int i = 0; i < count && i < n; i++)
+		if ((g_seed = g_seed * 1664525u + 1013904223u) % 29 == 0)
+			x[i] = dice();
+	return x;
+}
+
+TEST(taking_over) {
+	// a sound in one room, taken over by another part of the way through: once
+	// the new room has made every piece, it is as if the sound had always been there
+	const std::vector<float> ha = madeUp(30000, 40000, 201), hb = madeUp(20000, 26000, 203);
+	const int n = 52000, at = 7001;
+	const std::vector<float> x = sparse(n, 12000, 205);
+	const std::vector<double> want = plain(x, hb);
+	Convolver a(makeKernel(ha.data(), ha.data(), 30000, 1));
+	Convolver b(makeKernel(hb.data(), hb.data(), 20000, 2)), late(makeKernel(hb.data(), hb.data(), 20000, 2));
+	float l, r;
+	for (int i = 0; i < at; i++)
+		a.process(x[i], x[i], l, r);
+	b.inherit(a);
+	late.inherit(a);
+	check(b.live(0) && !b.live(1) && !b.live(2) && !b.live(3) && b.ringing(), "taking over a room's sound: the direct sum is right at once, the stages not yet");
+	int when[PIECES] = {0, -1, -1, -1};
+	const float last[PIECES] = {0.f, 0.f, 0.f, 1.f};
+	double worst = 0, size = 0, early = 0;
+	for (int i = at; i < n; i++) {
+		b.process(x[i], x[i], l, r);
+		float ll, lr;
+		late.process(x[i], x[i], ll, lr, last);
+		for (int p = 1; p < PIECES; p++)
+			if (when[p] < 0 && b.live(p))
+				when[p] = i + 1 - at;
+		if (!b.live(3) || when[3] == i + 1 - at)
+			early = std::max(early, (double) std::fabs(ll));
+		if (when[3] >= 0 && i >= at + when[3]) {
+			worst = std::max(worst, std::fabs(l - want[i]));
+			size = std::max(size, std::fabs(want[i]));
+		}
+	}
+	check(when[1] > 0 && when[1] <= 64 && when[2] > 64 && when[2] <= 1024 && when[3] > 1024 && when[3] <= 8192,
+		f("each stage is its own within its two blocks: after %.0f, %.0f and %.0f samples", when[1], when[2], when[3]));
+	check(early == 0.0, "and gives silence until then");
+	check(worst < 2e-4 * std::max(1.0, size) && size > 0.5, f("from then on it is the plain sum of everything that went in, before and after, in the new room (worst difference %.2g of %.2g)", worst, size));
+
+	// the other is not changed by it
+	Convolver a2(makeKernel(ha.data(), ha.data(), 30000, 1));
+	double differs = 0;
+	for (int i = 0; i < at; i++)
+		a2.process(x[i], x[i], l, r);
+	for (int i = at; i < at + 9000; i++) {
+		float l2, r2;
+		a.process(x[i], x[i], l, r);
+		a2.process(x[i], x[i], l2, r2);
+		differs = std::max(differs, (double) std::fabs(l - l2));
+	}
+	check(differs == 0.0, "the room it was taken from goes on as it was");
+
+	// from a room with nothing in it
+	Convolver empty(makeKernel(ha.data(), ha.data(), 30000, 1)), c(makeKernel(hb.data(), hb.data(), 20000, 2));
+	c.inherit(empty);
+	check(!c.ringing() && c.live(1) && c.live(2) && c.live(3), "from a room with nothing in it: nothing, and nothing to wait for");
+	double off = 0;
+	for (int i = 0; i < 20000; i++) {
+		c.process(i == 0 ? 1.f : 0.f, 0.f, l, r);
+		off = std::max(off, (double) std::fabs(l - hb[i]));
+	}
+	check(off < 1e-4, f("and an impulse then gives the response (worst difference %.2g)", off));
+
+	// from a short room into a long one: what the short one no longer held is not there, new sound is whole
+	const std::vector<float> hs = madeUp(3000, 2500, 207);
+	Convolver shortRoom(makeKernel(hs.data(), hs.data(), 3000, 3)), longRoom(makeKernel(ha.data(), ha.data(), 30000, 1));
+	for (int i = 0; i < 5000; i++)
+		shortRoom.process(x[i], x[i], l, r);
+	longRoom.inherit(shortRoom);
+	bool finite = true;
+	for (int i = 0; i < 40000; i++) {
+		longRoom.process(0.f, 0.f, l, r);
+		finite = finite && std::isfinite(l);
+	}
+	off = 0;
+	for (int i = 0; i < 30000; i++) {
+		longRoom.process(i == 0 ? 1.f : 0.f, 0.f, l, r);
+		off = std::max(off, (double) std::fabs(l - ha[i]));
+	}
+	check(finite && off < 1e-4, f("from a short room into a long one: sound, and what goes in afterwards is whole (worst difference %.2g)", off));
+}
+
 TEST(cost) {
 	// the longest room: five and a half seconds at 48 kHz
 	const int length = 264000;
@@ -644,7 +734,7 @@ TEST(a_change_of_room_ring) {
 
 TEST(a_change_of_room_cut) {
 	Bench b;
-	b.c.cut = true;
+	b.c.tails = TAILS_CUT;
 	const std::vector<float> ha = madeUp(40000, 300000, 89), hb = madeUp(20000, 15000, 97);
 	Convolver* a = roomOf(ha, 1);
 	b.r.give(a);
@@ -792,7 +882,7 @@ TEST(nothing_goes_wrong) {
 			b.c.tone = i % 5 ? dice() * 2.f : INFINITY;
 			b.c.duck = i % 2 ? dice() * 3.f : NAN;
 			b.c.mix = i % 4 ? std::fabs(dice()) : NAN;
-			b.c.cut = i % 2;
+			b.c.tails = i % 3;
 		}
 		const float x = i % 9973 == 0 ? NAN : i % 9967 == 0 ? INFINITY : 10.f * dice();
 		b.step(x, 10.f * dice());
@@ -805,6 +895,181 @@ TEST(nothing_goes_wrong) {
 	float l, r, ring;
 	fresh.process(c, 1.f, 1.f, l, r, ring);
 	check(std::isfinite(l) && std::isfinite(r), "a reverb never told its rate still answers");
+}
+
+TEST(a_change_of_room_move) {
+	const std::vector<float> ha = madeUp(40000, 300000, 211), hb = madeUp(20000, 26000, 213);
+	const int n = 60000, at = 6000;
+	const std::vector<float> x = sparse(n, 9000, 215);
+	const std::vector<double> inA = plain(x, ha), inB = plain(x, hb);
+	Bench b;
+	b.c.tails = TAILS_MOVE;
+	Convolver* a = roomOf(ha, 1);
+	b.r.give(a);
+	b.silence(1000);
+	b.forget();
+	int crossed = -1;
+	bool wasMoving = false;
+	for (int i = 0; i < n; i++) {
+		if (i == at)
+			b.r.give(roomOf(hb, 2));
+		b.step(x[i], x[i]);
+		if (i == at + 100)
+			wasMoving = b.r.moving() && b.r.two();
+		if (crossed < 0 && i > at && !b.r.two())
+			crossed = i - at;
+	}
+	double before = 0, after = 0, size = 0, during = 0, bound = 0;
+	for (int i = 0; i < at; i++)
+		before = std::max(before, std::fabs(b.outL[i] - inA[i]));
+	for (int i = at + crossed + 1; i < n; i++) {
+		after = std::max(after, std::fabs(b.outL[i] - inB[i]));
+		size = std::max(size, std::fabs(inB[i]));
+	}
+	// on the way it is never more than the two rooms together
+	for (int i = at; i <= at + crossed; i++) {
+		during = std::max(during, (double) std::fabs(b.outL[i]));
+		bound = std::max(bound, std::fabs(inA[i]) + std::fabs(inB[i]));
+	}
+	check(before < 2e-4 * 30 && wasMoving, f("TAILS at MOVE: until the change the sound is in the first room (worst difference %.2g)", before));
+	check(crossed > 240 && crossed <= 8192 + 240 + 2 && b.has(a), f("the old room is done with after %.0f samples, within its 8,192 and the fade, and given back", crossed));
+	check(after < 2e-4 * std::max(1.0, size) && size > 0.5, f("and from then on everything that went in, before the change as well as after, is heard in the new room (worst difference %.2g of %.2g)", after, size));
+	check(during <= bound * 1.001 + 1e-3 && b.finite, f("on the way it is never more than the two together (%.2f of %.2f)", during, bound));
+}
+
+TEST(a_move_is_not_heard_between_like_rooms) {
+	// two rooms that sound the same: the sound moved from one to the other, tail and all, cannot be told from no change
+	const std::vector<float> h = madeUp(30000, 60000, 217);
+	Bench plainOne, changed;
+	changed.c.tails = TAILS_MOVE;
+	plainOne.r.give(roomOf(h, 1));
+	changed.r.give(roomOf(h, 1));
+	double worst = 0, size = 0;
+	bool moved = false;
+	for (int i = 0; i < 60000; i++) {
+		// a note, then its tail: the change comes in the tail
+		const float x = i < 15000 ? (float) std::sin(2 * M_PI * 220.0 * i / 48000.0) + 0.3f * (float) std::sin(2 * M_PI * 3100.0 * i / 48000.0) : 0.f;
+		if (i == 17777)
+			changed.r.give(roomOf(h, 2));
+		plainOne.step(x, x);
+		changed.step(x, x);
+		moved = moved || changed.r.moving();
+		if (i > 1000) {
+			worst = std::max(worst, (double) std::fabs(plainOne.outL[i] - changed.outL[i]));
+			size = std::max(size, (double) std::fabs(plainOne.outL[i]));
+		}
+	}
+	check(moved && !changed.r.two() && changed.r.sounding() == 2 && worst < 1e-4 * size, f("a move between two rooms that sound alike cannot be told from none, at any sample of the tail (worst difference %.2g of %.2g)", worst, size));
+}
+
+TEST(moves_one_after_another) {
+	const std::vector<float> ha = madeUp(30000, 200000, 219), hb = madeUp(24000, 150000, 221), hc = madeUp(20000, 26000, 223);
+	const int n = 56000;
+	const std::vector<float> x = sparse(n, 9000, 225);
+	const std::vector<double> inA = plain(x, ha), inC = plain(x, hc);
+	// turned round on the way: back to the room it was leaving
+	{
+		Bench b;
+		b.c.tails = TAILS_MOVE;
+		Convolver* a = roomOf(ha, 1);
+		Convolver* other = roomOf(hb, 2);
+		Convolver* copy = roomOf(ha, 1);
+		b.r.give(a);
+		b.silence(1000);
+		b.forget();
+		for (int i = 0; i < n; i++) {
+			if (i == 5000)
+				b.r.give(other);
+			if (i == 5700)
+				b.r.give(copy);
+			b.step(x[i], x[i]);
+		}
+		double worst = 0, size = 0;
+		for (int i = 5700 + 8192 + 500; i < n; i++) {
+			worst = std::max(worst, std::fabs(b.outL[i] - inA[i]));
+			size = std::max(size, std::fabs(inA[i]));
+		}
+		check(b.has(copy) && b.has(other) && !b.r.two() && b.r.sounding() == 1 && worst < 2e-4 * std::max(1.0, size) && b.finite,
+			f("asked to go back while on the way: the sound turns round, and is whole in the room it started in (worst difference %.2g of %.2g)", worst, size));
+	}
+	// a second move before the first is done: the oldest is faded out, and the sound goes on to the third
+	{
+		Bench b;
+		b.c.tails = TAILS_MOVE;
+		Convolver* a = roomOf(ha, 1);
+		b.r.give(a);
+		b.silence(1000);
+		b.forget();
+		int gone = -1;
+		for (int i = 0; i < n; i++) {
+			if (i == 5000)
+				b.r.give(roomOf(hb, 2));
+			if (i == 5600)
+				b.r.give(roomOf(hc, 3));
+			b.step(x[i], x[i]);
+			if (gone < 0 && i > 5600 && b.has(a))
+				gone = i - 5600;
+		}
+		double worst = 0, size = 0;
+		for (int i = 5600 + 1440 + 8192 + 500; i < n; i++) {
+			worst = std::max(worst, std::fabs(b.outL[i] - inC[i]));
+			size = std::max(size, std::fabs(inC[i]));
+		}
+		check(gone > 0 && gone <= 1442 && b.r.sounding() == 3 && !b.r.two(), f("a second move before the first is done: the oldest room is faded out in 30 ms (%.0f samples)", gone));
+		check(worst < 2e-4 * std::max(1.0, size) && size > 0.5 && b.finite, f("and the sound, all of it, ends in the third (worst difference %.2g of %.2g)", worst, size));
+	}
+	// with a room ringing on from before (TAILS was at RING), MOVE to the room it is in is a move like any other
+	{
+		Bench b;
+		Convolver* a = roomOf(ha, 1);
+		b.r.give(a);
+		b.silence(1000);
+		b.impulse();
+		b.silence(2000);
+		b.r.give(roomOf(hb, 2));
+		b.silence(2000);
+		b.c.tails = TAILS_MOVE;
+		b.r.give(roomOf(ha, 1));
+		b.silence(1500);
+		const bool faded = b.has(a);
+		b.silence(9000);
+		check(faded && b.r.sounding() == 1 && !b.r.two() && b.finite, "at MOVE a room still ringing from before makes way first, as a third would");
+	}
+}
+
+TEST(cost_of_a_move) {
+	const int length = 264000;
+	const std::vector<float> h = madeUp(length, 250000, 3);
+	Bench b;
+	b.c.tails = TAILS_MOVE;
+	b.r.give(roomOf(h, 1));
+	b.silence(100);
+	g_seed = 5;
+	for (int i = 0; i < 48000; i++)
+		b.step(dice(), dice());
+	Controls c = b.c;
+	float l, r, ring, sum = 0;
+	double first = 0, worst = 0, all = 0;
+	int moves = 0;
+	for (int m = 0; m < 6; m++) {
+		b.r.give(roomOf(h, 2 + m));
+		for (int i = 0; i < 9600; i++) {
+			const auto t0 = std::chrono::steady_clock::now();
+			b.r.process(c, dice(), dice(), l, r, ring);
+			const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+			if (i == 0)
+				first = std::max(first, took);
+			else
+				worst = std::max(worst, took);
+			all += took;
+			sum += l;
+		}
+		moves += b.r.sounding() == (uint64_t) (2 + m) && !b.r.two();
+		b.collect();
+	}
+	std::printf("  (a move between two of the longest rooms: the sample that takes over costs %.0f us at worst, %.1f%% of 256 samples' time; the worst other sample %.0f us; on the way %.1f%% of one core at 48 kHz)\n",
+		first * 1e6, first / (256.0 / 48000) * 100, worst * 1e6, all / (6 * 9600) * 48000 * 100);
+	check(std::isfinite(sum) && moves == 6 && first < 256.0 / 48000, "six moves between the longest rooms, each done within a fifth of a second, none taking a block's time");
 }
 
 TEST(cost_of_two) {
@@ -836,6 +1101,7 @@ int main() {
 	RUN(against_the_plain_sum);
 	RUN(no_delay);
 	RUN(rest);
+	RUN(taking_over);
 	RUN(cost);
 	RUN(laws);
 	RUN(measuring_decay);
@@ -852,6 +1118,10 @@ int main() {
 	RUN(a_third_room);
 	RUN(back_to_a_room_still_ringing);
 	RUN(no_click);
+	RUN(a_change_of_room_move);
+	RUN(a_move_is_not_heard_between_like_rooms);
+	RUN(moves_one_after_another);
+	RUN(cost_of_a_move);
 	RUN(reset_and_rates);
 	RUN(nothing_goes_wrong);
 	RUN(cost_of_two);
