@@ -226,6 +226,16 @@
         "Reverb",
         "Effect"
       ]
+    },
+    {
+      "slug": "Brosnian",
+      "name": "Brosnian",
+      "manualUrl": "https://raskeld.com/modules/brosnian.html",
+      "description": "A looper whose loop dies. Each time round the tape sheds a little of its oxide, at the same weak places every time: holes open and grow until nothing is left. What it still holds and what it has let go come out of separate jacks, and the dying is voltages and gates: how much is left, what is under the head, a hole, the loop coming round, and gone",
+      "tags": [
+        "Sampler",
+        "Effect"
+      ]
     }
   ]
 }

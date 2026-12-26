@@ -679,6 +679,58 @@ A spot is a place in the site and the microphones that heard it: a spaced pair o
 
 **The rooms** are the [Sonic Palimpsest Impulse Response Library](https://research.kent.ac.uk/sonic-palimpsest/impulse-responses/), © 2022 Sonic Palimpsest team, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), from a project of the Universities of Kent and Greenwich with the Historic Dockyard Chatham. They have been trimmed and levelled for the module.
 
+## Brosnian: a looper whose loop dies
+
+Brosnian records a loop and plays it round, and each time round the tape sheds a little of its oxide. It is 26 HP wide. The loop does not fade evenly. It is weak in particular places, the same places every time for the same recording, and there holes open and grow until nothing is left. What the tape still holds comes out of one pair of jacks and what it has let go out of another, so a loop need not vanish as it dies: it can move from one place in the mix to another. And the dying is voltages and gates for the rest of the patch: how much is left, what is under the head, a hole going by, the loop coming round, and gone. (The name is Old English for to crumble, to decay.)
+
+Patch a sound into IN L (and IN R, if it is stereo), take OUT L and OUT R, press REC, and press it again to close the loop. Then turn WEAR up and leave it.
+
+**The screen** is the tape from its start to its end: the outline of the sound, bright where the oxide is whole, dim where it is thin and absent where it is gone, so the holes are seen growing. The red line is the head. Above it are the loop's length, the passes it has made, and how much is left. While recording, the strip is red and grows.
+
+**Recording.** A press of REC starts a new tape, and whatever was there is thrown away. A second press closes the loop, which plays at once from its start. A loop is from a tenth of a second to 60 seconds long, and at 60 it closes itself. The loop's end is joined to its start over 10 ms, with what comes in just after the loop is closed, so a sound that carries on past the press goes round without a click. With LENGTH at KEPT, a press records for exactly as long as the loop that is there and closes by itself: one trigger replaces the loop with what is playing now, and its length does not drift. A new recording is new tape, with all its oxide.
+
+DUB adds what comes in to the tape as the head passes. It takes only where there is oxide to take it: on tape half gone it takes half, and into a hole not at all. A sound laid on a dying loop is born with the loop's holes in it.
+
+**Wearing.** The tape is in flakes of about 5 ms. Each time the head has passed a flake, the flake sheds some of its oxide; how much is WEAR, FIRST and SPREAD. Wear is by the pass, not by the clock: at half SPEED a loop lasts twice as long.
+
+With SPREAD at nothing the whole loop thins together, quieter and duller from the first pass. Turned up, it holds and then collapses. With SPREAD at full, for nine tenths of the passes WEAR names only the weak places are going, and seven tenths of the loop has not been touched. Then the holes run out into the rest: half the oxide is gone by a little over the passes WEAR names, nine tenths by about twice as many, and the last islands hold on a while longer. That is with FIRST in the middle, where the weak places are scattered. With FIRST at either end they lie together, in the quiet stretches or the loud ones, so the holes have further to go and the loop can last several times as long.
+
+A worn flake is quieter, and duller before it is quieter: with half its oxide it is 3 dB down and its top is rolled off from about 2.5 kHz, and with none it is silent. The edges of a hole are a few milliseconds wide and do not click.
+
+| Control | What it does |
+|---|---|
+| WEAR | How fast, told in passes: how many times round an ordinary flake lasts. Never at nothing, about 2,000 passes just above it, 90 at the middle, 4 at full |
+| FIRST | Where the dying starts. To the left the quiet parts of the loop are weakest and go first, so the loop dies down to its loudest moments: its hits, a rhythm. To the right the loud parts go first, and what is left is what was under them. In the middle it is the tape's own grain, which is made from the sound itself. The weakest flake wears three times as fast as the strongest |
+| SPREAD | Whether it thins or tears. At nothing every flake wears on its own. Turned up, the weakest tenth of the flakes start holes, and a hole eats the tape beside it: a flake beside bare tape wears sixteen times as fast, and at full a flake away from any hole does not wear at all |
+| WOW | Wow and flutter: the tape not running true under the head, so the pitch wavers, and wavers more as the tape wears. Wow is the slow part, and follows how much of the whole loop has gone. Flutter is the quick part, and follows the oxide under the head, so the thin places shake. New tape has a quarter of the wow it will come to. At full the pitch is out by up to 0.6% on new tape, 1.7% with half the oxide gone and 2.7% at the last. The loop stays as long as it was and comes round when it did. At nothing the tape runs true |
+| DUST | The noise of the bare places: hiss where the oxide is thin and a crackle at the edges of holes, so that a gap is tape running with nothing on it. At nothing, none |
+| SPEED | The tape from half speed to double, as recorded at the middle. Pitch and time go together |
+| The jacks under WEAR, FIRST, SPREAD and WOW | CV for each: 0 to 10 V covers the knob's range, added to the knob |
+| The jack under SPEED | 1 V/oct, added to the knob |
+| REC, and the jack beside it | Starts a new tape, or closes the loop. A trigger at the jack does what a press does |
+| DUB, and the jack beside it | While it is on, what comes in is added to the tape, where there is oxide |
+| MEND, and the jack beside it | The oxide is made whole: the same sound, on new tape, with its passes counted from nothing. The weak places are where they were, so it dies the same way again. A trigger at the jack does what a press does |
+| KEEP, and the jack beside it | While it is on nothing sheds: the loop stays as worn as it is, and its wow as deep |
+| REVERSE, and the jack beside it | The tape the other way |
+| LENGTH | FREE: a recording is as long as it is made. KEPT: it is as long as the loop that is there |
+| THRU | Whether what comes in is also heard at OUT |
+| IN L, IN R | The sound to record. The right takes the left when it has no cable |
+| OUT L, OUT R | What the tape still holds, with DUST, and the input if THRU is on |
+| SHED L, SHED R | What the tape has let go. Silent while the tape is whole, and the whole loop once it is gone. With DUST and WOW at nothing, OUT and SHED added together are exactly the loop as it was recorded; with WOW up they waver together |
+| LEFT | How much oxide is left on the whole loop, 10 V for all of it down to 0 V. It is the shape of the death, and moves slowly |
+| HEAD | How much oxide is under the head, 0 to 10 V: it dips as each hole goes by |
+| GAP | A gate, high while the head is over a hole: from under a fifth of the oxide until it is back over three tenths |
+| END | A trigger each time the loop comes round |
+| GONE | A gate, high once less than a fiftieth of the oxide is left, until the tape is mended or recorded again |
+
+The jacks beside DUB, KEEP and REVERSE are gates: while one is high, it is the other way round from its button. Every jack is high from 1 V and low again at 0.1 V.
+
+**Patched to itself.** GONE into MEND, and the loop dies and comes back for ever, the same way each time. GONE into REC with LENGTH at KEPT, and when the loop has died it takes a new one, of the same length, from whatever is playing then. SHED into a reverb and OUT to the mix, and the loop goes from dry into the room as it dies. HEAD or GAP to another voice, and the holes play it.
+
+**Kept with the patch.** The tape, its wear and its passes are saved with the patch, so a patch opens with its loop as worn as it was left. The tape is kept in the patch's own folder (60 seconds at 48 kHz is 23 MB) and is written again only when it has been recorded on. A recording still under way when the patch is saved is not kept. The module's menu loads a loop from a WAV or AIFF file, as new tape; saves the loop to a file, as it was recorded or as it sounds now; and clears the tape.
+
+**What to expect.** The wearing is a model: real oxide does not come off to a law. Recording is always at the speed in the middle and runs true, whatever SPEED and WOW say; a DUB with WOW up is laid down where the wavering head is. A loop saved to a file as it sounds is saved without its wow, so that the file's end still meets its start. SPEED above the middle can fold the top of a bright sound back down. The loop does not keep time with a clock unless it is recorded to one: REC takes a trigger and END gives one, but the tape is not stretched to fit. A loop from a file is taken as it is, so a file that is not a clean loop clicks where its end meets its start, and a file longer than 60 seconds gives its first 60. A polyphonic cable at an input is summed. Each Brosnian holds a minute of tape in memory whether it is used or not. Bypassed, the module passes its input.
+
 ## Layout
 
 | Path | Contents |
@@ -721,7 +773,9 @@ A spot is a place in the site and the microphones that heard it: a spaced pair o
 | `src/Stede.cpp` | The Stede module: it reads the rooms, makes them ready on a thread of its own, and is the panel, screen and jacks |
 | `res/rooms/` | Stede's rooms: 44 impulse responses from the Sonic Palimpsest library (CC BY 4.0, not the plugin's licence), with a `README.md` saying what they are and what was changed. `src/StedePlaces.inc` lists them |
 | `tools/build-rooms.py` | Makes `res/rooms/` and `src/StedePlaces.inc` from the library as downloaded, which is not kept here |
-| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg`, `res/Swearm.svg`, `res/Stilk.svg`, `res/Draen.svg`, `res/Folm.svg`, `res/FolmExpander.svg`, `res/Bede.svg`, `res/Wanian.svg`, `res/Stefn.svg`, `res/Stede.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
+| `src/brosnian/` | Brosnian's engine: the tape (`Tape`), the oxide that wears (`Oxide`), and the looper around them (`Looper`). No Rack dependencies; unit-tested in `test/test_brosnian.cpp` |
+| `src/Brosnian.cpp` | The Brosnian module: panel, screen and jacks, and the keeping of the tape with the patch |
+| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg`, `res/Swearm.svg`, `res/Stilk.svg`, `res/Draen.svg`, `res/Folm.svg`, `res/FolmExpander.svg`, `res/Bede.svg`, `res/Wanian.svg`, `res/Stefn.svg`, `res/Stede.svg`, `res/Brosnian.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
 | `res/bevegelser-tree.png` | The linoprint behind Bevegelser's lanes (by Jonathan Davies), prepared and drawn the same way |
 | `res/endebyrdnes-landscape.png` | The linoprint behind Endebyrdnes's grid (by Jonathan Davies), prepared and drawn the same way |
 | `res/hearm-bird.png` | The linoprint behind Hearm's panel (by Jonathan Davies), prepared and drawn the same way |

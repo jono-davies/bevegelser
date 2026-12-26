@@ -8,7 +8,7 @@ BUILD := build
 ENGINE_SRC := ../src/core/Compiled.cpp ../src/core/Engine.cpp
 ENGINE_HDR := $(wildcard ../src/core/*.hpp) check.hpp
 
-all: engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk draen folm bede wanian stefn stede
+all: engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk draen folm bede wanian stefn stede brosnian
 
 engine: $(BUILD)/test_engine
 	./$(BUILD)/test_engine
@@ -129,7 +129,17 @@ $(BUILD)/test_stede: test_stede.cpp $(STEDE_SRC) $(STEDE_HDR) check.hpp
 	@mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) -o $@ test_stede.cpp $(STEDE_SRC)
 
-.PHONY: all engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk draen folm bede wanian stefn stede clean
+BROSNIAN_SRC = ../src/brosnian/Tape.cpp ../src/brosnian/Oxide.cpp ../src/brosnian/Looper.cpp
+BROSNIAN_HDR = ../src/brosnian/Tape.hpp ../src/brosnian/Oxide.hpp ../src/brosnian/Looper.hpp
+
+brosnian: $(BUILD)/test_brosnian
+	./$(BUILD)/test_brosnian
+
+$(BUILD)/test_brosnian: test_brosnian.cpp $(BROSNIAN_SRC) $(BROSNIAN_HDR) check.hpp
+	@mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) -o $@ test_brosnian.cpp $(BROSNIAN_SRC)
+
+.PHONY: all engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk draen folm bede wanian stefn stede brosnian clean
 
 stilk: $(BUILD)/test_stilk
 	./$(BUILD)/test_stilk
