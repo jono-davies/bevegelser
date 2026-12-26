@@ -360,6 +360,19 @@ Tests, in `test/test_hearm.cpp` and in Rack:
 
 ## Open
 
+Nothing. On 2026-12-26, shown these among everything outstanding, the user
+said:
+
+> Lets drop the remaining hearm stuff, happy with where that's at.
+
+So the list below is dropped, and is kept only as a record of what was
+considered. (The delay with a pitch shifter in its feedback is an idea for
+a module of its own, not a change to Hearm, and stays on the list of module
+ideas.) What is left is listening: every number here is a first value.
+
+Dropped:
+
+
 1. **By ear, all of it.** Every number is a first value: the choke's 5 ms,
    CLICK's 5 to 150 ms, CUTOFF's range and resonance, the three effects'
    rates and depths.
