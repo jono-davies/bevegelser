@@ -4,7 +4,9 @@
 // Folm: a playing hand. It takes a chord, or a line of single notes, and
 // plays it as a hand would, rolled or strummed, for other modules to sound.
 // It makes no sound of its own. All that it does is in src/folm/ and has no
-// Rack code in it; this file is the panel, the screen and the jacks.
+// Rack code in it; this file is the panel, the screen and the jacks. The
+// expander that sits on its right, with a trigger and a pitch for each note
+// in the order played, is at the end of the file.
 #include "plugin.hpp"
 #include "folm/Folm.hpp"
 #include <cctype>
@@ -14,6 +16,14 @@
 #include <vector>
 
 using namespace folm;
+
+// What Folm sends an expander on its right, every sample: the notes of the
+// roll in the order they are played.
+struct FolmTurns {
+	uint32_t serial = 0;   // one more each sample, so that a message read twice is known
+	bool trig[NOTES] = {}; // the note with this turn began on this sample
+	float volts[NOTES] = {};
+};
 
 struct Folm : Module {
 	enum ParamId {
@@ -55,6 +65,7 @@ struct Folm : Module {
 	bool backHigh = false, pedalHigh = false;
 	dsp::PulseGenerator trigPulse;
 	int lightDivider = 0;
+	uint32_t turnSerial = 0;
 	// asked for from the menu, done between two samples
 	bool playerWanted = false;
 	uint32_t playerNext = 1;
@@ -209,6 +220,18 @@ struct Folm : Module {
 			trigPulse.trigger(1e-3f);
 		outputs[TRIG_OUTPUT].setVoltage(trigPulse.process(args.sampleTime) ? 10.f : 0.f);
 		outputs[HAND_OUTPUT].setVoltage(10.f * out.hand);
+
+		// an expander on the right is given each note in its turn
+		if (rightExpander.module && rightExpander.module->model == modelFolmExpander) {
+			if (FolmTurns* turns = (FolmTurns*) rightExpander.module->leftExpander.producerMessage) {
+				turns->serial = ++turnSerial;
+				for (int k = 0; k < NOTES; k++) {
+					turns->trig[k] = out.inTurn[k];
+					turns->volts[k] = out.turnVolts[k];
+				}
+				rightExpander.module->leftExpander.requestMessageFlip();
+			}
+		}
 
 		if (++lightDivider >= 64) {
 			lightDivider = 0;
@@ -898,3 +921,340 @@ struct FolmWidget : ModuleWidget {
 };
 
 Model* modelFolm = createModel<Folm, FolmWidget>("Folm");
+
+// ---------------------------------------------------------------- the expander
+//
+// Sixteen jacks for a Folm on its left: for each note of a roll, in the
+// order it is played, a trigger and its pitch.
+
+struct FolmExpander : Module {
+	enum OutputId { ENUMS(TRIG_OUTPUT, NOTES), ENUMS(VOCT_OUTPUT, NOTES), OUTPUTS_LEN };
+	enum LightId { ENUMS(TRIG_LIGHT, NOTES), LINK_LIGHT, LIGHTS_LEN };
+
+	FolmTurns messages[2];
+	uint32_t seen = 0;
+	dsp::PulseGenerator pulse[NOTES], flash[NOTES];
+	float volts[NOTES] = {};
+	int lightDivider = 0;
+
+	FolmExpander() {
+		config(0, 0, OUTPUTS_LEN, LIGHTS_LEN);
+		leftExpander.producerMessage = &messages[0];
+		leftExpander.consumerMessage = &messages[1];
+		static const char* const which[NOTES] = {"first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth"};
+		for (int k = 0; k < NOTES; k++) {
+			configOutput(TRIG_OUTPUT + k, string::f("Trigger when the %s note of a roll is played", which[k]));
+			configOutput(VOCT_OUTPUT + k, string::f("Pitch of the %s note played, 1 V/oct, held until the next roll has one", which[k]));
+		}
+		configLight(LINK_LIGHT, "A Folm is on the left");
+	}
+
+	void onReset() override {
+		for (int k = 0; k < NOTES; k++) {
+			volts[k] = 0.f;
+			pulse[k].reset();
+			flash[k].reset();
+		}
+	}
+
+	bool linked() const { return leftExpander.module && leftExpander.module->model == modelFolm; }
+
+	void process(const ProcessArgs& args) override {
+		const FolmTurns* turns = (const FolmTurns*) leftExpander.consumerMessage;
+		// a message is acted on once: a Folm that is bypassed sends none, and its last is not read again
+		if (linked() && turns && turns->serial != seen) {
+			seen = turns->serial;
+			for (int k = 0; k < NOTES; k++) {
+				if (turns->trig[k]) {
+					pulse[k].trigger(1e-3f);
+					flash[k].trigger(0.08f);
+				}
+				if (std::isfinite(turns->volts[k]))
+					volts[k] = clamp(turns->volts[k], -12.f, 12.f);
+			}
+		}
+		bool lit[NOTES];
+		for (int k = 0; k < NOTES; k++) {
+			outputs[TRIG_OUTPUT + k].setVoltage(pulse[k].process(args.sampleTime) ? 10.f : 0.f);
+			outputs[VOCT_OUTPUT + k].setVoltage(volts[k]);
+			lit[k] = flash[k].process(args.sampleTime);
+		}
+		if (++lightDivider >= 64) {
+			lightDivider = 0;
+			const float dt = args.sampleTime * 64.f;
+			for (int k = 0; k < NOTES; k++)
+				lights[TRIG_LIGHT + k].setBrightnessSmooth(lit[k] ? 1.f : 0.f, dt);
+			lights[LINK_LIGHT].setBrightness(linked() ? 1.f : 0.f);
+		}
+	}
+};
+
+namespace {
+
+template <typename TBase = GrayModuleLightWidget>
+struct TRBloodLight : TBase {
+	TRBloodLight() { this->addBaseColor(nvgRGB(0xe0, 0x1c, 0x26)); }
+};
+
+// Where things sit, in pixels (the panel is 90 by 380, 6 HP): on the plate
+// a column of triggers and a column of pitches, a row for each turn.
+const float X_TRIG = 25.f, X_VOCT = 65.f, X_LINK = 77.f, Y_LINK = 16.5f;
+inline float turnY(int k) { return 77.f + 33.f * k; }
+
+struct FolmExpanderLabels : TransparentWidget {
+	void draw(const DrawArgs& args) override {
+		NVGcontext* vg = args.vg;
+		std::shared_ptr<window::Font> font = APP->window->loadFont(asset::system("res/fonts/DejaVuSans.ttf"));
+		if (!font || font->handle < 0)
+			return;
+		nvgSave(vg);
+		nvgFontFaceId(vg, font->handle);
+		const NVGcolor bone = nvgRGB(0xd8, 0xd3, 0xc6);
+		const NVGcolor ink = nvgRGB(0x0b, 0x0b, 0x0b);
+
+		std::shared_ptr<window::Image> logo = APP->window->loadImage(asset::plugin(pluginInstance, "res/raskeld-logo.png"));
+		if (logo && logo->handle >= 0) {
+			int iw = 0, ih = 0;
+			nvgImageSize(vg, logo->handle, &iw, &ih);
+			if (iw > 0 && ih > 0) {
+				const float w = 44.f, h = w * ih / iw;
+				const float x = 0.5f * box.size.x - w / 2.f, y = 351.f - h / 2.f;
+				nvgBeginPath(vg);
+				nvgRect(vg, x, y, w, h);
+				nvgFillPaint(vg, nvgImagePattern(vg, x, y, w, h, 0.f, logo->handle, 0.92f));
+				nvgFill(vg);
+			}
+		}
+
+		nvgFillColor(vg, bone);
+		nvgFontSize(vg, 13.f);
+		nvgTextLetterSpacing(vg, 4.f);
+		nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE);
+		nvgText(vg, 13.f, 21.f, "FOLM", NULL);
+
+		// on the bone plate: the columns' names, and each turn's number between its two jacks
+		nvgFillColor(vg, ink);
+		nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_BASELINE);
+		nvgFontSize(vg, 6.4f);
+		nvgTextLetterSpacing(vg, 1.5f);
+		nvgText(vg, X_TRIG + 0.75f, 54.f, "TRIG", NULL);
+		nvgTextLetterSpacing(vg, 1.f);
+		nvgText(vg, X_VOCT + 0.5f, 54.f, "V/OCT", NULL);
+		nvgFontSize(vg, 7.f);
+		nvgTextLetterSpacing(vg, 0.f);
+		for (int k = 0; k < NOTES; k++)
+			nvgText(vg, 0.5f * (X_TRIG + X_VOCT), turnY(k) + 5.5f, string::f("%d", k + 1).c_str(), NULL);
+		nvgRestore(vg);
+	}
+};
+
+} // namespace
+
+struct FolmExpanderWidget : ModuleWidget {
+	FolmExpanderWidget(FolmExpander* module) {
+		setModule(module);
+		setPanel(createPanel(asset::plugin(pluginInstance, "res/FolmExpander.svg")));
+
+		addChild(createWidget<ScrewBlack>(Vec(0, 0)));
+		addChild(createWidget<ScrewBlack>(Vec(box.size.x - RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
+
+		FolmExpanderLabels* labels = new FolmExpanderLabels;
+		labels->box.size = box.size;
+		addChild(labels);
+
+		addChild(createLightCentered<SmallLight<TRBoneLight<>>>(Vec(X_LINK, Y_LINK), module, FolmExpander::LINK_LIGHT));
+		for (int k = 0; k < NOTES; k++) {
+			addOutput(createOutputCentered<PJ301MPort>(Vec(X_TRIG, turnY(k)), module, FolmExpander::TRIG_OUTPUT + k));
+			addOutput(createOutputCentered<PJ301MPort>(Vec(X_VOCT, turnY(k)), module, FolmExpander::VOCT_OUTPUT + k));
+			addChild(createLightCentered<SmallLight<TRBloodLight<>>>(Vec(0.5f * (X_TRIG + X_VOCT), turnY(k) - 7.5f), module, FolmExpander::TRIG_LIGHT + k));
+		}
+	}
+
+#ifdef MOVEMENTS_SELFTEST
+	// Drives the Folm on the left and this module a sample at a time, passing
+	// the message across as the engine would, and logs what came out to
+	// folmexpander-selftest.log in the Rack user folder.
+	bool tested = false;
+	int waited = 0;
+	void step() override {
+		ModuleWidget::step();
+		FolmExpander* m = dynamic_cast<FolmExpander*>(module);
+		if (!m || tested)
+			return;
+		// The engine joins neighbours up as it runs, and here it is not running: do as it would.
+		if (!m->leftExpander.module && m->leftExpander.moduleId >= 0) {
+			if (Module* left = APP->engine->getModule(m->leftExpander.moduleId)) {
+				if (left->rightExpander.moduleId == m->id) {
+					m->leftExpander.module = left;
+					left->rightExpander.module = m;
+				}
+			}
+		}
+		Folm* hand = m->linked() ? dynamic_cast<Folm*>(m->leftExpander.module) : NULL;
+		if (!hand || hand->rightExpander.module != m) {
+			// not yet beside a Folm; after a while, say so and give up
+			if (++waited == 300) {
+				tested = true;
+				if (FILE* log = std::fopen(asset::user("folmexpander-selftest.log").c_str(), "w")) {
+					std::fprintf(log, "FAIL  no Folm on the left (left module %p, id %lld; its right %p)\nSELFTEST DONE: 1 checks, 1 failed\n", (void*) m->leftExpander.module, (long long) m->leftExpander.moduleId, hand ? (void*) hand->rightExpander.module : NULL);
+					std::fclose(log);
+				}
+			}
+			return;
+		}
+		tested = true;
+		FILE* log = std::fopen(asset::user("folmexpander-selftest.log").c_str(), "w");
+		if (!log)
+			return;
+		int checks = 0, failures = 0;
+		auto check = [&](bool ok, const std::string& what) {
+			checks++;
+			if (!ok)
+				failures++;
+			std::fprintf(log, "%s  %s\n", ok ? "ok  " : "FAIL", what.c_str());
+		};
+		Module::ProcessArgs args;
+		args.sampleRate = 48000.f;
+		args.sampleTime = 1.f / 48000.f;
+		args.frame = 0;
+
+		long rises[NOTES] = {}, high[NOTES] = {}, firstAt[NOTES], wrong = 0, now = 0;
+		bool was[NOTES] = {};
+		bool handRuns = true;
+		auto run = [&](long count) {
+			for (long i = 0; i < count; i++) {
+				if (handRuns) {
+					hand->process(args);
+					if (m->leftExpander.messageFlipRequested) {
+						std::swap(m->leftExpander.producerMessage, m->leftExpander.consumerMessage);
+						m->leftExpander.messageFlipRequested = false;
+					}
+				}
+				m->process(args);
+				args.frame++;
+				for (int k = 0; k < NOTES; k++) {
+					const float t = m->outputs[FolmExpander::TRIG_OUTPUT + k].getVoltage(), v = m->outputs[FolmExpander::VOCT_OUTPUT + k].getVoltage();
+					const bool up = t > 5.f;
+					if (up && !was[k]) {
+						if (rises[k] == 0)
+							firstAt[k] = now;
+						rises[k]++;
+					}
+					high[k] += up;
+					was[k] = up;
+					wrong += (t != 0.f && t != 10.f) || !std::isfinite(v) || std::fabs(v) > 12.f;
+				}
+				now++;
+			}
+		};
+		auto forget = [&]() {
+			for (int k = 0; k < NOTES; k++)
+				rises[k] = high[k] = firstAt[k] = 0;
+			wrong = 0;
+		};
+		auto semis = [&](int k) { return (int) std::lround(12.f * m->outputs[FolmExpander::VOCT_OUTPUT + k].getVoltage()); };
+		auto chord = [&](std::initializer_list<float> notes) {
+			hand->inputs[Folm::VOCT_INPUT].channels = (int) notes.size();
+			int c = 0;
+			for (float s : notes)
+				hand->inputs[Folm::VOCT_INPUT].setVoltage(s / 12.f, c++);
+		};
+		auto play = [&]() {
+			hand->inputs[Folm::GATE_INPUT].channels = 1;
+			hand->inputs[Folm::GATE_INPUT].setVoltage(10.f);
+			run(24000);
+			hand->inputs[Folm::GATE_INPUT].setVoltage(0.f);
+			run(24000);
+		};
+		auto set = [&](int param, float value) { hand->params[param].setValue(value); };
+		// a plain hand, as the engine's own tests have it: nothing strays, and a roll is only a roll
+		auto fresh = [&]() {
+			for (int i = 0; i < Folm::INPUTS_LEN; i++) {
+				for (int c = 0; c < 16; c++)
+					hand->inputs[i].setVoltage(0.f, c);
+				hand->inputs[i].channels = 0;
+			}
+			for (int o = 0; o < Folm::OUTPUTS_LEN; o++)
+				hand->outputs[o].channels = 1;
+			for (int o = 0; o < FolmExpander::OUTPUTS_LEN; o++)
+				m->outputs[o].channels = 1;
+			for (int i = 0; i < Folm::PARAMS_LEN; i++)
+				set(i, hand->paramQuantities[i]->getDefaultValue());
+			set(Folm::CHORD_PARAM, 0.f);
+			set(Folm::FINGERS_PARAM, 0.f);
+			set(Folm::LOOSE_PARAM, 0.f);
+			set(Folm::TOUCH_PARAM, 0.f);
+			set(Folm::VOICE_PARAM, 0.f);
+			set(Folm::FORCE_PARAM, 1.f);
+			set(Folm::LENGTH_PARAM, 0.f);
+			set(Folm::SPAN_PARAM, std::cbrt(0.15f));
+			set(Folm::DIRECTION_PARAM, (float) RISE);
+			hand->onReset();
+			m->onReset();
+			run(4800);
+			forget();
+		};
+
+		fresh();
+		run(4800);
+		bool quiet = wrong == 0;
+		for (int k = 0; k < NOTES; k++)
+			quiet = quiet && rises[k] == 0 && semis(k) == 0;
+		check(quiet, "before anything is played every TRIG is 0 V and every V/OCT is 0 V");
+
+		chord({0.f, 4.f, 7.f, 11.f});
+		play();
+		check(rises[0] == 1 && rises[1] == 1 && rises[2] == 1 && rises[3] == 1 && rises[4] == 0 && rises[7] == 0 && firstAt[0] < firstAt[1] && firstAt[1] < firstAt[2] && firstAt[2] < firstAt[3],
+			string::f("a rising roll of four notes: TRIG 1 to 4 fire once each, one after another (%.0f, %.0f, %.0f ms after the first), and 5 to 8 do not", (firstAt[1] - firstAt[0]) / 48.0, (firstAt[2] - firstAt[0]) / 48.0, (firstAt[3] - firstAt[0]) / 48.0));
+		check(high[0] == 48 && high[3] == 48 && wrong == 0, string::f("each trigger is 10 V for a millisecond (%ld samples)", high[0]));
+		check(semis(0) == 0 && semis(1) == 4 && semis(2) == 7 && semis(3) == 11 && semis(4) == 0, string::f("V/OCT 1 to 4 hold the notes in the order played: %d, %d, %d, %d semitones", semis(0), semis(1), semis(2), semis(3)));
+		check(std::fabs((firstAt[3] - firstAt[0]) / 48000.0 - 0.15) < 0.002, string::f("the last is SPAN after the first: %.1f ms", (firstAt[3] - firstAt[0]) / 48.0));
+		const float lightAfter = m->lights[FolmExpander::TRIG_LIGHT + 0].getBrightness();
+		forget();
+		chord({0.f, 4.f, 7.f, 11.f});
+		hand->inputs[Folm::GATE_INPUT].setVoltage(10.f);
+		run(2400);
+		check(m->lights[FolmExpander::TRIG_LIGHT + 0].getBrightness() > 0.3f && lightAfter < 0.05f && m->lights[FolmExpander::LINK_LIGHT].getBrightness() == 1.f, "a light comes on with each trigger and fades, and the light by the name is on while a Folm is on the left");
+		hand->inputs[Folm::GATE_INPUT].setVoltage(0.f);
+		run(48000);
+
+		forget();
+		set(Folm::DIRECTION_PARAM, (float) FALL);
+		play();
+		check(semis(0) == 11 && semis(1) == 7 && semis(2) == 4 && semis(3) == 0 && rises[0] == 1 && rises[3] == 1, string::f("a falling roll: jack 1 is the highest note, the first played: %d, %d, %d, %d", semis(0), semis(1), semis(2), semis(3)));
+		forget();
+		chord({2.f, 5.f});
+		play();
+		check(semis(0) == 5 && semis(1) == 2 && semis(2) == 4 && semis(3) == 0 && rises[2] == 0 && rises[3] == 0, "a chord of two notes: jacks 1 and 2 take them, and 3 and 4 hold what they had and do not fire");
+		forget();
+		set(Folm::DIRECTION_PARAM, (float) RISE);
+		chord({0.f, 2.f, 4.f, 5.f, 7.f, 9.f, 11.f, 12.f});
+		play();
+		bool all = true;
+		static const int scale[NOTES] = {0, 2, 4, 5, 7, 9, 11, 12};
+		for (int k = 0; k < NOTES; k++)
+			all = all && rises[k] == 1 && semis(k) == scale[k];
+		check(all, "eight notes: all eight pairs of jacks, in order");
+
+		// a Folm that sends nothing (as when it is bypassed): its last message is not read again
+		forget();
+		handRuns = false;
+		run(48000);
+		handRuns = true;
+		bool still = true;
+		for (int k = 0; k < NOTES; k++)
+			still = still && rises[k] == 0 && semis(k) == scale[k];
+		check(still, "while the Folm sends nothing no trigger fires and the pitches are held");
+		hand->onReset();
+		m->onReset();
+		run(10);
+		check(semis(0) == 0 && semis(7) == 0, "with both reset every V/OCT is 0 V again");
+
+		fresh();
+		std::fprintf(log, "SELFTEST DONE: %d checks, %d failed\n", checks, failures);
+		std::fclose(log);
+	}
+#endif
+};
+
+Model* modelFolmExpander = createModel<FolmExpander, FolmExpanderWidget>("FolmExpander");

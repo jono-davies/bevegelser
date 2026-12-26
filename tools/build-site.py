@@ -67,6 +67,7 @@ SKIPPED_SECTIONS = ["Layout"]
 # A picture shown under a section's heading, on top of each page's own panel.
 SECTION_PICTURES = {
     "Expander: more lanes": ("bevegelser-expander.png", "Bevegelser with an expander beside it"),
+    "Expander: a jack for each note": ("folm-expander.png", "The Folm Expander"),
 }
 
 
@@ -267,6 +268,9 @@ class Renderer:
             m = re.match(r"^(#{1,6})\s+(.*?)\s*$", line)
             if m:
                 out.append(self.heading(m.group(2), min(6, len(m.group(1)) + shift)))
+                # a heading inside a module's section can have a picture of its own
+                if m.group(2) in SECTION_PICTURES and (IMG / SECTION_PICTURES[m.group(2)][0]).exists():
+                    out.append(figure(*SECTION_PICTURES[m.group(2)]))
                 last_table = None
                 i += 1
                 continue

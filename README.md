@@ -477,6 +477,19 @@ The screen shows the last chord as it was played: time from left to right with a
 
 The module's menu sets how many channels the notes are given, 1 to 8 (with 1 everything is on one channel, a note at a time, for a voice that plays one); and **A different player** deals a new hand, with other habits. The player is kept with the patch.
 
+### Expander: a jack for each note
+
+Folm Expander gives each note of a roll jacks of its own: eight pairs, a trigger and a pitch, for voices that take one note each, or for drums. It is 6 HP wide. Place it so it touches the right-hand side of Folm and it links by itself (the light by its name comes on).
+
+The pairs are numbered in the order the notes are played. The first note struck in each roll or strum fires TRIG 1 and sets V/OCT 1, the second TRIG 2 and V/OCT 2, and so on up to eight, whichever way the roll goes: on a rising roll pair 1 is the lowest note, and on a falling one or a back stroke it is the highest. Where notes are struck together they keep the order the roll would give them.
+
+- Each trigger is 10 V for a millisecond, and the light between the pair comes on with it.
+- Each V/OCT holds its note until a later roll has a note for that pair, so a chord of three leaves pairs 4 to 8 as they were.
+- A single line plays every note at pair 1.
+- With TIE on, only the notes that are struck again have a turn.
+- The expander's outputs are one audio sample behind Folm's (about 0.02 ms).
+- While Folm is bypassed no trigger fires and the pitches are held.
+
 ## Bede: rhythm reckoner
 
 Bede is a source of rhythms, 16 HP wide, with no knobs. Each day has its own set of four related rhythms, worked out from the calendar by arithmetic and not by dice: tomorrow's are different, and anyone with the module has the same ones on the same day. It makes gates for other modules to sound and no sound of its own. (Bede himself, who died in 735, wrote *The Reckoning of Time* at Jarrow; its fifteenth chapter is the only account there is of the months the English kept before they were Christian, and the rest of it is how to reckon the week, the moon and the year. Those are the numbers used here.)
@@ -650,14 +663,14 @@ A new line chosen at PHRASE or by NEXT is taken up at the next SPEAK, or at the 
 | `src/drone/` | Dræn's sound engine: the saws, the chords, the clock, the filter and the LFOs. No Rack dependencies; unit-tested in `test/test_draen.cpp` |
 | `src/Draen.cpp` | The Dræn module: panel, screen, jacks, the chord buttons and their menu |
 | `src/folm/` | Folm's player: the roll, the touch, the fingers and their habits, and which channel a note takes. It uses Dræn's chords, scales and chord names. No Rack dependencies; unit-tested in `test/test_folm.cpp` |
-| `src/Folm.cpp` | The Folm module: panel, screen, jacks, menu |
+| `src/Folm.cpp` | The Folm module: panel, screen, jacks, menu; and Folm Expander, the jacks for each note in the order played |
 | `src/bede/` | Bede's reckoning and wheels: the day of the week, the moon, the month and the hours of light from a date, the four wheels, the customs of the months, and the clocks that play them. No Rack dependencies; unit-tested in `test/test_bede.cpp` |
 | `src/Bede.cpp` | The Bede module: panel, screen, jacks, and the day it is on |
 | `src/wanian/` | Wanian's engine: the supply and what draws it, the lanes' marks, the breaker, and which triggers pass. No Rack dependencies; unit-tested in `test/test_wanian.cpp` |
 | `src/Wanian.cpp` | The Wanian module: panel, screen and jacks |
 | `src/stefn/` | Stefn's engine: the reading of English into sounds and syllables (`Text`), and the voice and its player (`Voice`). No Rack dependencies; unit-tested in `test/test_stefn.cpp` |
 | `src/Stefn.cpp` | The Stefn module: panel, the screen that is typed into, and jacks |
-| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg`, `res/Swearm.svg`, `res/Stilk.svg`, `res/Draen.svg`, `res/Folm.svg`, `res/Bede.svg`, `res/Wanian.svg`, `res/Stefn.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
+| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg`, `res/Swearm.svg`, `res/Stilk.svg`, `res/Draen.svg`, `res/Folm.svg`, `res/FolmExpander.svg`, `res/Bede.svg`, `res/Wanian.svg`, `res/Stefn.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
 | `res/bevegelser-tree.png` | The linoprint behind Bevegelser's lanes (by Jonathan Davies), prepared and drawn the same way |
 | `res/endebyrdnes-landscape.png` | The linoprint behind Endebyrdnes's grid (by Jonathan Davies), prepared and drawn the same way |
 | `res/hearm-bird.png` | The linoprint behind Hearm's panel (by Jonathan Davies), prepared and drawn the same way |

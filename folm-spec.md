@@ -430,3 +430,41 @@ All of this is mine and unconfirmed, apart from what is under Decided.
 13. **The size,** 23 HP as built, and where things are on it.
 14. **The defaults:** a new module plays a triad of five, rolled over
     91 ms, with TOUCH, VOICE and FINGERS half up and LOOSE at 30%.
+
+## The expander (2026-12-26)
+
+The user asked, on 2026-12-26:
+
+> I'd like Folm to be able to output separate trigger and v/oct outputs for
+> each note in the strum.
+
+Folm's panel was full, so I asked where the jacks should go and which note
+each should follow. The answers: **an expander**, and **by order played**
+(not by pitch, which I had recommended, nor by polyphonic channel).
+
+As built:
+
+- **Folm Expander** (slug `FolmExpander`, 6 HP), in `src/Folm.cpp` with
+  Folm, panel `res/FolmExpander.svg`. Eight pairs of jacks on a bone plate,
+  TRIG and V/OCT, numbered 1 to 8, a red light between each pair, and a
+  light by the name that is on while a Folm is on its left.
+- **The engine** gives every struck note a turn when the chord is planned:
+  its rank by the time it is to be struck, and where two are struck
+  together, by their places in the roll (the bass sent ahead first).
+  `Output::inTurn[k]` is true on the sample the note with turn k begins and
+  `Output::turnVolts[k]` holds its pitch. A tied note has no turn. Each
+  chord's turns start again at the first, so a single line is always at
+  pair 1.
+- **Across to the expander:** Folm writes the eight triggers and pitches
+  into the expander's message each sample, with a count so that a message
+  is acted on once; the expander is a sample behind. A trigger is 10 V for
+  1 ms.
+- **Tests:** 16 checks in `test/test_folm.cpp` (`in_turn`), and 11 in Rack
+  with the two side by side, the test passing the message across as the
+  engine would. Not checked under Rack's engine itself, which does not run
+  in the test profile; the path is the one the Bevegelser expander uses.
+
+My choices, not asked for: no velocity jacks on the expander (the request
+was for triggers and pitches); only an expander touching Folm's right side
+is fed, and only one.
+

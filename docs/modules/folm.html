@@ -116,6 +116,18 @@
 </tr>
 </tbody></table>
 <p>The module's menu sets how many channels the notes are given, 1 to 8 (with 1 everything is on one channel, a note at a time, for a voice that plays one); and <strong>A different player</strong> deals a new hand, with other habits. The player is kept with the patch.</p>
+<h2 id="expander-a-jack-for-each-note">Expander: a jack for each note</h2>
+<figure class="panel tall"><img src="../img/folm-expander.png" alt="The Folm Expander" width="270" height="1140"></figure>
+<p>Folm Expander gives each note of a roll jacks of its own: eight pairs, a trigger and a pitch, for voices that take one note each, or for drums. It is 6 HP wide. Place it so it touches the right-hand side of Folm and it links by itself (the light by its name comes on).</p>
+<p>The pairs are numbered in the order the notes are played. The first note struck in each roll or strum fires TRIG 1 and sets V/OCT 1, the second TRIG 2 and V/OCT 2, and so on up to eight, whichever way the roll goes: on a rising roll pair 1 is the lowest note, and on a falling one or a back stroke it is the highest. Where notes are struck together they keep the order the roll would give them.</p>
+<ul>
+<li>Each trigger is 10 V for a millisecond, and the light between the pair comes on with it.</li>
+<li>Each V/OCT holds its note until a later roll has a note for that pair, so a chord of three leaves pairs 4 to 8 as they were.</li>
+<li>A single line plays every note at pair 1.</li>
+<li>With TIE on, only the notes that are struck again have a turn.</li>
+<li>The expander's outputs are one audio sample behind Folm's (about 0.02 ms).</li>
+<li>While Folm is bypassed no trigger fires and the pitches are held.</li>
+</ul>
 <nav class="pager" aria-label="Other modules">
 <a class="prev" href="draen.html"><span>Before</span> Dræn</a>
 <a class="next" href="bede.html"><span>Next</span> Bede</a>

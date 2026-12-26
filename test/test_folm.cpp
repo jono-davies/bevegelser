@@ -49,6 +49,13 @@ struct Bench {
 	std::vector<Fall> falls;
 	long trigs = 0;
 	bool bad = false;
+	struct Turn {
+		long at;
+		int turn;
+		float volts;
+	};
+	std::vector<Turn> turns; // each note as it took its turn
+	long turnsAstray = 0;    // samples on which the turns and TRIG did not agree
 
 	// A plain hand: nothing strays, no finger has a habit, loudness does not
 	// bend time, so that a roll is only a roll.
@@ -77,6 +84,16 @@ struct Bench {
 			p.process(in, 1.f / sr, out);
 			if (out.trig)
 				trigs++;
+			bool any = false;
+			for (int k = 0; k < NOTES; k++) {
+				if (out.inTurn[k]) {
+					turns.push_back({now, k, out.turnVolts[k]});
+					any = true;
+				}
+				if (!std::isfinite(out.turnVolts[k]))
+					bad = true;
+			}
+			turnsAstray += any != out.trig;
 			for (int v = 0; v < NOTES; v++) {
 				if (out.gate[v] && !wasGate[v])
 					strikes.push_back({now, v, out.volts[v], out.vel[v]});
@@ -102,6 +119,7 @@ struct Bench {
 	void forget() {
 		strikes.clear();
 		falls.clear();
+		turns.clear();
 		trigs = 0;
 	}
 	int sounding() const {
@@ -907,6 +925,101 @@ TEST(strum) {
 	check(h.sounding() == 0, "and lets them go when it falls");
 }
 
+// The notes of a roll, each at the output for its turn.
+static std::string turnsOf(const Bench& b) {
+	std::string t;
+	for (const Bench::Turn& x : b.turns)
+		t += (t.empty() ? "" : " ") + std::to_string(x.turn + 1) + ":" + std::to_string((int) std::lround(x.volts * 12.f));
+	return t;
+}
+
+TEST(in_turn) {
+	Bench b;
+	b.notes({0, 4, 7, 11});
+	b.spanTo(0.15f);
+	b.play();
+	bool ordered = b.turns.size() == 4;
+	for (size_t i = 1; ordered && i < b.turns.size(); i++)
+		ordered = b.turns[i].at > b.turns[i - 1].at;
+	check(turnsOf(b) == "1:0 2:4 3:7 4:11" && ordered && b.turnsAstray == 0, "a rising roll: the first note struck has the first turn, and so on up, each at the sample TRIG fires: " + turnsOf(b));
+	b.forget();
+	b.in.direction = FALL;
+	b.play();
+	check(turnsOf(b) == "1:11 2:7 3:4 4:0", "a falling roll: the highest note has the first turn: " + turnsOf(b));
+	b.forget();
+	b.notes({2, 5});
+	b.play();
+	check(turnsOf(b) == "1:5 2:2" && std::lround(b.out.turnVolts[2] * 12.f) == 4 && std::lround(b.out.turnVolts[3] * 12.f) == 0, "a chord of fewer notes leaves the later turns holding the pitches they had: " + turnsOf(b));
+	// all at once: the turns are still the roll's order
+	Bench once;
+	once.notes({0, 4, 7, 11});
+	once.in.direction = FALL;
+	once.play();
+	const bool together = once.turns.size() == 4 && once.turns[0].at == once.turns[3].at;
+	std::sort(once.turns.begin(), once.turns.end(), [](const Bench::Turn& a, const Bench::Turn& c) { return a.turn < c.turn; });
+	check(together && turnsOf(once) == "1:11 2:7 3:4 4:0", "with SPAN at nothing every note is struck at once, and each still has the turn the roll would give it: " + turnsOf(once));
+	for (int d = 0; d < NUM_DIRECTIONS; d++) {
+		Bench way;
+		way.notes({0, 4, 7, 11, 14});
+		way.in.direction = d;
+		way.spanTo(0.2f);
+		way.play();
+		static const char* const want[NUM_DIRECTIONS] = {"1:0 2:4 3:7 4:11 5:14", "1:14 2:11 3:7 4:4 5:0", "1:0 2:4 3:7 4:11 5:14", "1:0 2:14 3:4 4:11 5:7", "1:7 2:11 3:4 4:14 5:0", "1:0 2:4 3:7 4:11 5:14"};
+		check(turnsOf(way) == want[d], std::string(directionName(d)) + ": " + turnsOf(way));
+	}
+	// the bass apart, a back stroke, and a strum that misses strings
+	Bench bass;
+	bass.notes({0, 4, 7, 11});
+	bass.in.direction = FALL;
+	bass.in.bass = 1.f;
+	bass.spanTo(0.1f);
+	bass.play();
+	check(turnsOf(bass) == "1:0 2:11 3:7 4:4", "the bass sent ahead has the first turn: " + turnsOf(bass));
+	Bench back;
+	back.notes({0, 4, 7, 11});
+	back.in.mode = STRUM;
+	back.in.backAmount = 1.f;
+	back.spanTo(0.1f);
+	back.in.back = true;
+	back.seconds(0.5);
+	back.in.back = false;
+	back.seconds(0.5);
+	check(turnsOf(back) == "1:11 2:7", "a back stroke that catches two strings: the higher has the first turn and nothing has the third: " + turnsOf(back));
+	// a single line: every note is the first of its own roll
+	Bench line;
+	for (float semi : {0.f, 2.f, 4.f}) {
+		line.notes({semi});
+		line.play(0.1, 0.1);
+	}
+	check(turnsOf(line) == "1:0 1:2 1:4", "a single line: each note has the first turn: " + turnsOf(line));
+	// TIE: only the notes that are struck have turns
+	Bench tie;
+	tie.in.tie = true;
+	tie.in.length = 1.f;
+	tie.notes({0, 4, 7});
+	tie.spanTo(0.05f);
+	tie.play(0.3, 0.05);
+	tie.forget();
+	tie.notes({0, 4, 9});
+	tie.play(0.3, 0.05);
+	check(turnsOf(tie) == "1:9" && tie.trigs == 1, "with TIE on, the one note that changes is the one struck, and has the first turn: " + turnsOf(tie));
+	// loudness bending time: the turns follow when the notes are struck
+	Bench bent;
+	bent.notes({0, 4, 7});
+	bent.in.touch = 1.f;
+	bent.in.voice = 1.f;
+	bent.in.force = 0.6f;
+	bent.play();
+	bool inOrder = bent.turns.size() == 3 && bent.turns[0].turn == 0 && bent.turns[1].turn == 1 && bent.turns[2].turn == 2 && bent.turns[0].at <= bent.turns[1].at && bent.turns[1].at <= bent.turns[2].at;
+	check(inOrder && std::lround(bent.turns[0].volts * 12.f) == 7, "with TOUCH and VOICE up the note brought out is struck first, and so has the first turn: " + turnsOf(bent));
+	Bench clear;
+	clear.notes({0, 4, 7});
+	clear.play();
+	clear.p.reset();
+	clear.run(1);
+	check(clear.out.turnVolts[0] == 0.f && clear.out.turnVolts[2] == 0.f && !clear.out.inTurn[0], "reset: every turn's pitch is 0 V again");
+}
+
 TEST(hand_and_screen) {
 	Bench b;
 	b.notes({0, 4, 7, 12, 16});
@@ -1051,6 +1164,7 @@ int main() {
 	RUN(own_gates);
 	RUN(built_chords);
 	RUN(strum);
+	RUN(in_turn);
 	RUN(hand_and_screen);
 	RUN(sample_rates);
 	RUN(nothing_goes_wrong);

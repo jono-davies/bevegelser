@@ -146,6 +146,7 @@ void Player::reset() {
 		was[v] = pending[v] = false;
 		struck[v] = seen[v] = 0.f;
 		still[v] = 0;
+		turnVolts[v] = 0.f;
 	}
 	backWas = backPending = pedalWas = false;
 	gatherLeft = -1;
@@ -415,6 +416,22 @@ void Player::plan(const Input& in, const float* want, const bool* high, const fl
 		for (int r = first; r < m; r++)
 			held[r] = -1;
 
+	// The order the notes will be struck in: by when, and where two are
+	// struck together, by their places in the roll. A tied note has no turn.
+	int turn[NOTES] = {};
+	for (int r = first; r < m; r++) {
+		if (held[r] >= 0)
+			continue;
+		const int mine = (apart && r == first) ? (lead > 0.f ? -1 : rolled) : place[r - from];
+		for (int q = first; q < m; q++) {
+			if (q == r || held[q] >= 0)
+				continue;
+			const int theirs = (apart && q == first) ? (lead > 0.f ? -1 : rolled) : place[q - from];
+			if (at[q] < at[r] || (at[q] == at[r] && theirs < mine))
+				turn[r]++;
+		}
+	}
+
 	played.count = sounding;
 	played.took = 0.f;
 	played.back = backward;
@@ -442,6 +459,7 @@ void Player::plan(const Input& in, const float* want, const bool* high, const fl
 		e.vel = loud[r];
 		e.lift = (int) std::lround(lifts[r] / dt);
 		e.letGo = !high[i];
+		e.turn = turn[r];
 		noteVoice[i] = v;
 		played.loud[shown] = loud[r];
 		played.took = std::max(played.took, at[r]);
@@ -546,6 +564,7 @@ void Player::process(const Input& in, float dt, Output& out) {
 		x.nextVel = e.vel;
 		x.nextLift = e.lift;
 		x.nextLetGo = e.letGo;
+		x.nextTurn = std::max(0, std::min((int) NOTES - 1, e.turn));
 		x.arming = true;
 		x.dipLeft = x.gate ? dip : 0; // still sounding: the gate drops first, so that it sounds again
 		x.gate = false;
@@ -555,6 +574,8 @@ void Player::process(const Input& in, float dt, Output& out) {
 	pedalWas = in.pedal;
 	const long least = std::lround(lengthSeconds(in.length) / dt);
 	out.trig = false;
+	for (int k = 0; k < NOTES; k++)
+		out.inTurn[k] = false;
 	for (int v = 0; v < NOTES; v++) {
 		Voice& x = voice[v];
 		if (pedalLifted && x.gate && x.letGo)
@@ -572,6 +593,8 @@ void Player::process(const Input& in, float dt, Output& out) {
 				x.gate = true;
 				x.since = 0;
 				out.trig = true;
+				out.inTurn[x.nextTurn] = true;
+				turnVolts[x.nextTurn] = x.volts;
 			}
 		}
 		else if (x.gate) {
@@ -591,6 +614,9 @@ void Player::process(const Input& in, float dt, Output& out) {
 		out.gate[v] = x.gate;
 		out.vel[v] = x.vel;
 	}
+
+	for (int k = 0; k < NOTES; k++)
+		out.turnVolts[k] = turnVolts[k];
 
 	handAt += dt;
 	out.hand = played.serial == 0 ? 0.f : (handSpan <= 0.0 ? 1.f : (float) std::min(1.0, handAt / handSpan));

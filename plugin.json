@@ -173,6 +173,17 @@
       ]
     },
     {
+      "slug": "FolmExpander",
+      "name": "Folm Expander",
+      "manualUrl": "https://raskeld.com/modules/folm.html#expander-a-jack-for-each-note",
+      "description": "A trigger and a pitch for each note Folm plays, on jacks of their own, in the order the notes are played: the first note of each roll or strum at the first pair, the second at the second, up to eight. Place it touching the right-hand side of Folm",
+      "tags": [
+        "Expander",
+        "Arpeggiator",
+        "Utility"
+      ]
+    },
+    {
       "slug": "Bede",
       "name": "Bede",
       "manualUrl": "https://raskeld.com/modules/bede.html",

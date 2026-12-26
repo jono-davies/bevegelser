@@ -101,6 +101,10 @@ struct Output {
 	bool gate[NOTES] = {};
 	float vel[NOTES] = {}; // 0 to 1
 	bool trig = false;     // a note began on this sample
+	// The notes of a roll in the order they are played: the first struck is
+	// 0, the next 1, whichever way the roll goes.
+	bool inTurn[NOTES] = {};    // the note with this turn began on this sample
+	float turnVolts[NOTES] = {}; // its pitch, held until another has that turn
 	float hand = 0.f;      // where the hand is in the roll, 0 to 1
 };
 
@@ -141,6 +145,7 @@ struct Player {
 		float nextVolts = 0.f, nextVel = 0.f;
 		int nextLift = 0;
 		bool nextLetGo = false;
+		int nextTurn = 0;
 	};
 	struct Event {
 		bool live = false;
@@ -149,6 +154,7 @@ struct Player {
 		float volts = 0.f, vel = 0.f;
 		int lift = 0;
 		bool letGo = false;
+		int turn = 0;          // which it is of the roll's notes, in the order they are struck
 	};
 	Voice voice[NOTES];
 	Event event[NOTES];   // one for each note
@@ -166,6 +172,7 @@ struct Player {
 	uint32_t rng = 1;
 	float strayTime[FINGERS], strayLoud[FINGERS], straySpan = 0.f, strayForce = 0.f;
 	double handAt = 0.0, handSpan = 0.0;
+	float turnVolts[NOTES];
 
 private:
 	float uniform();
