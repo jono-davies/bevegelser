@@ -34,6 +34,25 @@ const float FLUTTER_MOST = 0.008f, FLUTTER_NEW = 0.15f;
 const float WOW_HZ[2] = {0.5f, 1.3f};      // at the speed it was recorded; faster tape, faster wow
 const float FLUTTER_HZ[2] = {6.3f, 10.9f};
 
+// Drag: worn tape running slow, and catching on the head. The slowing
+// follows how much of the whole loop has gone, and is real: the loop takes
+// longer to come round. A catch is likelier the more has gone, from the loop
+// or from under the head: the tape is held, nothing is heard, and when it is
+// let go it runs fast until it is where it should have been. New tape does
+// neither.
+const float SLOW_MOST = 0.4f;                          // the share of its speed lost by tape with nothing left, with DRAG at full
+const float STICKS = 12.f;                             // catches a second on such tape
+const float STUCK_LEAST = 0.015f, STUCK_MOST = 0.09f;  // seconds a catch holds
+const float SLIP = 0.04f;                              // seconds: how soon the tape makes up what it lost
+const float GRIP = 0.002f;                             // seconds: a catch taking hold, and letting go
+
+// More heads than one on the one tape, each behind the one before, the same
+// way apart: evenly round the loop, or nearer, down to NEAREST. They all read
+// the tape as it is where they are; only the first wears it, records on it,
+// and is told of at HEAD and GAP.
+const int MOST_HEADS = 4;
+const float NEAREST = 0.02f; // seconds
+
 float topOf(float oxide);   // Hz: where the top is rolled off from, for this much oxide
 float levelOf(float oxide); // how loud, 0 to 1
 
@@ -46,6 +65,62 @@ struct Controls {
 	bool keep = false;    // nothing sheds
 	bool thru = false;    // what comes in is also heard
 	bool kept = false;    // LENGTH: a new recording is as long as the loop that is there
+	float heal = 0.f;     // 0 to 1: the wear run backwards at this rate, in place of `wear`
+	float drag = 0.f;     // 0 to 1: at nothing the tape never slows or catches
+	int heads = 1;        // 1 to MOST_HEADS
+	float apart = 1.f;    // 0 to 1: the heads from NEAREST apart to evenly round the loop
+	int grain = 0;        // 0 to GRAINS - 1: which grain the tape has
+};
+
+// REC with a clock: a press waits for the next beat, so that a loop starts
+// on one, ends on one, and is a whole number of them long. A press while one
+// is waiting takes it back. A press that comes just after a beat (within
+// `grace` samples: a trigger made from the same clock, a cable or two later)
+// is that beat's and is done at once; a tape started late like that is closed
+// as late after its own beat, so it is still whole beats long.
+struct Beat {
+	bool waiting = false; // a press is waiting for its beat
+	int since = 1 << 30;  // samples since the last beat
+	int late = 0;         // how long after its beat the tape was started
+	int due = -1;         // samples until a press that has had its beat is done
+	bool held() const { return waiting || due >= 0; }
+	void drop() {
+		waiting = false;
+		due = -1;
+	}
+	// One sample. `recording`: a tape is going on, so that a press closes it.
+	// True if REC is to be done now.
+	bool step(bool clocked, bool pressed, bool beat, bool recording, int grace) {
+		if (!clocked) {
+			// no clock, or the clock taken away: at once
+			const bool now = pressed || held();
+			drop();
+			since = 1 << 30;
+			late = 0;
+			return now;
+		}
+		if (beat)
+			since = 0;
+		else if (since < (1 << 30))
+			since++;
+		if (pressed) {
+			if (held())
+				drop();
+			else
+				waiting = true;
+		}
+		if (waiting && since <= grace) {
+			waiting = false;
+			if (!recording) {
+				late = since;
+				return true;
+			}
+			due = late > since ? late - since : 0;
+		}
+		if (due >= 0 && due-- == 0)
+			return true;
+		return false;
+	}
 };
 
 struct Sound {
@@ -86,7 +161,7 @@ public:
 	bool ready() const { return tape.capacity > 0; } // it has its memory
 
 	void rec(const Controls& c); // a press of REC
-	void mend();                 // the oxide whole, the passes none
+	void mend(float part = 1.f); // the oxide whole, the passes none; or a part of what is gone given back
 	void clear();                // no tape
 	// Puts a reel on. What was on comes back in the reel, for whoever made
 	// it to free. The reel must be for this looper's rate.
@@ -101,6 +176,8 @@ public:
 	double position() const { return pos; }
 	long passes() const { return rounds; }
 	uint32_t edits() const { return changed; } // goes up whenever the sound on the tape is changed
+	int heads() const { return sounding; }  // how many are to be heard
+	double headAt(int k) const;             // where head k is, in samples
 	const Tape& theTape() const { return tape; }
 	const Oxide& theOxide() const { return oxide; }
 
@@ -130,6 +207,22 @@ private:
 	float wander(float amount, double ratio, float left, float head);
 	float wowDepth = 0.f, flutterDepth = 0.f;
 	double turn[4] = {0.0, 0.25, 0.6, 0.1}; // where each of the four wobbles is in its turn
+	// drag
+	double sticking(float drag, double ratio);
+	float slow = 0.f, grip = 0.f;
+	double lag = 0.0; // samples the tape is behind
+	int stuck = 0;    // samples the catch has left to hold
+	uint32_t catches = 4242u;
+	// the heads
+	void setHeads(int heads, float apart);
+	void newTape();
+	float gains[MOST_HEADS] = {1.f, 0.f, 0.f, 0.f};
+	float unders[MOST_HEADS - 1] = {}, lows[MOST_HEADS - 1][2] = {};
+	bool on[MOST_HEADS - 1] = {};
+	double space = 0.0;  // samples from one head to the next
+	float others = 1.f;  // the heads after the first, turned down while they are moved a long way
+	bool moving = false;
+	int sounding = 1;
 };
 
 } // namespace brosnian

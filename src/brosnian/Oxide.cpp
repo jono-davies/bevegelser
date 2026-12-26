@@ -126,10 +126,42 @@ void Oxide::relevel(int i, const float* l, const float* r, int length) {
 	stale = true;
 }
 
-void Oxide::mend() {
-	for (int i = 0; i < n; i++)
-		o[i] = before[i] = 1.f;
-	sum = n;
+void Oxide::mend(float part) {
+	const float p = unit(part);
+	if (p >= 1.f) {
+		for (int i = 0; i < n; i++)
+			o[i] = before[i] = 1.f;
+		sum = n;
+		return;
+	}
+	sum = 0.0;
+	for (int i = 0; i < n; i++) {
+		o[i] = before[i] = std::min(1.f, o[i] + p * (1.f - o[i]));
+		sum += o[i];
+	}
+}
+
+void Oxide::setGrain(int c) {
+	c = std::max(0, std::min(GRAINS - 1, c));
+	if (c == choice)
+		return;
+	choice = c;
+	stale = true;
+	since = 1 << 20;
+}
+
+float Oxide::grainOf(int i) const {
+	if (i < 0 || i >= n)
+		return 0.5f;
+	if (!choice)
+		return g[i];
+	uint32_t h = (uint32_t) (unit(g[i]) * 16777215.f) ^ ((uint32_t) choice * 0x9e3779b9u) ^ ((uint32_t) (i + 1) * 2654435761u);
+	h ^= h >> 16;
+	h *= 0x85ebca6bu;
+	h ^= h >> 13;
+	h *= 0xc2b2ae35u;
+	h ^= h >> 16;
+	return (float) (h >> 8) / 16777216.f;
 }
 
 int Oxide::flakeAt(double pos) const {
@@ -174,7 +206,8 @@ void Oxide::settle(float first) {
 		if (loudest > 0.f)
 			loud = unit(1.f + 20.f * std::log10(std::max(lv[i], 1e-12f) / loudest) / QUIET);
 		// how weak: by its grain in the middle, by its quietness to the left, its loudness to the right
-		const float w = (1.f - lean) * g[i] + lean * (f < 0.5f ? 1.f - loud : loud) + 1e-4f * g[i];
+		const float gi = grainOf(i);
+		const float w = (1.f - lean) * gi + lean * (f < 0.5f ? 1.f - loud : loud) + 1e-4f * gi;
 		weak[i] = w;
 		least = std::min(least, w);
 		most = std::max(most, w);
@@ -199,14 +232,32 @@ static float bareness(float oxide) {
 	return oxide < BARE ? (BARE - oxide) / BARE : 0.f;
 }
 
-void Oxide::wearOne(int i, bool forward, float wear, float spread) {
+// The other way about: how whole a flake is, for a neighbour that is coming back.
+static float wholeness(float oxide) {
+	return oxide > 1.f - BARE ? (oxide - (1.f - BARE)) / BARE : 0.f;
+}
+
+void Oxide::wearOne(int i, bool forward, float wear, float spread, float heal) {
 	const float rate = shedOf(wear);
 	const float was = o[i];
 	before[i] = was;
-	if (rate <= 0.f || was <= 0.f)
-		return;
 	const float b = unit(spread);
 	const int down = i ? i - 1 : n - 1, up = i + 1 < n ? i + 1 : 0;
+	const float back = shedOf(heal);
+	if (back > 0.f) {
+		// the wear run backwards: the strongest flake gains at the rate named, the weakest a third of it
+		if (was >= 1.f)
+			return;
+		const float whole = forward ? std::max(wholeness(before[down]), wholeness(o[up])) : std::max(wholeness(o[down]), wholeness(before[up]));
+		static const float ROOT = std::sqrt(UNEVEN);
+		const float gain = back / fac[i] * ((1.f - b) + b * (1.f / ROOT + SPREADS * whole));
+		const float now = std::min(1.f, was + gain);
+		sum += (double) now - was;
+		o[i] = now;
+		return;
+	}
+	if (rate <= 0.f || was <= 0.f)
+		return;
 	// the flake the head has just left was worn a moment ago: it counts as it was before that
 	const float bare = forward ? std::max(bareness(before[down]), bareness(o[up])) : std::max(bareness(o[down]), bareness(before[up]));
 	// one of the weakest tenth wears of itself, the very weakest at the rate WEAR names
@@ -217,7 +268,7 @@ void Oxide::wearOne(int i, bool forward, float wear, float spread) {
 	o[i] = now;
 }
 
-void Oxide::passed(double pos, bool forward, float wear, float first, float spread) {
+void Oxide::passed(double pos, bool forward, float wear, float first, float spread, float heal) {
 	if (!n)
 		return;
 	int i0 = (int) std::floor(pos / flake - 0.5) % n;
@@ -229,7 +280,7 @@ void Oxide::passed(double pos, bool forward, float wear, float first, float spre
 	since++;
 	if (settledFor < 0.f || ((stale || std::fabs(unit(first) - settledFor) > 1.f / 256.f) && since >= 8))
 		settle(first);
-	wearOne(forward ? last : (last + 1 < n ? last + 1 : 0), forward, wear, spread);
+	wearOne(forward ? last : (last + 1 < n ? last + 1 : 0), forward, wear, spread, heal);
 	last = i0;
 	if (sum < 0.0)
 		sum = 0.0;

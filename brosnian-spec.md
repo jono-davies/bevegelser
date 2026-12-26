@@ -59,6 +59,14 @@ Also asked, of the REC jack: whether it wants a gate or two triggers. It is
 two triggers, and offered a gate mode as a menu choice the user said:
 "Leave as triggers".
 
+Later the same day, shown everything still outstanding (this draft's Later
+list among it):
+
+> Build out everything else you have for brosnian.
+
+So the five things that were under Later are built. What each became, its
+controls and every number are mine: see The rest of the list.
+
 ## What it does
 
 Two things are kept apart inside it. **The tape** is the sound that was
@@ -189,7 +197,7 @@ percentage. While recording the strip is red and grows.
 
 ## Panel
 
-About 26 HP, in the house's black, bone and red. The screen across the top.
+About 26 HP (30 as it now stands), in the house's black, bone and red. The screen across the top.
 Under it the five knobs, WEAR, FIRST, SPREAD, DUST and SPEED, with a jack
 under each but DUST. Under those the five buttons, REC, DUB, MEND, KEEP and
 REVERSE, each with its jack beside it under the one name, and the two
@@ -398,14 +406,117 @@ length, the wearing unchanged, no step in the sound when WOW is turned or
 the tape mended, exactly true again a second after it is turned off) and
 two in Rack (the knob and the jack).
 
+## The rest of the list (2026-12-26)
+
+Asked for by the user (see Decided): the five things this draft had put off.
+The panel is now 30 HP (450 by 380). Everything new is at rest by default,
+and at rest the engine gives, sample for sample, what the engine before it
+gave: 15,995,655 samples of recording, wearing, dubbing, mending and
+replacing compared, all the same.
+
+**1. A clock for REC.** A CLOCK jack. With a cable in it a press of REC (or
+a trigger at REC's jack) waits for the next beat, to start the tape and to
+close it, so the loop is whole beats long and its END falls on the beat.
+REC stays two triggers, as the user decided. A second press before the beat
+takes the first back. REC's light blinks while a press waits, and the
+screen says REC ON THE BEAT. A press within a millisecond after a beat is
+that beat's and is done at once: in Rack a trigger made from the same clock
+arrives a sample later for every module it has been through, and without
+this it would wait a whole beat. A tape started late like that is closed
+the same number of samples after its own beat, so it is still whole beats
+long. A tape that closes itself (60 seconds, or LENGTH at KEPT) drops a
+press that was waiting to close it. With the cable pulled, a press that was
+waiting is done at once. The tape is not stretched to the clock afterwards.
+
+**2. Mending by degrees**, both ways the draft named.
+- *A trigger that gives back a part.* A PART knob beside MEND: how much of
+  what is gone a press gives back, to every flake alike (a flake with 20%
+  of its oxide and PART at the middle has 60%). At full it is the MEND
+  there was, and only then are the passes counted from nothing. Default:
+  full, so MEND does what it did.
+- *A WEAR that runs backwards.* WEAR's knob is as it was (nothing to full);
+  it is the jack that takes it below nothing. Knob plus CV under zero heals
+  at the rate that much WEAR above zero wears. Each pass a flake gains
+  `shed / factor x ((1 - SPREAD) + SPREAD x (1/root 3 + 16 x whole))`,
+  the mirror of the wearing: the strong flakes come back soonest, and a
+  flake beside whole tape (over three quarters of its oxide) sixteen times
+  as fast, so holes close from their edges. With SPREAD at full the
+  strongest flake away from any whole tape gains at exactly the rate named,
+  so a tape with nothing left still comes back. KEEP holds the tape either
+  way. A negative voltage at WEAR's jack used to be the same as nothing.
+
+**3. More heads than one.** HEADS (1 to 4, in steps) and APART. Each head is
+behind the one before by the same distance: `nearest x (even / nearest) ^
+APART`, where even is the loop over the number of heads and nearest is
+20 ms. So at full they are a round, and turned down they are echoes. Every
+head reads the tape and its oxide where it is, with its own top rolled off;
+they are summed, each at one over the root of how many. Only the first head
+wears the tape, records at DUB, and is what HEAD and GAP tell of, so WEAR
+means what it did whatever HEADS says. Heads coming and going fade over
+5 ms. A head moved under a quarter of a second of tape slides there (at no
+more than half as fast again, or half as slow, as the tape) and the pitch
+bends; further, the heads after the first are faded out, moved and faded
+in. A new tape has its heads set out afresh. The screen draws the other
+heads as fainter red lines. No CV for either, and no outputs of their own:
+there was no room without another row.
+
+**4. Sticking and slowing.** A DRAG knob with a CV jack, the seventh in the
+knob row. Tied to the wear, as the user decided for WOW: new tape does
+neither.
+- *Slowing* is real: the tape's speed is multiplied by `1 - DRAG x 0.4 x
+  (1 - left)`, moving over a tenth of a second, so tape half gone at full
+  DRAG is a fifth slow (3.9 semitones) and the loop takes a quarter longer
+  to come round. It is linear in the knob, where WOW goes by its square,
+  so that the middle of the knob can be heard.
+- *Sticking* is in where the head reads, as wow is, so it does not change
+  when the loop comes round. A catch is a matter of chance each sample, at
+  `DRAG squared x 12 a second x (1 - the lesser of what is left on the
+  loop and under the head)`. The tape is held for 15 to 90 ms (taking hold
+  and letting go over 2 ms), and a held tape is not heard at all, at OUT
+  or at SHED: a head gives nothing from tape that is not moving. Let go,
+  it makes up what it lost with a time of 40 ms, running up to about three
+  times as fast: a short squeal upward. Measured on a 1 kHz tone, at full:
+  1.1 catches a second on tape a tenth gone (held 6% of the time), 4.9 on
+  tape half gone (26%), 7.1 with a tenth left (37%); at the middle, 0.2,
+  1.3 and 2.5. The catches come from a count of their own, started the
+  same each time the module is made, so they are the same every time but
+  no two passes are alike. Default: nothing.
+
+**5. Another grain.** Eight grains, chosen in the menu and kept with the
+patch (`grain` in the module's JSON). The first is the tape's own, a hash
+of the sound on each flake. Each of the others is a hash of that, the
+flake's number and the grain's number, so the same recording with the same
+number dies the same way every time. The grain kept in `oxide.bin` is
+always the tape's own; the choice is applied when the weak places are
+worked out. A grain changed mid-wear moves no oxide: the holes there stay,
+and new ones start at the new grain's weak places. The screen names a
+grain that is not the tape's own, in red. With FIRST at either end the
+grain hardly counts, as before.
+
+**Panel.** Knob row: WEAR, FIRST, SPREAD, WOW, DRAG, SPEED, DUST, a jack
+under each but DUST. Buttons: REC, DUB, KEEP, REVERSE, MEND, each with its
+jack, then PART (MEND was third and is now fifth, to stand beside PART).
+Below: IN L, IN R, CLOCK, LENGTH, THRU, HEADS, APART, the mark. The plate
+is as it was. New params, inputs and the JSON key are added at the ends, so
+a patch from before opens as it was, with the new controls at rest.
+
+**Tested.** 60 more checks in the engine: mending by parts (7), the wear
+run backwards (8), grains (8), drag (11), heads (13), the clock (12), and
+the cost of it all (1). 17 more in Rack: the clock by the jack, PART, WEAR
+below nothing, DRAG by knob and jack, two heads cancelling a loop of 55
+cycles and combing it at 20 ms, what APART's tooltip says, the grain and
+its keeping. With four heads, DRAG at full and another grain the engine
+takes 106 ns a sample (0.51% of a core at 48 kHz) against 59.
+
 ## As built (2026-12-26)
 
-26 HP. `src/brosnian/` (`Tape`, `Oxide`, `Looper`), `src/Brosnian.cpp`,
+30 HP (26 until the rest of the list was built). `src/brosnian/` (`Tape`, `Oxide`, `Looper`), `src/Brosnian.cpp`,
 `res/Brosnian.svg`, `test/test_brosnian.cpp`.
 
-**Tested.** The engine: 96 checks, none failed (`make -C test brosnian`).
-In Rack, driven a sample at a time by the module's own self-test: 47
-checks, none failed. (85 and 45 before WOW was added.) The panel was rendered and looked at. Not checked: by
+**Tested.** The engine: 156 checks, none failed (`make -C test brosnian`).
+In Rack, driven a sample at a time by the module's own self-test: 64
+checks, none failed. (85 and 45 before WOW was added; 96 and 47 before the
+rest of the list.) The panel was rendered and looked at. Not checked: by
 ear, at all; under Rack's running engine with cables; the file dialogs;
 Windows and Linux.
 
@@ -515,7 +626,16 @@ Where the build is not the draft, or the draft left it to me.
    WAV. A file longer than 60 seconds gives its first 60.
 9. **Randomize** leaves the buttons and switches alone: a random press of
    REC would be the end of a loop.
-10. **Initialize** clears the tape.
+10. **Initialize** clears the tape, gives it its own grain back, and drops
+    a press of REC that was waiting.
+11. **The rest of the list**: that WEAR runs backwards by its jack and not
+    by a wider knob (the knob's range is in patches already); that MEND's
+    part is a knob and not a menu; that the heads are set by a distance
+    between them and share one output; that only the first head wears;
+    that DRAG is one knob for both slowing and sticking, and is at nothing
+    by default while WOW is at the middle; that a held tape is silent;
+    that the grain is in the menu; the millisecond of grace after a beat;
+    and every number in that section.
 
 ## Limits to say plainly
 
@@ -527,19 +647,25 @@ Where the build is not the draft, or the draft left it to me.
 - The loop is saved when the patch is saved. A loop recorded and not saved
   is lost with the patch, as any unsaved change is.
 - 60 seconds is the longest loop.
-- A loop does not keep time with a clock unless it is recorded to one: REC
-  takes a trigger, and END gives one, but the tape is not stretched to fit.
+- A loop recorded to CLOCK is whole beats long, but the tape is not
+  stretched to fit afterwards: a clock that changes pace leaves it behind,
+  and so do SPEED and DRAG. A clock whose beats are not a whole number of
+  samples apart drifts from the loop by under a sample a pass.
+- A loop saved as it sounds is saved as one head hears it, without wow or
+  drag.
+- HEADS and APART have no CV, and the heads no outputs of their own.
+- The catches of DRAG are chance: the same each time the patch is opened,
+  not the same from pass to pass, and not in time with anything.
 
 ## Later, not in the first version
 
-- A CLOCK input, so that REC and the loop's ends fall on the beat.
-- MEND by degrees: a trigger that gives back a part, or a WEAR that runs
-  backwards, so a loop can come and go like a tide.
-- More than one head on the one tape.
-- The sticking and slowing of worn tape. (The wow that grows as the oxide
-  goes was here, and is now built: see Wow and flutter.)
-- A choice of another grain for the same recording, to hear it die another
-  way.
+Nothing is left here. The five things that were (a clock, mending by
+degrees, more heads, sticking and slowing, another grain) are built: see
+The rest of the list.
+
+Not asked for and not built, noted so they are not lost: CV for HEADS and
+APART; an output for each head; a clock that the tape is stretched to;
+print-through.
 
 ## Open
 
@@ -572,3 +698,8 @@ Where the build is not the draft, or the draft left it to me.
 
 Items 1 to 8 were settled by "Build as drafted" (see Decided). Still open:
 10, and what the user makes of 9.
+
+And of the rest of the list, by ear: how fast the tape comes back, how
+often and how long it catches, how far it slows, whether a held tape
+should be silent, whether DRAG should start above nothing, and whether
+the heads want CV or outputs of their own. None of it has been heard.

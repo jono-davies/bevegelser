@@ -1114,6 +1114,572 @@ TEST(cost) {
 	check(std::isfinite(sum) && each * 48000 < 0.05 && settle < 64.0 / 48000, "it costs little, and its dearest moment fits in 64 samples' time");
 }
 
+// ---------------------------------------------------------------- mending by parts
+
+TEST(mending_by_parts) {
+	const int n = 48000;
+	const std::vector<float> x = noiseOf(n, 71);
+	Bench b;
+	std::vector<float> worn(n / 240, 0.2f);
+	for (int i = 0; i < 20; i++)
+		worn[i] = 1.f;
+	for (int i = 20; i < 40; i++)
+		worn[i] = 0.f;
+	Reel reel = reelWith(x, worn);
+	reel.passes = 9;
+	b.lp.put(reel);
+	b.c.keep = true;
+	b.run(100);
+	const float* o = b.lp.theOxide().oxide();
+	b.lp.mend(0.5f);
+	b.step();
+	check(o[0] == 1.f && std::fabs(o[30] - 0.5f) < 1e-6f && std::fabs(o[100] - 0.6f) < 1e-6f, f("MEND by a half gives each flake back half of what it has lost: whole stays %.2f, bare is %.2f, a fifth is %.2f", o[0], o[30], o[100]));
+	check(std::fabs(b.s.left - 0.63f) < 1e-5f, f("and LEFT says so: %.4f", b.s.left));
+	check(b.lp.passes() == 9, "the passes are not forgotten by a part mended");
+	b.lp.mend(0.5f);
+	check(std::fabs(o[30] - 0.75f) < 1e-6f && std::fabs(o[100] - 0.8f) < 1e-6f, "and again: half of what was still lost");
+	b.lp.mend(0.f);
+	b.lp.mend(-1.f);
+	b.lp.mend(std::nanf(""));
+	b.step();
+	check(std::fabs(o[30] - 0.75f) < 1e-6f && std::fabs(b.s.left - 0.815f) < 1e-5f, "a part of nothing mends nothing");
+	b.lp.mend(3.f);
+	b.step();
+	check(o[30] == 1.f && o[100] == 1.f && b.s.left == 1.f && b.lp.passes() == 0, "and the whole of it is the mend there was: all whole, the passes none");
+}
+
+TEST(wear_run_backwards) {
+	const int n = 48000; // 200 flakes
+	const std::vector<float> x = noiseOf(n, 72);
+	{
+		Bench b;
+		Reel reel = reelWith(x, std::vector<float>(200, 0.3f));
+		b.lp.put(reel);
+		b.c.spread = 0.f;
+		b.c.heal = 0.8f;
+		b.c.wear = 1.f; // not used while the wear runs backwards
+		b.passes(3);
+		const Oxide& ox = b.lp.theOxide();
+		double strong = 0, weak = 0;
+		int strongs = 0, weaks = 0;
+		for (int i = 0; i < 200; i++) {
+			if (ox.factor(i) < 1.f) {
+				strong += ox.oxide()[i];
+				strongs++;
+			}
+			else {
+				weak += ox.oxide()[i];
+				weaks++;
+			}
+		}
+		check(b.s.left > 0.4f, f("the wear run backwards: three passes on, a tape with 30%% has %.0f%%", 100 * b.s.left));
+		check(strongs > 20 && weaks > 20 && strong / strongs > weak / weaks + 0.05, f("the strong flakes come back soonest: %.2f against %.2f", strong / strongs, weak / weaks));
+		float last = b.s.left;
+		bool rising = true, within = true;
+		for (int p = 0; p < 20; p++) {
+			b.pass();
+			rising = rising && b.s.left >= last;
+			within = within && b.s.left <= 1.f;
+			last = b.s.left;
+		}
+		bool whole = true;
+		for (int i = 0; i < 200; i++)
+			whole = whole && ox.oxide()[i] == 1.f;
+		check(rising && within && whole && last > 0.99999f, f("and it comes all the way back, never over: %.6f", last));
+		b.passes(3);
+		check(b.s.left > 0.99999f && b.finite, "and stays");
+	}
+	{
+		// SPREAD at full: a hole closes from its edges
+		Bench b;
+		std::vector<float> worn(200, 1.f);
+		for (int i = 50; i < 100; i++)
+			worn[i] = 0.f;
+		Reel reel = reelWith(x, worn);
+		b.lp.put(reel);
+		b.c.spread = 1.f;
+		b.c.heal = 0.5f;
+		b.passes(40);
+		const float* o = b.lp.theOxide().oxide();
+		int bare = 0, runs = 0;
+		for (int i = 50; i < 100; i++) {
+			if (o[i] < 0.5f) {
+				bare++;
+				if (i == 50 || o[i - 1] >= 0.5f)
+					runs++;
+			}
+		}
+		check(o[50] == 1.f && o[99] == 1.f && o[75] < 0.5f, f("with SPREAD at full a hole closes from its edges: the edges are whole and the middle has %.2f", o[75]));
+		check(bare > 15 && bare < 48 && runs == 1, f("and what is still bare is one hole, smaller: %.0f flakes of 50", bare));
+	}
+	{
+		// a tide: out and back
+		Bench b;
+		b.record(x);
+		b.c.wear = 0.9f;
+		b.c.spread = 0.5f;
+		b.passes(6);
+		const float low = b.s.left;
+		b.c.wear = 0.f;
+		b.c.heal = 0.9f;
+		b.passes(40);
+		check(low < 0.7f && b.s.left > 0.9999f, f("a tide: worn to %.0f%%, and back to %.2f%%", 100 * low, 100 * b.s.left));
+		b.c.heal = 0.f;
+		b.c.wear = 0.9f;
+		b.c.keep = true;
+		b.c.heal = 1.f;
+		Reel reel = reelWith(x, std::vector<float>(200, 0.5f));
+		b.lp.put(reel);
+		b.passes(3);
+		check(b.s.left == 0.5f, "KEEP holds the tape as it is: it does not come back either");
+	}
+}
+
+// ---------------------------------------------------------------- another grain
+
+TEST(another_grain) {
+	const int n = 5 * 48000; // 1000 flakes
+	const std::vector<float> x = noiseOf(n, 73);
+	auto wornWith = [&](int grain, std::vector<char>& seeds, std::vector<float>& oxide) {
+		Bench b;
+		b.record(x);
+		b.c.grain = grain;
+		b.c.wear = 0.9f;
+		b.c.spread = 1.f;
+		b.c.first = 0.5f;
+		b.passes(5);
+		const Oxide& ox = b.lp.theOxide();
+		oxide.assign(ox.oxide(), ox.oxide() + 1000);
+		seeds.resize(1000);
+		int count = 0;
+		for (int i = 0; i < 1000; i++)
+			count += seeds[i] = ox.seed(i);
+		return count;
+	};
+	std::vector<char> seeds[GRAINS];
+	std::vector<float> oxide[GRAINS];
+	bool tenth = true;
+	for (int g = 0; g < GRAINS; g++) {
+		const int count = wornWith(g, seeds[g], oxide[g]);
+		tenth = tenth && count >= 95 && count <= 105;
+	}
+	check(tenth, "with any grain a tenth of the flakes start holes");
+	int most = 0;
+	for (int a = 0; a < GRAINS; a++) {
+		for (int b = a + 1; b < GRAINS; b++) {
+			int both = 0;
+			for (int i = 0; i < 1000; i++)
+				both += seeds[a][i] && seeds[b][i];
+			most = std::max(most, both);
+		}
+	}
+	check(most < 30, f("and no two grains start them in the same places: the likest two share %.0f of a hundred", most));
+	std::vector<char> again;
+	std::vector<float> same;
+	wornWith(3, again, same);
+	check(same == oxide[3], "the same recording with the same grain dies the same way every time");
+	wornWith(99, again, same);
+	const bool top = same == oxide[GRAINS - 1];
+	wornWith(-4, again, same);
+	check(top && same == oxide[0], "a grain past the last is the last, and one before the first is the tape's own");
+	// the grain as it is given out
+	Bench b;
+	b.record(x);
+	b.c.grain = 4;
+	b.c.wear = 0.9f;
+	b.c.spread = 1.f;
+	b.passes(3);
+	const Oxide& ox = b.lp.theOxide();
+	double mean = 0;
+	bool within = true;
+	for (int i = 0; i < 1000; i++) {
+		const float g = ox.grainOf(i);
+		within = within && g >= 0.f && g < 1.f;
+		mean += g / 1000;
+	}
+	check(within && mean > 0.45 && mean < 0.55 && ox.grainChoice() == 4, f("another grain is spread over all it can be: its mean is %.3f", mean));
+	// changed while it is wearing: what has gone has gone, and nothing jumps
+	const float before = b.s.left;
+	std::vector<float> was(ox.oxide(), ox.oxide() + 1000);
+	b.c.grain = 6;
+	b.run(2400);
+	int moved = 0;
+	for (int i = 0; i < 1000; i++)
+		moved += ox.oxide()[i] != was[i];
+	check(std::fabs(b.s.left - before) < 0.01f && moved <= 12, f("a grain changed as the tape wears moves nothing: %.0f flakes changed in 50 ms, the ones the head passed", moved));
+	b.passes(4);
+	int fresh = 0, old = 0;
+	for (int i = 0; i < 1000; i++) {
+		if (ox.oxide()[i] < 0.5f && was[i] >= 0.9f)
+			(seeds[6][i] ? fresh : old)++;
+	}
+	check(fresh > 3 * old && fresh > 20, f("and from then on the holes start where the new grain is weak: %.0f at its weak places, %.0f elsewhere", fresh, old));
+}
+
+// ---------------------------------------------------------------- drag
+
+TEST(drag) {
+	const int n = 2 * 48000;
+	std::vector<float> tone(n);
+	for (int i = 0; i < n; i++)
+		tone[i] = 5.f * (float) std::sin(2 * M_PI * 1000.0 * i / RATE);
+	auto loopWith = [&](Bench& b, float oxide) {
+		Reel reel = reelWith(tone, std::vector<float>(n / 240, oxide));
+		b.lp.put(reel);
+		b.c.keep = true;
+	};
+	// new tape does neither
+	{
+		Bench fresh, plain;
+		loopWith(fresh, 1.f);
+		loopWith(plain, 1.f);
+		fresh.c.drag = 1.f;
+		bool same = true;
+		for (int i = 0; i < 2 * n; i++) {
+			fresh.step();
+			plain.step();
+			same = same && fresh.s.outL == plain.s.outL && fresh.s.shedL == plain.s.shedL;
+		}
+		check(same && fresh.ends == 2, "with DRAG at full new tape runs as it did: the same sound, round in the same time");
+	}
+	// worn tape runs slow
+	for (int half = 1; half <= 2; half++) {
+		Bench b;
+		loopWith(b, 0.5f);
+		b.c.drag = 0.5f * half;
+		b.run(48000);
+		b.pass();
+		const long before = b.ends;
+		long took = 0;
+		while (b.ends < before + 2) {
+			b.step();
+			took++;
+		}
+		const double want = n / (1.0 - SLOW_MOST * 0.5 * half * 0.5);
+		check(std::fabs(took / 2.0 / want - 1.0) < 0.002, f("DRAG at %.0f%% on tape half gone: the loop takes %.0f samples to come round, for %.0f", 50.0 * half, took / 2.0, want));
+	}
+	// and catches
+	auto catches = [&](float oxide, long& shortest, long& longest, bool& together) {
+		Bench b;
+		loopWith(b, oxide);
+		b.c.drag = 1.f;
+		long quiet = 0;
+		int count = 0;
+		shortest = 1 << 30;
+		longest = 0;
+		together = true;
+		for (int i = 0; i < 10 * 48000; i++) {
+			b.step();
+			const float v = b.s.outL + b.s.shedL; // the tape as the head reads it
+			if (std::fabs(v) < 0.25f) {
+				quiet++;
+				if (quiet > 100)
+					together = together && std::fabs(b.s.outL) < 0.25f && std::fabs(b.s.shedL) < 0.25f;
+			}
+			else {
+				if (quiet >= 480) {
+					count++;
+					shortest = std::min(shortest, quiet);
+					longest = std::max(longest, quiet);
+				}
+				quiet = 0;
+			}
+		}
+		check(b.finite, "nothing goes wrong in a catch");
+		return count;
+	};
+	long shortest, longest, s2, l2;
+	bool together, t2;
+	const int half = catches(0.5f, shortest, longest, together);
+	check(half >= 25 && half <= 70, f("tape half gone catches on the head: %.0f times in ten seconds", half));
+	check(shortest >= 600 && longest <= 4400, f("held each time for between %.1f and %.1f ms, and nothing is heard of it", shortest / 48.0, longest / 48.0));
+	check(together, "at OUT or at SHED");
+	const int little = catches(0.9f, s2, l2, t2);
+	check(little * 2 < half && little > 0, f("and tape a tenth gone catches less: %.0f times", little));
+	{
+		Bench a, b;
+		loopWith(a, 0.5f);
+		loopWith(b, 0.5f);
+		a.c.drag = b.c.drag = 0.8f;
+		bool same = true;
+		for (int i = 0; i < 3 * n; i++) {
+			a.step();
+			b.step();
+			same = same && a.s.outL == b.s.outL;
+		}
+		check(same, "the catches are the same ones every time");
+		const double during = untrue(a, 2, n);
+		a.c.drag = 0.f;
+		a.run(48000);
+		const double after = untrue(a, 2, n);
+		long took = 0;
+		a.pass();
+		const long before = a.ends;
+		while (a.ends == before) {
+			a.step();
+			took++;
+		}
+		check(during > 0.1 && after < 1e-4 && took == n, f("out of tune by %.0f%% or more as it slips; with DRAG back at nothing it runs true within a second (%.4f%%), and round in its own time", 100 * during, 100 * after));
+	}
+}
+
+// ---------------------------------------------------------------- more heads than one
+
+TEST(more_heads_than_one) {
+	const int n = 2 * 48000;
+	// a burst of tone a tenth of the way round, and nothing else
+	std::vector<float> burst(n, 0.f);
+	for (int i = 0; i < 480; i++)
+		burst[n / 10 + i] = 5.f * (float) std::sin(2 * M_PI * 1000.0 * i / RATE);
+	auto bursts = [&](int heads, float apart, std::vector<long>& at) {
+		Bench b;
+		Reel reel = reelWith(burst, std::vector<float>(n / 240, 1.f));
+		b.lp.put(reel);
+		b.c.keep = true;
+		b.c.heads = heads;
+		b.c.apart = apart;
+		b.run(n);
+		at.clear();
+		float peak = 0.f;
+		long quiet = 1000;
+		for (int i = 0; i < n; i++) {
+			b.step();
+			const float v = std::fabs(b.s.outL);
+			peak = std::max(peak, v);
+			if (v > 0.05f) {
+				if (quiet > 200)
+					at.push_back(i);
+				quiet = 0;
+			}
+			else
+				quiet++;
+		}
+		return peak;
+	};
+	std::vector<long> at;
+	float peak = bursts(1, 1.f, at);
+	check(at.size() == 1 && at[0] == n / 10 + 1 && peak == 5.f, "one head hears the burst once a pass, as loud as it is");
+	peak = bursts(2, 1.f, at);
+	check(at.size() == 2 && at[0] == n / 10 + 1 && at[1] == n / 10 + n / 2 + 1, f("two heads hear it twice, half the loop apart: at %.0f and %.0f", at.size() > 0 ? at[0] : -1, at.size() > 1 ? at[1] : -1));
+	check(std::fabs(peak - 5.f / std::sqrt(2.f)) < 1e-4f, f("each 3 dB down: %.3f V of 5", peak));
+	peak = bursts(4, 1.f, at);
+	bool quarters = at.size() == 4;
+	for (size_t k = 0; quarters && k < 4; k++)
+		quarters = at[k] == n / 10 + (long) k * n / 4 + 1;
+	check(quarters && std::fabs(peak - 2.5f) < 1e-4f, f("four heads four times, a quarter apart, each at half: %.3f V", peak));
+	peak = bursts(3, 0.f, at);
+	check(at.size() == 3 && at[1] - at[0] == 960 && at[2] - at[1] == 960, f("with APART at nothing the heads are 20 ms apart: %.0f samples", at.size() > 1 ? at[1] - at[0] : -1));
+	peak = bursts(2, 0.5f, at);
+	const double between = std::sqrt(960.0 * (n / 2));
+	check(at.size() == 2 && std::fabs(at[1] - at[0] - between) < 3, f("and half way, as far as lies between by ratio: %.0f samples for %.0f", at.size() > 1 ? at[1] - at[0] : -1, between));
+
+	// what comes out is the tape at each head
+	const std::vector<float> x = noiseOf(n, 74);
+	{
+		Bench b;
+		g_seed = 75;
+		std::vector<float> worn(n / 240);
+		for (float& w : worn)
+			w = 0.5f + 0.5f * dice();
+		Reel reel = reelWith(x, worn);
+		b.lp.put(reel);
+		b.c.keep = true;
+		b.c.heads = 3;
+		b.run(n);
+		double worst = 0;
+		for (int i = 0; i < n; i++) {
+			b.step();
+			const double want = (x[i] + x[(i + 2 * n / 3) % n] + x[(i + n / 3) % n]) / std::sqrt(3.0);
+			worst = std::max(worst, std::fabs(b.s.outL + b.s.shedL - want));
+		}
+		check(worst < 1e-4 && b.lp.heads() == 3, f("OUT and SHED together are the tape at each of three heads, over root three: out by %.6f at most", worst));
+		check(std::fabs(b.lp.headAt(1) - std::fmod(b.lp.position() + 2.0 * n / 3, (double) n)) < 1e-6 && b.lp.headAt(0) == b.lp.position(), "and the looper says where each head is");
+	}
+	// only the first head wears the tape
+	{
+		Bench one, four;
+		one.record(x);
+		four.record(x);
+		one.c.wear = four.c.wear = 0.8f;
+		four.c.heads = 4;
+		one.passes(8);
+		four.passes(8);
+		bool same = true;
+		for (int i = 0; i < one.lp.theOxide().count(); i++)
+			same = same && one.lp.theOxide().oxide()[i] == four.lp.theOxide().oxide()[i];
+		check(same && one.s.left < 0.9f, "four heads wear the tape as one does");
+	}
+	// GAP and HEAD are the first head's; another head over a hole goes quiet
+	{
+		std::vector<float> worn(n / 240, 1.f);
+		for (int i = 100; i < 120; i++)
+			worn[i] = 0.f;
+		long gaps[2] = {};
+		double worst = 0;
+		for (int heads = 1; heads <= 2; heads++) {
+			Bench b;
+			Reel reel = reelWith(x, worn);
+			b.lp.put(reel);
+			b.c.keep = true;
+			b.c.heads = heads;
+			b.run(n);
+			for (int i = 0; i < n; i++) {
+				b.step();
+				gaps[heads - 1] += b.s.gap;
+				if (heads == 2 && i >= n / 2 + 105 * 240 && i < n / 2 + 115 * 240)
+					worst = std::max(worst, (double) std::fabs(b.s.outL - x[i] / std::sqrt(2.f)));
+			}
+		}
+		check(gaps[0] > 4000 && gaps[0] == gaps[1], f("GAP is the first head's: high for %.0f samples a pass with one head, %.0f with two", gaps[0], gaps[1]));
+		check(worst < 1e-4, f("and the second head over the hole gives nothing to OUT: out by %.6f", worst));
+	}
+	// changed as it plays
+	{
+		std::vector<float> hum(n);
+		for (int i = 0; i < n; i++)
+			hum[i] = 5.f * (float) std::sin(2 * M_PI * 200.0 * i / RATE);
+		Bench b, twin;
+		Reel reel = reelWith(hum, std::vector<float>(n / 240, 1.f)), other = reelWith(hum, std::vector<float>(n / 240, 1.f));
+		b.lp.put(reel);
+		twin.lp.put(other);
+		b.c.keep = twin.c.keep = true;
+		float last = 0.f, jump = 0.f;
+		auto go = [&](long count) {
+			for (long i = 0; i < count; i++) {
+				b.step();
+				twin.step();
+				jump = std::max(jump, std::fabs(b.s.outL - last));
+				last = b.s.outL;
+			}
+		};
+		go(4800);
+		b.c.heads = 2;
+		go(4800);
+		b.c.heads = 4;
+		go(4800);
+		for (int k = 0; k < 480; k++) {
+			b.c.apart = 1.f - k / 479.f;
+			go(100);
+		}
+		b.c.apart = 1.f;
+		go(9600);
+		b.c.heads = 3;
+		go(9600);
+		b.c.apart = 0.3f;
+		go(9600);
+		b.c.heads = 1;
+		go(4800);
+		check(jump < 0.5f && b.finite, f("heads brought in, moved and taken away as it plays: OUT never leaps (%.2f V between two samples at most, of a 5 V hum)", jump));
+		bool same = true;
+		for (int i = 0; i < n; i++) {
+			b.step();
+			twin.step();
+			same = same && b.s.outL == twin.s.outL && b.s.shedL == twin.s.shedL;
+		}
+		check(same && b.lp.heads() == 1, "and back at one head it is as if there had only ever been one");
+		// a new tape: the heads are set out for it
+		b.c.heads = 2;
+		b.c.apart = 1.f;
+		b.run(4800);
+		std::vector<float> shorter(hum.begin(), hum.begin() + n / 2);
+		Reel next = reelWith(shorter, std::vector<float>(n / 480, 1.f));
+		b.lp.put(next);
+		b.run(1000);
+		const double apart = std::fmod(b.lp.position() - b.lp.headAt(1) + n / 2, (double) n / 2);
+		check(std::fabs(apart - n / 4) < 1e-6, f("on a new tape the heads are set out for its length: %.0f samples apart on %.0f", apart, n / 2));
+	}
+}
+
+// ---------------------------------------------------------------- the clock
+
+TEST(rec_on_the_beat) {
+	const int GRACE = 48;
+	Beat beat;
+	check(beat.step(false, true, false, false, GRACE) && !beat.held(), "with no clock a press of REC is done at once");
+	beat.step(true, false, true, false, GRACE);
+	for (int i = 0; i < 100; i++)
+		beat.step(true, false, false, false, GRACE);
+	check(!beat.step(true, true, false, false, GRACE) && beat.held(), "with one it waits");
+	check(!beat.step(true, false, false, false, GRACE) && beat.step(true, false, true, false, GRACE) && !beat.held(), "for the next beat");
+	check(!beat.step(true, false, false, true, GRACE) && !beat.step(true, false, true, true, GRACE), "and that beat only");
+	for (int i = 0; i < 100; i++)
+		beat.step(true, false, false, true, GRACE);
+	beat.step(true, true, false, true, GRACE);
+	check(!beat.step(true, true, false, true, GRACE) && !beat.held() && !beat.step(true, false, true, true, GRACE), "a second press before the beat takes the first back");
+	for (int i = 0; i < 100; i++)
+		beat.step(true, false, false, true, GRACE);
+	beat.step(true, true, false, true, GRACE);
+	check(beat.held() && beat.step(false, false, false, true, GRACE) && !beat.held(), "and with the clock taken away a press that was waiting is done at once");
+
+	// as the module uses it: a beat every quarter second, REC pressed at these samples
+	const int BEAT = 12000;
+	struct Made {
+		long began = -1, closed = -1;
+		int length = 0;
+		std::vector<long> ends;
+	};
+	auto loop = [&](long first, long second) {
+		Made made;
+		Bench b;
+		Beat wait;
+		bool was = false;
+		for (long i = 0; i < 200000; i++) {
+			if (wait.step(true, i == first || i == second, i % BEAT == 0, b.lp.recording(), GRACE))
+				b.lp.rec(b.c);
+			b.step(1.f + i % 7);
+			if (b.s.recording && !was)
+				made.began = i;
+			if (!b.s.recording && was)
+				made.closed = i;
+			was = b.s.recording;
+			if (b.s.end)
+				made.ends.push_back(i);
+		}
+		made.length = b.lp.length();
+		return made;
+	};
+	Made m = loop(5000, 40000);
+	check(m.began == BEAT, f("REC pressed between beats starts the tape on the next: at %.0f", m.began));
+	check(m.closed == 4 * BEAT && m.length == 3 * BEAT, f("and pressed again closes it on one: the loop is %.0f samples, three beats", m.length));
+	bool on = m.ends.size() == 4;
+	for (long e : m.ends)
+		on = on && (e + 1) % BEAT == 0;
+	check(on, f("so it comes round on the beat from then on: %.0f times", m.ends.size()));
+	m = loop(BEAT + 3, 4 * BEAT + 3);
+	check(m.began == BEAT + 3 && m.length == 3 * BEAT, f("a press three samples after a beat is that beat's: the tape starts at once (%.0f), and is whole beats long (%.0f)", m.began, m.length));
+	m = loop(BEAT + 3, 40000);
+	check(m.began == BEAT + 3 && m.closed == 4 * BEAT + 3 && m.length == 3 * BEAT, f("a tape started three samples late is closed three samples after its beat: at %.0f, %.0f long", m.closed, m.length));
+	m = loop(BEAT + 100, 40000);
+	check(m.began == 2 * BEAT && m.length == 2 * BEAT, f("a press a hundred samples after a beat waits for the next: the tape starts at %.0f", m.began));
+	m = loop(5000, 4 * BEAT + 2);
+	check(m.began == BEAT && m.length == 3 * BEAT + 2, f("a tape started on its beat and closed two samples after one is as much too long: %.0f", m.length));
+}
+
+TEST(cost_of_the_rest) {
+	Bench b;
+	b.record(noiseOf(480000, 76));
+	b.c.wear = 0.7f;
+	b.c.spread = 0.5f;
+	b.c.dust = 0.5f;
+	b.c.wow = 0.5f;
+	b.c.drag = 1.f;
+	b.c.heads = 4;
+	b.c.apart = 0.7f;
+	b.c.grain = 3;
+	b.c.dub = true;
+	g_seed = 77;
+	const int n = 48000 * 10;
+	float sum = 0;
+	const auto t0 = std::chrono::steady_clock::now();
+	for (int i = 0; i < n; i++) {
+		b.step(dice(), dice());
+		sum += b.s.outL;
+	}
+	const double each = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() / n;
+	std::printf("  (the same with four heads, DRAG at full and another grain: %.0f ns a sample, %.2f%% of one core at 48 kHz)\n", each * 1e9, each * 48000 * 100);
+	check(std::isfinite(sum) && b.finite && each * 48000 < 0.05, "four heads and the drag cost little");
+}
+
 int main() {
 	RUN(a_loop_as_it_went_in);
 	RUN(the_seam);
@@ -1131,10 +1697,17 @@ int main() {
 	RUN(speed_and_reverse);
 	RUN(thru);
 	RUN(wow_and_flutter);
+	RUN(mending_by_parts);
+	RUN(wear_run_backwards);
+	RUN(another_grain);
+	RUN(drag);
+	RUN(more_heads_than_one);
+	RUN(rec_on_the_beat);
 	RUN(rates_and_reels);
 	RUN(lives);
 	RUN(nothing_goes_wrong);
 	RUN(cost);
+	RUN(cost_of_the_rest);
 	std::printf("%d checks, %d failed\n", g_checks, g_failures);
 	return g_failures ? 1 : 0;
 }

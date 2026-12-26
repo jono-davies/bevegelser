@@ -130,6 +130,7 @@ struct Brosnian : Module {
 		REC_PARAM, DUB_PARAM, MEND_PARAM, KEEP_PARAM, REVERSE_PARAM,
 		LENGTH_PARAM, THRU_PARAM,
 		WOW_PARAM,
+		DRAG_PARAM, HEADS_PARAM, APART_PARAM, PART_PARAM,
 		PARAMS_LEN
 	};
 	enum InputId {
@@ -137,6 +138,7 @@ struct Brosnian : Module {
 		WEAR_INPUT, FIRST_INPUT, SPREAD_INPUT, SPEED_INPUT,
 		REC_INPUT, DUB_INPUT, MEND_INPUT, KEEP_INPUT, REVERSE_INPUT,
 		WOW_INPUT,
+		DRAG_INPUT, CLOCK_INPUT,
 		INPUTS_LEN
 	};
 	enum OutputId { OUT_L_OUTPUT, OUT_R_OUTPUT, SHED_L_OUTPUT, SHED_R_OUTPUT, LEFT_OUTPUT, HEAD_OUTPUT, GAP_OUTPUT, END_OUTPUT, GONE_OUTPUT, OUTPUTS_LEN };
@@ -162,6 +164,20 @@ struct Brosnian : Module {
 	struct SpeedQuantity : ParamQuantity {
 		std::string getDisplayValueString() override { return string::f("%.3g", std::pow(2.f, getValue())); }
 	};
+	// How far it is from one head to the next, on the loop that is there.
+	struct ApartQuantity : ParamQuantity {
+		std::string getDisplayValueString() override {
+			Brosnian* m = dynamic_cast<Brosnian*>(module);
+			const float v = getValue();
+			if (!m || !m->looper.playing() || m->looper.length() <= 0 || m->looper.rate() <= 0.f)
+				return v >= 1.f ? "evenly round the loop" : string::f("%.0f%% of the way from 20 ms to evenly round the loop", 100.f * v);
+			const int heads = std::max(2, (int) std::lround(m->params[HEADS_PARAM].getValue()));
+			const double even = m->looper.length() / (double) m->looper.rate() / heads, nearest = std::min(even, (double) brosnian::NEAREST);
+			const double seconds = nearest * std::pow(even / nearest, (double) v);
+			const std::string far = seconds < 1.0 ? string::f("%.0f ms", 1000.0 * seconds) : string::f("%.2f s", seconds);
+			return v >= 1.f ? far + ", evenly round the loop" : far;
+		}
+	};
 
 	brosnian::Looper looper;
 	brosnian::Controls controls;
@@ -180,6 +196,10 @@ struct Brosnian : Module {
 
 	bool recButton = false, mendButton = false;
 	int recGate = -1, mendGate = -1; // as last seen: -1 before they have been
+	int clockGate = -1;
+	brosnian::Beat wait;       // a press of REC waiting for its beat
+	bool wasRecording = false;
+	std::atomic<int> grain{0}; // which grain the tape has: 0 is its own
 	bool dubGate = false, keepGate = false, reverseGate = false;
 	dsp::PulseGenerator endPulse;
 	float mendShown = 0.f;
@@ -193,20 +213,27 @@ struct Brosnian : Module {
 		configParam(DUST_PARAM, 0.f, 1.f, 0.25f, "Dust: the noise of the bare places", "%", 0.f, 100.f);
 		configParam<SpeedQuantity>(SPEED_PARAM, -1.f, 1.f, 0.f, "Speed", " times");
 		configParam(WOW_PARAM, 0.f, 1.f, 0.5f, "Wow and flutter: the tape running untrue, more as it wears", "%", 0.f, 100.f);
+		configParam(DRAG_PARAM, 0.f, 1.f, 0.f, "Drag: worn tape running slow, and catching on the head", "%", 0.f, 100.f);
+		configParam(HEADS_PARAM, 1.f, 4.f, 1.f, "Heads on the tape");
+		paramQuantities[HEADS_PARAM]->snapEnabled = true;
+		configParam<ApartQuantity>(APART_PARAM, 0.f, 1.f, 1.f, "Apart: from one head to the next");
+		configParam(PART_PARAM, 0.f, 1.f, 1.f, "Part: how much of what is gone a press of MEND gives back", "%", 0.f, 100.f);
 		configButton(REC_PARAM, "Record: a press starts a new tape, a second closes the loop");
 		configSwitch(DUB_PARAM, 0.f, 1.f, 0.f, "Dub: what comes in is added to the tape, where there is oxide to take it", {"Off", "On"});
-		configButton(MEND_PARAM, "Mend: the oxide made whole, the same sound on new tape");
+		configButton(MEND_PARAM, "Mend: the oxide given back, as much of it as PART says");
 		configSwitch(KEEP_PARAM, 0.f, 1.f, 0.f, "Keep: nothing sheds", {"Off", "On"});
 		configSwitch(REVERSE_PARAM, 0.f, 1.f, 0.f, "Reverse", {"As it was recorded", "Backwards"});
 		configSwitch(LENGTH_PARAM, 0.f, 1.f, 0.f, "Length of a new recording", {"Free: until REC is pressed again", "Kept: as long as the loop that is there"});
 		configSwitch(THRU_PARAM, 0.f, 1.f, 1.f, "Thru: what comes in is also heard at OUT", {"Off", "On"});
 		configInput(IN_L_INPUT, "Left");
 		configInput(IN_R_INPUT, "Right (takes the left when it has no cable)");
-		configInput(WEAR_INPUT, "Wear CV: 0 to 10 V across the knob, added to it");
+		configInput(WEAR_INPUT, "Wear CV: 0 to 10 V across the knob, added to it. Taken below nothing, the wear runs backwards and the tape comes back");
 		configInput(FIRST_INPUT, "First CV: 0 to 10 V across the knob, added to it");
 		configInput(SPREAD_INPUT, "Spread CV: 0 to 10 V across the knob, added to it");
 		configInput(SPEED_INPUT, "Speed, 1 V/oct, added to the knob: from half speed to double");
 		configInput(WOW_INPUT, "Wow CV: 0 to 10 V across the knob, added to it");
+		configInput(DRAG_INPUT, "Drag CV: 0 to 10 V across the knob, added to it");
+		configInput(CLOCK_INPUT, "Clock: with a cable here a press of REC waits for the next beat, so the loop is whole beats long");
 		configInput(REC_INPUT, "Record trigger: does what a press does");
 		configInput(DUB_INPUT, "Dub gate: while high, the other way round from the button");
 		configInput(MEND_INPUT, "Mend trigger: does what a press does");
@@ -235,7 +262,20 @@ struct Brosnian : Module {
 
 	void onReset() override {
 		clearAsked.store(true);
-		recGate = mendGate = -1;
+		recGate = mendGate = clockGate = -1;
+		wait = brosnian::Beat();
+		grain.store(0);
+	}
+
+	json_t* dataToJson() override {
+		json_t* root = json_object();
+		json_object_set_new(root, "grain", json_integer(grain.load()));
+		return root;
+	}
+
+	void dataFromJson(json_t* root) override {
+		if (json_t* g = json_object_get(root, "grain"))
+			grain.store(clamp((int) json_integer_value(g), 0, brosnian::GRAINS - 1));
 	}
 
 	// ---- the tape and the rate (these two are called with the engine held still)
@@ -444,7 +484,14 @@ struct Brosnian : Module {
 		if (clearAsked.load(std::memory_order_relaxed) && clearAsked.exchange(false))
 			looper.clear();
 
-		controls.wear = clamp(params[WEAR_PARAM].getValue() + inputs[WEAR_INPUT].getVoltage() / 10.f, 0.f, 1.f);
+		// WEAR taken below nothing by its jack runs backwards
+		const float wear = params[WEAR_PARAM].getValue() + inputs[WEAR_INPUT].getVoltage() / 10.f;
+		controls.wear = clamp(wear, 0.f, 1.f);
+		controls.heal = clamp(-wear, 0.f, 1.f);
+		controls.drag = clamp(params[DRAG_PARAM].getValue() + inputs[DRAG_INPUT].getVoltage() / 10.f, 0.f, 1.f);
+		controls.heads = clamp((int) std::lround(params[HEADS_PARAM].getValue()), 1, brosnian::MOST_HEADS);
+		controls.apart = params[APART_PARAM].getValue();
+		controls.grain = grain.load(std::memory_order_relaxed);
 		controls.first = clamp(params[FIRST_PARAM].getValue() + inputs[FIRST_INPUT].getVoltage() / 10.f, 0.f, 1.f);
 		controls.spread = clamp(params[SPREAD_PARAM].getValue() + inputs[SPREAD_INPUT].getVoltage() / 10.f, 0.f, 1.f);
 		controls.dust = params[DUST_PARAM].getValue();
@@ -473,16 +520,25 @@ struct Brosnian : Module {
 		const bool mendHigh = up(mendGate > 0, inputs[MEND_INPUT].getVoltage());
 		mend = mend || (mendGate == 0 && mendHigh);
 		mendGate = mendHigh;
-		if (rec)
+		// with a cable at CLOCK a press of REC waits for its beat
+		const bool clocked = inputs[CLOCK_INPUT].isConnected();
+		const bool clockHigh = clocked && up(clockGate > 0, inputs[CLOCK_INPUT].getVoltage());
+		const bool beat = clockGate == 0 && clockHigh;
+		clockGate = clocked ? (int) clockHigh : -1;
+		const bool going = looper.recording();
+		if (wasRecording && !going)
+			wait.drop(); // the tape closed itself: a press waiting to close it has nothing left to do
+		if (wait.step(clocked, rec, beat, going, (int) (0.001f * args.sampleRate)))
 			looper.rec(controls);
 		if (mend) {
-			looper.mend();
+			looper.mend(params[PART_PARAM].getValue());
 			mendShown = 1.f;
 		}
 
 		const float l = inputs[IN_L_INPUT].getVoltageSum();
 		const float r = inputs[IN_R_INPUT].isConnected() ? inputs[IN_R_INPUT].getVoltageSum() : l;
 		looper.process(controls, l, r, sound);
+		wasRecording = looper.recording();
 		if (sound.end)
 			endPulse.trigger(1e-3f);
 		outputs[OUT_L_OUTPUT].setVoltage(sound.outL);
@@ -497,7 +553,9 @@ struct Brosnian : Module {
 
 		if (++lightDivider >= 64) {
 			lightDivider = 0;
-			lights[REC_LIGHT].setBrightness(sound.recording ? 1.f : 0.f);
+			// REC's light is on while the tape goes on, and blinks while a press waits for its beat
+			const bool blink = std::fmod(args.frame * args.sampleTime, 0.25) < 0.125;
+			lights[REC_LIGHT].setBrightness(wait.held() ? (blink ? 1.f : 0.f) : (sound.recording ? 1.f : 0.f));
 			lights[DUB_LIGHT].setBrightness(controls.dub ? 1.f : 0.f);
 			lights[KEEP_LIGHT].setBrightness(controls.keep ? 1.f : 0.f);
 			lights[REVERSE_LIGHT].setBrightness(controls.reverse ? 1.f : 0.f);
@@ -518,15 +576,17 @@ struct TRBloodLight : TBase {
 	TRBloodLight() { this->addBaseColor(nvgRGB(0xe0, 0x1c, 0x26)); }
 };
 
-// Where things sit, in pixels (the panel is 390 by 380, 26 HP). The screen
-// under the title; the six knobs, with a jack under each but DUST; the five
-// buttons, each with its jack beside it; the sound in, the two switches;
-// and the nine outputs on the plate.
-inline float knob(int i) { return 40.f + 62.f * i; }
-inline float col(int i) { return 45.f + 75.f * i; }
-inline float out(int i) { return 35.f + 40.f * i; }
-const float SCREEN_X = 14.f, SCREEN_Y = 36.f, SCREEN_W = 362.f, SCREEN_H = 66.f;
+// Where things sit, in pixels (the panel is 450 by 380, 30 HP). The screen
+// under the title; the seven knobs, with a jack under each but DUST; the
+// five buttons, each with its jack beside it, and PART beside MEND; the
+// sound and the clock in, the two switches, HEADS and APART; and the nine
+// outputs on the plate.
+inline float knob(int i) { return 39.f + 62.f * i; }
+inline float col(int i) { return 45.f + 72.f * i; }
+inline float out(int i) { return 45.f + 45.f * i; }
+const float SCREEN_X = 14.f, SCREEN_Y = 36.f, SCREEN_W = 422.f, SCREEN_H = 66.f;
 const float Y_A = 140.f, Y_CV = 176.f, Y_B = 229.f, Y_C = 281.f, ROW = 340.f;
+const float IN_L_X = 39.f, IN_R_X = 83.f, CLOCK_X = 127.f, LENGTH_X = 180.f, THRU_X = 240.f, HEADS_X = 300.f, APART_X = 348.f, LOGO_X = 408.f;
 
 struct BrosnianScreen : TransparentWidget {
 	Brosnian* module = NULL;
@@ -560,6 +620,9 @@ struct BrosnianScreen : TransparentWidget {
 		held.assign(cols, 0.f);
 		bool recording = false, tape = false;
 		float seconds = 0.f, left = 0.f, head = -1.f;
+		float behind[brosnian::MOST_HEADS - 1] = {-1.f, -1.f, -1.f}; // the heads after the first
+		int grain = 0;
+		bool waiting = false;
 		long passes = 0;
 		if (module) {
 			const brosnian::Looper& lp = module->looper;
@@ -572,7 +635,11 @@ struct BrosnianScreen : TransparentWidget {
 				left = ox.left();
 				passes = lp.passes();
 				head = (float) (lp.position() / lp.length());
+				for (int k = 1; k < lp.heads() && k < brosnian::MOST_HEADS; k++)
+					behind[k - 1] = (float) (lp.headAt(k) / lp.length());
 			}
+			grain = module->grain.load();
+			waiting = module->wait.held();
 			const float* level = ox.level();
 			const float* oxide = ox.oxide();
 			float loudest = 0.f;
@@ -634,6 +701,14 @@ struct BrosnianScreen : TransparentWidget {
 				}
 			}
 		}
+		for (int k = 0; k < brosnian::MOST_HEADS - 1 && tape; k++) {
+			if (behind[k] < 0.f)
+				continue;
+			nvgBeginPath(vg);
+			nvgRect(vg, x0 + clamp(behind[k], 0.f, 1.f) * (cols - 1), 19.f, 1.f, h - 23.f);
+			nvgFillColor(vg, nvgTransRGBAf(blood, 0.45f));
+			nvgFill(vg);
+		}
 		if (head >= 0.f && tape) {
 			nvgBeginPath(vg);
 			nvgRect(vg, x0 + clamp(head, 0.f, 1.f) * (cols - 1), 19.f, 1.f, h - 23.f);
@@ -653,20 +728,26 @@ struct BrosnianScreen : TransparentWidget {
 			}
 			else if (recording) {
 				nvgFillColor(vg, blood);
-				nvgText(vg, 8.f, 13.5f, string::f("RECORDING  %.1f s", seconds).c_str(), NULL);
+				nvgText(vg, 8.f, 13.5f, string::f(waiting ? "RECORDING  %.1f s  TO THE BEAT" : "RECORDING  %.1f s", seconds).c_str(), NULL);
 			}
 			else if (tape) {
 				nvgFillColor(vg, bone);
 				const float end = nvgText(vg, 8.f, 13.5f, string::f(seconds < 10.f ? "%.2f s" : "%.1f s", seconds).c_str(), NULL);
 				nvgFillColor(vg, ash);
-				nvgText(vg, end + 12.f, 13.5f, string::f(passes == 1 ? "%ld pass" : "%ld passes", passes).c_str(), NULL);
+				float after = nvgText(vg, end + 12.f, 13.5f, string::f(passes == 1 ? "%ld pass" : "%ld passes", passes).c_str(), NULL);
+				// what is not as it was made: another grain, and a press waiting
+				nvgFillColor(vg, blood);
+				if (grain > 0)
+					after = nvgText(vg, after + 12.f, 13.5f, string::f("GRAIN %d", grain + 1).c_str(), NULL);
+				if (waiting)
+					nvgText(vg, after + 12.f, 13.5f, "REC ON THE BEAT", NULL);
 				nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_BASELINE);
 				nvgFillColor(vg, left < brosnian::GONE_UNDER ? blood : bone);
 				nvgText(vg, w - 8.f, 13.5f, left < brosnian::GONE_UNDER ? "GONE" : string::f("%.0f%% left", 100.f * left).c_str(), NULL);
 			}
 			else {
-				nvgFillColor(vg, ash);
-				nvgText(vg, 8.f, 13.5f, "NO TAPE", NULL);
+				nvgFillColor(vg, waiting ? blood : ash);
+				nvgText(vg, 8.f, 13.5f, waiting ? "REC ON THE BEAT" : "NO TAPE", NULL);
 			}
 		}
 		nvgResetScissor(vg);
@@ -697,7 +778,7 @@ struct BrosnianLabels : TransparentWidget {
 			nvgImageSize(vg, logo->handle, &iw, &ih);
 			if (iw > 0 && ih > 0) {
 				const float w = 56.f, h = w * ih / iw;
-				const float x = col(4) - w / 2.f, y = Y_C - 3.f - h / 2.f;
+				const float x = LOGO_X - w / 2.f, y = Y_C - 3.f - h / 2.f;
 				nvgBeginPath(vg);
 				nvgRect(vg, x, y, w, h);
 				nvgFillPaint(vg, nvgImagePattern(vg, x, y, w, h, 0.f, logo->handle, 0.92f));
@@ -719,26 +800,29 @@ struct BrosnianLabels : TransparentWidget {
 		nvgFontSize(vg, 6.4f);
 		nvgTextLetterSpacing(vg, 1.5f);
 		nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_BASELINE);
-		static const char* const knobs[6] = {"WEAR", "FIRST", "SPREAD", "WOW", "SPEED", "DUST"};
-		for (int i = 0; i < 6; i++)
+		static const char* const knobs[7] = {"WEAR", "FIRST", "SPREAD", "WOW", "DRAG", "SPEED", "DUST"};
+		for (int i = 0; i < 7; i++)
 			nvgText(vg, knob(i) + 0.75f, Y_A - 21.f, knobs[i], NULL);
-		static const char* const buttons[5] = {"REC", "DUB", "MEND", "KEEP", "REVERSE"};
-		for (int i = 0; i < 5; i++)
+		static const char* const buttons[6] = {"REC", "DUB", "KEEP", "REVERSE", "MEND", "PART"};
+		for (int i = 0; i < 6; i++)
 			nvgText(vg, col(i) + 0.75f, Y_B - 18.f, buttons[i], NULL);
-		nvgText(vg, col(0) + 0.75f, Y_C - 17.f, "IN L", NULL);
-		nvgText(vg, col(1) + 0.75f, Y_C - 17.f, "IN R", NULL);
-		nvgText(vg, col(2) + 0.75f, Y_C - 18.f, "LENGTH", NULL);
-		nvgText(vg, col(3) + 0.75f, Y_C - 18.f, "THRU", NULL);
+		nvgText(vg, IN_L_X + 0.75f, Y_C - 17.f, "IN L", NULL);
+		nvgText(vg, IN_R_X + 0.75f, Y_C - 17.f, "IN R", NULL);
+		nvgText(vg, CLOCK_X + 0.75f, Y_C - 17.f, "CLOCK", NULL);
+		nvgText(vg, LENGTH_X + 0.75f, Y_C - 18.f, "LENGTH", NULL);
+		nvgText(vg, THRU_X + 0.75f, Y_C - 18.f, "THRU", NULL);
+		nvgText(vg, HEADS_X + 0.75f, Y_C - 18.f, "HEADS", NULL);
+		nvgText(vg, APART_X + 0.75f, Y_C - 18.f, "APART", NULL);
 		// what SPEED's jack is, and the switches' ends
 		nvgFillColor(vg, ash);
 		nvgFontSize(vg, 5.6f);
 		nvgTextLetterSpacing(vg, 1.f);
-		nvgText(vg, knob(4) + 0.5f, Y_CV + 20.f, "V/OCT", NULL);
+		nvgText(vg, knob(5) + 0.5f, Y_CV + 20.f, "V/OCT", NULL);
 		nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
-		nvgText(vg, col(2) + 2.f, Y_C - 5.f, "KEPT", NULL);
-		nvgText(vg, col(2) + 2.f, Y_C + 5.5f, "FREE", NULL);
-		nvgText(vg, col(3) + 2.f, Y_C - 5.f, "ON", NULL);
-		nvgText(vg, col(3) + 2.f, Y_C + 5.5f, "OFF", NULL);
+		nvgText(vg, LENGTH_X + 2.f, Y_C - 5.f, "KEPT", NULL);
+		nvgText(vg, LENGTH_X + 2.f, Y_C + 5.5f, "FREE", NULL);
+		nvgText(vg, THRU_X + 2.f, Y_C - 5.f, "ON", NULL);
+		nvgText(vg, THRU_X + 2.f, Y_C + 5.5f, "OFF", NULL);
 
 		// The outputs, on the bone plate.
 		nvgFillColor(vg, ink);
@@ -776,26 +860,31 @@ struct BrosnianWidget : ModuleWidget {
 		screen->box.size = Vec(SCREEN_W, SCREEN_H);
 		addChild(screen);
 
-		static const int knobs[6] = {Brosnian::WEAR_PARAM, Brosnian::FIRST_PARAM, Brosnian::SPREAD_PARAM, Brosnian::WOW_PARAM, Brosnian::SPEED_PARAM, Brosnian::DUST_PARAM};
-		static const int jacks[5] = {Brosnian::WEAR_INPUT, Brosnian::FIRST_INPUT, Brosnian::SPREAD_INPUT, Brosnian::WOW_INPUT, Brosnian::SPEED_INPUT};
-		for (int i = 0; i < 6; i++)
+		static const int knobs[7] = {Brosnian::WEAR_PARAM, Brosnian::FIRST_PARAM, Brosnian::SPREAD_PARAM, Brosnian::WOW_PARAM, Brosnian::DRAG_PARAM, Brosnian::SPEED_PARAM, Brosnian::DUST_PARAM};
+		static const int jacks[6] = {Brosnian::WEAR_INPUT, Brosnian::FIRST_INPUT, Brosnian::SPREAD_INPUT, Brosnian::WOW_INPUT, Brosnian::DRAG_INPUT, Brosnian::SPEED_INPUT};
+		for (int i = 0; i < 7; i++)
 			addParam(createParamCentered<RoundBlackKnob>(Vec(knob(i), Y_A), module, knobs[i]));
-		for (int i = 0; i < 5; i++)
+		for (int i = 0; i < 6; i++)
 			addInput(createInputCentered<PJ301MPort>(Vec(knob(i), Y_CV), module, jacks[i]));
 
-		// the five buttons, each with its jack beside it: REC and MEND are presses, the others stay
+		// the five buttons, each with its jack beside it: REC and MEND are presses, the others stay; and how much MEND gives back
 		addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<TRBloodLight<>>>>(Vec(col(0) - 15.f, Y_B), module, Brosnian::REC_PARAM, Brosnian::REC_LIGHT));
 		addParam(createLightParamCentered<VCVLightLatch<MediumSimpleLight<TRBoneLight<>>>>(Vec(col(1) - 15.f, Y_B), module, Brosnian::DUB_PARAM, Brosnian::DUB_LIGHT));
-		addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<TRBoneLight<>>>>(Vec(col(2) - 15.f, Y_B), module, Brosnian::MEND_PARAM, Brosnian::MEND_LIGHT));
-		addParam(createLightParamCentered<VCVLightLatch<MediumSimpleLight<TRBoneLight<>>>>(Vec(col(3) - 15.f, Y_B), module, Brosnian::KEEP_PARAM, Brosnian::KEEP_LIGHT));
-		addParam(createLightParamCentered<VCVLightLatch<MediumSimpleLight<TRBoneLight<>>>>(Vec(col(4) - 15.f, Y_B), module, Brosnian::REVERSE_PARAM, Brosnian::REVERSE_LIGHT));
+		addParam(createLightParamCentered<VCVLightLatch<MediumSimpleLight<TRBoneLight<>>>>(Vec(col(2) - 15.f, Y_B), module, Brosnian::KEEP_PARAM, Brosnian::KEEP_LIGHT));
+		addParam(createLightParamCentered<VCVLightLatch<MediumSimpleLight<TRBoneLight<>>>>(Vec(col(3) - 15.f, Y_B), module, Brosnian::REVERSE_PARAM, Brosnian::REVERSE_LIGHT));
+		addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<TRBoneLight<>>>>(Vec(col(4) - 15.f, Y_B), module, Brosnian::MEND_PARAM, Brosnian::MEND_LIGHT));
+		static const int gates[5] = {Brosnian::REC_INPUT, Brosnian::DUB_INPUT, Brosnian::KEEP_INPUT, Brosnian::REVERSE_INPUT, Brosnian::MEND_INPUT};
 		for (int i = 0; i < 5; i++)
-			addInput(createInputCentered<PJ301MPort>(Vec(col(i) + 13.f, Y_B), module, Brosnian::REC_INPUT + i));
+			addInput(createInputCentered<PJ301MPort>(Vec(col(i) + 13.f, Y_B), module, gates[i]));
+		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(col(5), Y_B), module, Brosnian::PART_PARAM));
 
-		addInput(createInputCentered<PJ301MPort>(Vec(col(0), Y_C), module, Brosnian::IN_L_INPUT));
-		addInput(createInputCentered<PJ301MPort>(Vec(col(1), Y_C), module, Brosnian::IN_R_INPUT));
-		addParam(createParamCentered<CKSS>(Vec(col(2) - 10.f, Y_C), module, Brosnian::LENGTH_PARAM));
-		addParam(createParamCentered<CKSS>(Vec(col(3) - 10.f, Y_C), module, Brosnian::THRU_PARAM));
+		addInput(createInputCentered<PJ301MPort>(Vec(IN_L_X, Y_C), module, Brosnian::IN_L_INPUT));
+		addInput(createInputCentered<PJ301MPort>(Vec(IN_R_X, Y_C), module, Brosnian::IN_R_INPUT));
+		addInput(createInputCentered<PJ301MPort>(Vec(CLOCK_X, Y_C), module, Brosnian::CLOCK_INPUT));
+		addParam(createParamCentered<CKSS>(Vec(LENGTH_X - 10.f, Y_C), module, Brosnian::LENGTH_PARAM));
+		addParam(createParamCentered<CKSS>(Vec(THRU_X - 10.f, Y_C), module, Brosnian::THRU_PARAM));
+		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(HEADS_X, Y_C), module, Brosnian::HEADS_PARAM));
+		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(APART_X, Y_C), module, Brosnian::APART_PARAM));
 
 		for (int i = 0; i < 9; i++)
 			addOutput(createOutputCentered<PJ301MPort>(Vec(out(i), ROW), module, Brosnian::OUT_L_OUTPUT + i));
@@ -842,6 +931,10 @@ struct BrosnianWidget : ModuleWidget {
 		menu->addChild(createMenuItem("Save the loop as it was recorded...", "", [=]() { save(false); }, !loop));
 		menu->addChild(createMenuItem("Save the loop as it sounds now...", "", [=]() { save(true); }, !loop));
 		menu->addChild(createMenuItem("Clear the tape", "", [=]() { m->clearAsked.store(true); }, !loop && !m->looper.recording()));
+		menu->addChild(new MenuSeparator);
+		menu->addChild(createIndexSubmenuItem("Grain: where the tape is weak", {"The tape's own", "2", "3", "4", "5", "6", "7", "8"},
+			[=]() { return (size_t) m->grain.load(); },
+			[=](size_t i) { m->grain.store((int) i); }));
 	}
 
 	void step() override {
@@ -1281,6 +1374,152 @@ struct BrosnianWidget : ModuleWidget {
 			run(10);
 		}
 
+		// ---- the clock, a part mended, the wear run backwards, drag, heads and grains
+		{
+			m->onReset();
+			run(10);
+			for (int p = 0; p < Brosnian::PARAMS_LEN; p++)
+				set(p, m->paramQuantities[p]->getDefaultValue());
+			for (int i = 0; i < Brosnian::INPUTS_LEN; i++)
+				unplug(i);
+			set(Brosnian::WEAR_PARAM, 0.f);
+			set(Brosnian::DUST_PARAM, 0.f);
+			set(Brosnian::WOW_PARAM, 0.f);
+			set(Brosnian::THRU_PARAM, 0.f);
+			check(m->paramQuantities[Brosnian::DRAG_PARAM]->getDefaultValue() == 0.f && m->paramQuantities[Brosnian::HEADS_PARAM]->getDefaultValue() == 1.f && m->paramQuantities[Brosnian::PART_PARAM]->getDefaultValue() == 1.f && m->grain.load() == 0,
+				"what a patch from before does not have is at rest: no drag, one head, MEND gives all back, the tape's own grain");
+			plug(Brosnian::IN_L_INPUT, 0.f);
+			sine = true;
+			// a beat every eighth of a second
+			long t = 0;
+			plug(Brosnian::CLOCK_INPUT, 0.f);
+			auto tick = [&](long n) {
+				for (long i = 0; i < n; i++) {
+					m->inputs[Brosnian::CLOCK_INPUT].setVoltage(t % 6000 < 10 ? 10.f : 0.f);
+					t++;
+					step();
+				}
+			};
+			tick(6100);
+			set(Brosnian::REC_PARAM, 1.f);
+			tick(2);
+			set(Brosnian::REC_PARAM, 0.f);
+			tick(200);
+			check(!m->looper.recording() && m->wait.held(), "with a cable at CLOCK a press of REC waits");
+			tick(12001 - t);
+			check(m->looper.recording() && m->looper.length() == 1 && !m->wait.held(), string::f("and the tape starts on the next beat (%d samples on, one sample after it)", m->looper.length()));
+			tick(8000);
+			set(Brosnian::REC_PARAM, 1.f);
+			tick(2);
+			set(Brosnian::REC_PARAM, 0.f);
+			tick(200);
+			check(m->looper.recording() && m->wait.held(), "pressed again, it goes on until its beat");
+			tick(24001 - t);
+			check(m->looper.playing() && m->looper.length() == 12000, string::f("and closes on it: the loop is %d samples, two beats", m->looper.length()));
+			tick(600); // the join is made from what goes on coming in
+			unplug(Brosnian::CLOCK_INPUT);
+			sine = false;
+			plug(Brosnian::IN_L_INPUT, 0.f);
+			const int length = m->looper.length();
+			auto round = [&]() {
+				pass();
+				const long before = ends;
+				long took = 0;
+				while (ends == before && took < 4000000) {
+					step();
+					took++;
+				}
+				return took;
+			};
+			check(round() == length, "it comes round in its own length");
+
+			// MEND by a part
+			set(Brosnian::WEAR_PARAM, 1.f);
+			passes(3);
+			set(Brosnian::WEAR_PARAM, 0.f);
+			set(Brosnian::KEEP_PARAM, 1.f);
+			run(10);
+			const float low = volts(Brosnian::LEFT_OUTPUT) / 10.f;
+			set(Brosnian::PART_PARAM, 0.5f);
+			press(Brosnian::MEND_PARAM);
+			run(4);
+			const float half = volts(Brosnian::LEFT_OUTPUT) / 10.f;
+			check(low < 0.8f && std::fabs(half - (low + 0.5f * (1.f - low))) < 0.005f, string::f("PART half way: a press of MEND gives back half of what is gone (%.0f%% left, then %.0f%%)", 100.f * low, 100.f * half));
+			set(Brosnian::PART_PARAM, 1.f);
+			press(Brosnian::MEND_PARAM);
+			run(4);
+			check(volts(Brosnian::LEFT_OUTPUT) == 10.f, "PART at full: all of it");
+			set(Brosnian::KEEP_PARAM, 0.f);
+
+			// WEAR below nothing
+			set(Brosnian::WEAR_PARAM, 1.f);
+			passes(3);
+			set(Brosnian::WEAR_PARAM, 0.f);
+			run(10);
+			const float worn = volts(Brosnian::LEFT_OUTPUT);
+			plug(Brosnian::WEAR_INPUT, -6.f);
+			passes(2);
+			const float coming = volts(Brosnian::LEFT_OUTPUT);
+			passes(100);
+			check(worn < 8.f && coming > worn && coming < 10.f && volts(Brosnian::LEFT_OUTPUT) > 9.99f, string::f("WEAR taken below nothing by its jack: the tape comes back (LEFT %.2f V, then %.2f, then %.2f)", worn, coming, volts(Brosnian::LEFT_OUTPUT)));
+			unplug(Brosnian::WEAR_INPUT);
+
+			// DRAG, by the knob and by CV
+			set(Brosnian::WEAR_PARAM, 1.f);
+			passes(2);
+			set(Brosnian::WEAR_PARAM, 0.f);
+			set(Brosnian::KEEP_PARAM, 1.f);
+			run(10);
+			const float left = volts(Brosnian::LEFT_OUTPUT) / 10.f;
+			const double slowed = length / (1.0 - brosnian::SLOW_MOST * (1.0 - left));
+			set(Brosnian::DRAG_PARAM, 1.f);
+			run(48000);
+			const long byKnob = round();
+			set(Brosnian::DRAG_PARAM, 0.f);
+			plug(Brosnian::DRAG_INPUT, 10.f);
+			run(48000);
+			const long byJack = round();
+			unplug(Brosnian::DRAG_INPUT);
+			run(48000);
+			const long back = round();
+			check(left < 0.9f && std::fabs(byKnob / slowed - 1.0) < 0.01 && std::fabs(byJack / slowed - 1.0) < 0.01 && back == length,
+				string::f("DRAG at full on tape with %.0f%% left: the loop takes %ld samples to come round by the knob and %ld by the jack, for %.0f; with none, %ld", 100.f * left, byKnob, byJack, slowed, back));
+
+			// HEADS and APART: the loop is 55 cycles of the tone, so heads half of it apart are a half cycle apart
+			press(Brosnian::MEND_PARAM);
+			run(4800);
+			const double one = rms(Brosnian::OUT_L_OUTPUT, length);
+			set(Brosnian::HEADS_PARAM, 2.f);
+			run(4800);
+			const double two = rms(Brosnian::OUT_L_OUTPUT, length);
+			check(m->looper.heads() == 2 && two < 0.06 * one, string::f("two HEADS evenly round a loop of 55 cycles are half a cycle apart, and cancel (%.2f V rms for %.2f)", two, one));
+			set(Brosnian::APART_PARAM, 0.f);
+			run(36000);
+			const double near = rms(Brosnian::OUT_L_OUTPUT, length);
+			const double want = one * 2.0 * std::cos(M_PI * 220.0 * 0.02) / std::sqrt(2.0);
+			check(std::fabs(near - want) < 0.05 * one, string::f("APART at nothing: 20 ms apart, 4.4 cycles (%.2f V rms for %.2f)", near, want));
+			check(m->paramQuantities[Brosnian::APART_PARAM]->getDisplayValueString() == "20 ms", "and APART says how far that is: " + m->paramQuantities[Brosnian::APART_PARAM]->getDisplayValueString());
+			set(Brosnian::HEADS_PARAM, 1.f);
+			set(Brosnian::APART_PARAM, 1.f);
+			run(4800);
+			const double again = rms(Brosnian::OUT_L_OUTPUT, length);
+			check(m->looper.heads() == 1 && std::fabs(again - one) < 1e-4, "back at one head, as it was");
+			set(Brosnian::KEEP_PARAM, 0.f);
+
+			// the grain, and its keeping
+			m->grain.store(3);
+			run(10);
+			check(m->looper.theOxide().grainChoice() == 3, "a grain chosen is the tape's");
+			json_t* keptGrain = m->dataToJson();
+			m->grain.store(0);
+			m->dataFromJson(keptGrain);
+			json_decref(keptGrain);
+			check(m->grain.load() == 3, "and is kept with the patch");
+			m->onReset();
+			run(10);
+			check(m->grain.load() == 0 && !m->wait.held(), "Initialize gives the tape its own grain back");
+		}
+
 		// ---- Initialize, and everything at once
 		m->onReset();
 		run(10);
@@ -1290,6 +1529,11 @@ struct BrosnianWidget : ModuleWidget {
 		set(Brosnian::WOW_PARAM, 1.f);
 		set(Brosnian::SPEED_PARAM, 1.f);
 		set(Brosnian::THRU_PARAM, 1.f);
+		set(Brosnian::DRAG_PARAM, 1.f);
+		set(Brosnian::HEADS_PARAM, 4.f);
+		set(Brosnian::APART_PARAM, 0.4f);
+		set(Brosnian::PART_PARAM, 0.5f);
+		m->grain.store(5);
 		float most = 0.f;
 		for (long i = 0; i < 300000; i++) {
 			if (i % 7919 == 0)

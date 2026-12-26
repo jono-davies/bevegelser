@@ -109,6 +109,29 @@ void Looper::setRate(float rate) {
 	fold = folds = 0;
 	tail = 0;
 	low[0] = low[1] = 0.f;
+	newTape();
+}
+
+// A tape has gone on, or come off: the heads after the first come in again
+// where they should be, and nothing is caught.
+void Looper::newTape() {
+	for (int k = 1; k < MOST_HEADS; k++)
+		gains[k] = 0.f;
+	for (int k = 0; k < MOST_HEADS - 1; k++)
+		on[k] = false;
+	moving = false;
+	others = 1.f;
+	sounding = 1;
+	lag = 0.0;
+	stuck = 0;
+	grip = 0.f;
+}
+
+double Looper::headAt(int k) const {
+	if (tape.length <= 0)
+		return 0.0;
+	double at = std::fmod(pos - k * space, (double) tape.length);
+	return at < 0.0 ? at + tape.length : at;
 }
 
 void Looper::rec(const Controls& c) {
@@ -159,13 +182,15 @@ void Looper::closeTape() {
 	state = PLAYING;
 	dubbed = -1;
 	changed++;
+	newTape();
 }
 
-void Looper::mend() {
+void Looper::mend(float part) {
 	if (state != PLAYING)
 		return;
-	oxide.mend();
-	rounds = 0;
+	oxide.mend(part);
+	if (unit(part) >= 1.f)
+		rounds = 0;
 }
 
 void Looper::clear() {
@@ -181,6 +206,7 @@ void Looper::clear() {
 	hole = false;
 	dubbed = -1;
 	changed++;
+	newTape();
 }
 
 void Looper::put(Reel& reel) {
@@ -209,6 +235,73 @@ void Looper::put(Reel& reel) {
 	dubbed = -1;
 	hole = false;
 	changed++;
+	newTape();
+}
+
+// How far behind where it should be the tape is, in samples: it catches
+// where it is worn, is held, and when let go runs on until it has made it up.
+double Looper::sticking(float drag, double ratio) {
+	const float k = unit(drag);
+	if (stuck > 0)
+		stuck--;
+	else if (k > 0.f) {
+		catches = catches * 1664525u + 1013904223u;
+		const float chance = (float) (catches >> 8) / 16777216.f;
+		const float worn = 1.f - std::min(unit(oxide.left()), unit(under));
+		if (chance < k * k * STICKS * worn / tape.rate) {
+			catches = catches * 1664525u + 1013904223u;
+			const float u = (float) (catches >> 8) / 16777216.f;
+			stuck = samplesOf(STUCK_LEAST + (STUCK_MOST - STUCK_LEAST) * u, tape.rate);
+		}
+	}
+	const float edge = 1.f / (GRIP * tape.rate);
+	grip += std::min(edge, std::max(-edge, (stuck > 0 ? 1.f : 0.f) - grip));
+	lag += grip * ratio - (1.f - grip) * lag / ((double) SLIP * tape.rate);
+	if (stuck <= 0 && grip <= 0.f && lag < 1e-3)
+		lag = 0.0;
+	return lag;
+}
+
+// How many heads, how loud each, and how far from one to the next.
+void Looper::setHeads(int heads, float apart) {
+	const float edge = 1.f / (2.f * EDGE * tape.rate);
+	const bool were = gains[1] > 0.f || gains[2] > 0.f || gains[3] > 0.f;
+	const float each = 1.f / std::sqrt((float) heads);
+	sounding = 1;
+	for (int k = 0; k < MOST_HEADS; k++) {
+		const float want = k < heads ? each : 0.f;
+		const float d = want - gains[k];
+		gains[k] = std::fabs(d) <= edge ? want : gains[k] + (d > 0.f ? edge : -edge);
+		if (gains[k] > 0.f)
+			sounding = k + 1;
+	}
+	const double even = (double) tape.length / heads;
+	const double nearest = std::min(even, (double) NEAREST * tape.rate);
+	const double want = nearest * std::pow(even / nearest, (double) unit(apart));
+	if (!were) {
+		// none of them is to be heard yet: they come in where they should be
+		space = want;
+		others = 1.f;
+		moving = false;
+		return;
+	}
+	const double d = want - space;
+	if (moving) {
+		// a long way to go: turned down, moved, and turned up again
+		others -= edge;
+		if (others <= 0.f) {
+			others = 0.f;
+			space = want;
+			moving = false;
+		}
+	}
+	else if (std::fabs(d) > 0.25 * tape.rate)
+		moving = true;
+	else {
+		// a little way: the heads slide along the tape, and the pitch bends as they go
+		others = std::min(1.f, others + edge);
+		space += std::min(0.5, std::max(-0.5, d / (0.05 * tape.rate)));
+	}
 }
 
 // How far from where it should be the head is reading, in samples.
@@ -305,13 +398,33 @@ void Looper::process(const Controls& c, float inL, float inR, Sound& out) {
 			changed++;
 	}
 
-	const double ratio = std::pow(2.0, std::min(1.f, std::max(-1.f, std::isfinite(c.speed) ? c.speed : 0.f)));
+	oxide.setGrain(c.grain);
+	double ratio = std::pow(2.0, std::min(1.f, std::max(-1.f, std::isfinite(c.speed) ? c.speed : 0.f)));
+	// worn tape runs slow
+	const float drag = unit(c.drag);
+	if (drag > 0.f || slow != 0.f) {
+		slow += (drag * SLOW_MOST * (1.f - unit(oxide.left())) - slow) * (1.f / (0.1f * tape.rate));
+		if (drag <= 0.f && slow < 1e-6f)
+			slow = 0.f;
+		ratio *= 1.0 - slow;
+	}
 	const double step = c.reverse ? -ratio : ratio;
 
 	// where the head is reading: where it should be, and as far from it as the tape is running untrue
-	const double at = pos + wander(c.wow, ratio, oxide.left(), under);
+	double at = pos + wander(c.wow, ratio, oxide.left(), under);
+	// and as far behind as it has been caught: a tape that is held is not heard
+	float running = 1.f;
+	if (drag > 0.f || lag != 0.0 || grip != 0.f || stuck > 0) {
+		const double behind = sticking(drag, ratio);
+		at += c.reverse ? behind : -behind;
+		running = 1.f - grip;
+	}
 	float l, r;
 	tape.read(at, l, r);
+	if (running != 1.f) {
+		l *= running;
+		r *= running;
+	}
 	// the oxide under the head, which never moves faster than a hole's edge at double speed
 	const float there = oxide.at(at);
 	const float was = under;
@@ -328,11 +441,54 @@ void Looper::process(const Controls& c, float inL, float inR, Sound& out) {
 			low[s] = 0.f;
 		held[s] = g * (tapeSound[s] + (low[s] - tapeSound[s]) * dull);
 	}
-	out.shedL = l - held[0];
-	out.shedR = r - held[1];
+	const int heads = std::max(1, std::min(MOST_HEADS, c.heads));
+	if (heads > 1 || sounding > 1 || gains[0] != 1.f)
+		setHeads(heads, c.apart);
+	const float first = gains[0];
+	out.shedL = first * (l - held[0]);
+	out.shedR = first * (r - held[1]);
 	const float dust = dustOf(unit(c.dust), o, std::min(1.f, std::fabs(o - was) / slew));
-	out.outL += held[0] + dust;
-	out.outR += held[1] + dust;
+	out.outL += first * held[0] + dust;
+	out.outR += first * held[1] + dust;
+	// the heads behind the first: the same tape, where they are
+	for (int k = 1; k < sounding; k++) {
+		const int e = k - 1;
+		if (gains[k] <= 0.f) {
+			on[e] = false;
+			continue;
+		}
+		const double place = at - k * space;
+		float sound[2];
+		tape.read(place, sound[0], sound[1]);
+		sound[0] *= running;
+		sound[1] *= running;
+		const float oxideThere = oxide.at(place);
+		if (!on[e]) {
+			on[e] = true;
+			unders[e] = oxideThere;
+			lows[e][0] = sound[0];
+			lows[e][1] = sound[1];
+		}
+		unders[e] += std::min(slew, std::max(-slew, oxideThere - unders[e]));
+		const float ok = unders[e];
+		const float gk = levelOf(ok);
+		const float ak = 1.f - std::exp(-2.f * (float) M_PI * std::min(topOf(ok), 0.45f * tape.rate) / tape.rate);
+		const float dullk = std::min(1.f, (1.f - ok) * 8.f);
+		const float w = gains[k] * others;
+		float kept[2];
+		for (int s = 0; s < 2; s++) {
+			lows[e][s] += ak * (sound[s] - lows[e][s]);
+			if (!std::isfinite(lows[e][s]))
+				lows[e][s] = 0.f;
+			kept[s] = gk * (sound[s] + (lows[e][s] - sound[s]) * dullk);
+		}
+		out.outL += w * kept[0];
+		out.outR += w * kept[1];
+		out.shedL += w * (sound[0] - kept[0]);
+		out.shedR += w * (sound[1] - kept[1]);
+	}
+	for (int k = std::max(1, sounding); k < MOST_HEADS; k++)
+		on[k - 1] = false;
 
 	// sound on sound: it takes only where there is oxide
 	if (c.dub) {
@@ -364,7 +520,7 @@ void Looper::process(const Controls& c, float inL, float inR, Sound& out) {
 	if (c.keep)
 		oxide.seek(pos);
 	else
-		oxide.passed(pos, step > 0.0, c.wear, c.first, c.spread);
+		oxide.passed(pos, step > 0.0, c.wear, c.first, c.spread, c.heal);
 
 	out.left = oxide.left();
 	out.head = o;
