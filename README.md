@@ -558,6 +558,67 @@ With no cable at MIX L or MIX R there is no mix to listen to, and the triggers d
 
 A lane with a polyphonic cable decides each channel on its own, and its OUT and DROP have as many channels. Bypassed, the module passes the mix and every trigger.
 
+## Stefn: typed text, spoken by a machine
+
+Stefn says what you type. It is 26 HP wide, and is a voice of its own making: a buzz and a hiss through four resonances that move as a mouth does, with no recording in it anywhere. It is not trying to pass for a person. It can be played like an instrument, one syllable to a note, or made to shape any other sound into words. (The name is Old English for voice.)
+
+Click on the screen and type. Each line is a phrase. Press SPEAK and it says the line with the red mark beside it.
+
+**Two ways to play it.** A trigger at SPEAK, or the button, says the whole phrase from its start, at the speed RATE says. A gate at STEP says the next syllable: its first consonants at once, then its vowel for **as long as the gate is high**, then its last consonants when the gate falls. So a sequencer's gate lengths are the phrasing, and with the same sequencer's pitch at V/OCT each syllable has its note and the thing sings. A short trigger gives the vowel its usual length. With the switch at WORD a step is a whole word instead, said at RATE. A comma or a full stop in the middle of a phrase is a rest, which takes a step and says nothing; one at the very end takes none.
+
+**What it read.** Under the text the screen shows the phrase as the sounds it will make, divided into syllables, with the one being said in red and those already said dimmed. English spelling being what it is, it will sometimes read a word wrongly, a name most of all, and this line is where you see it. Any word can be spelt out in sounds instead, between square brackets, with a slash wherever a syllable should begin: `[R AE S / K EH L D]`. A phrase can be nothing but brackets, which is also how to make it say things that are not words.
+
+| Sound | As in | Sound | As in | Sound | As in | Sound | As in |
+|---|---|---|---|---|---|---|---|
+| IY | s**ee** | AX | **a**bout | P | **p**it | S | **s**it |
+| IH | s**i**t | EY | d**ay** | B | **b**it | Z | **z**oo |
+| EH | s**e**t | AY | m**y** | T | **t**op | SH | **sh**e |
+| AE | c**a**t | OY | b**oy** | D | **d**og | ZH | mea**s**ure |
+| AA | f**a**ther, h**o**t | AW | n**ow** | K | **c**at | HH | **h**at |
+| AO | l**aw** | OW | g**o** | G | **g**o | M | **m**an |
+| AH | c**u**t | | | CH | **ch**in | N | **n**o |
+| UH | b**oo**k | | | JH | **j**oy | NG | si**ng** |
+| UW | bl**ue** | | | F | **f**at | L | **l**et |
+| ER | b**ir**d | | | V | **v**an | R | **r**ed |
+| | | | | TH | **th**in | W | **w**et |
+| | | | | DH | **th**is | Y | **y**es |
+
+Digits are named one at a time, so 101 is "one zero one". A letter on its own, and letters with full stops between them, are named as letters, except A and I, which are the words. Punctuation it does not know is passed over.
+
+| Control | What it does |
+|---|---|
+| The screen | Click to type; each line is a phrase, and the first sixteen lines that say anything are used. The arrow keys, copy and paste work as usual, and the wheel scrolls. The line in hand is brighter, with a red mark |
+| RATE | How fast it speaks when left to itself, from a quarter of its usual speed to four times. When stepped, it is how long a syllable's consonants take |
+| PITCH | The pitch of the buzz, 40 Hz to 400 Hz |
+| THROAT | Moves every resonance up or down together, from 0.6 to 1.6 times: a giant at one end, something small at the other |
+| BREATH | From all buzz to all hiss. At full it whispers, and has no pitch |
+| INTONE | At nothing, a monotone. Turned up, the pitch falls through a phrase, drops at a full stop and rises at a question mark |
+| SLUR | How the mouth moves from one sound to the next. At nothing it jumps, hard and mechanical; at full it never quite arrives |
+| STUTTER | The chance that a syllable catches: its first sound is said two to four times before the rest gets out |
+| GRIT | The mouth is told where to go less often and has fewer places to be, and the output loses sample rate and depth with it, down to 5 kHz and six bits |
+| PHRASE | Which line is said, 1 to 16. Past the last line it goes round, so every position says something |
+| The jack under each knob | CV for it: 0 to 10 V covers the knob's range, added to the knob |
+| SPEAK, and the jack beside it | Says the whole phrase from its start. Again while it is speaking starts it again |
+| STEP | A gate: says the next syllable, or the next word |
+| RESET | Back to the phrase's first syllable; while it is speaking, stops it |
+| WORD / SYLLABLE | What a step is |
+| LOOP | At the end of the phrase, go round. Stepped, the step after the last syllable is the first again; spoken, it says the phrase over and over, and a full stop at its end is the pause between. Off, it falls silent at the end until SPEAK, RESET or a new phrase |
+| V/OCT | Added to PITCH and followed all the time, so a slew gives a slide |
+| CARRIER | With a cable here, what comes in takes the place of the buzz and is shaped into the words. The hiss stays the machine's own, so that S and T are heard whatever the carrier is |
+| NEXT | A trigger moves on to the next line, and round to the first. How far it has moved is kept with the patch; the module's menu puts it back to the knob's line |
+| OUT | The voice, mono, about 5 V at its peaks and never past 10 V |
+| SYL | A gate, high while a syllable's vowel sounds |
+| WORD | A gate, high while a word is being said. When stepped it stays high between the syllables of one word |
+| END | A trigger when the phrase's last sound has finished |
+| MOUTH | How open the mouth is, 0 to 10 V: shut on M, wide on the A of father, and 0 V when it says nothing. To open a filter somewhere else along with the words |
+| The red lights | At SYL, WORD and END |
+
+A new line chosen at PHRASE or by NEXT is taken up at the next SPEAK, or at the next step that would begin a word, so no word is cut in half. Typing while it speaks does no harm: it carries on from the start of the phrase as it now reads.
+
+**As a vocoder.** Patch something rich into CARRIER, a chord of saws or noise or a whole drum loop, and STEP or SPEAK it. What is heard is the carrier with the words pressed into it, and silence between them. A carrier with little in it where a vowel's resonances lie comes out faint, so bright and dense ones speak most clearly. BREATH mixes hiss into the carrier as it does into the buzz.
+
+**What to expect.** It is understood about as well as the speech chips of the early 1980s: vowels well, P, T and K roughly, and it helps a great deal to know what it is meant to say. It reads the commonest English words rightly and about four in five of the rest, and any it gets wrong can be spelt out. It speaks English only, though other languages can be spelt in English's sounds as far as they reach. There is one voice. When stepped, a syllable's opening consonants come after the trigger, so its vowel lands a little after the beat.
+
 ## Layout
 
 | Path | Contents |
@@ -594,7 +655,9 @@ A lane with a polyphonic cable decides each channel on its own, and its OUT and 
 | `src/Bede.cpp` | The Bede module: panel, screen, jacks, and the day it is on |
 | `src/wanian/` | Wanian's engine: the supply and what draws it, the lanes' marks, the breaker, and which triggers pass. No Rack dependencies; unit-tested in `test/test_wanian.cpp` |
 | `src/Wanian.cpp` | The Wanian module: panel, screen and jacks |
-| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg`, `res/Swearm.svg`, `res/Stilk.svg`, `res/Draen.svg`, `res/Folm.svg`, `res/Bede.svg`, `res/Wanian.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
+| `src/stefn/` | Stefn's engine: the reading of English into sounds and syllables (`Text`), and the voice and its player (`Voice`). No Rack dependencies; unit-tested in `test/test_stefn.cpp` |
+| `src/Stefn.cpp` | The Stefn module: panel, the screen that is typed into, and jacks |
+| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg`, `res/Swearm.svg`, `res/Stilk.svg`, `res/Draen.svg`, `res/Folm.svg`, `res/Bede.svg`, `res/Wanian.svg`, `res/Stefn.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
 | `res/bevegelser-tree.png` | The linoprint behind Bevegelser's lanes (by Jonathan Davies), prepared and drawn the same way |
 | `res/endebyrdnes-landscape.png` | The linoprint behind Endebyrdnes's grid (by Jonathan Davies), prepared and drawn the same way |
 | `res/hearm-bird.png` | The linoprint behind Hearm's panel (by Jonathan Davies), prepared and drawn the same way |

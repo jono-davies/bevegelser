@@ -193,6 +193,18 @@
         "Utility",
         "Polyphonic"
       ]
+    },
+    {
+      "slug": "Stefn",
+      "name": "Stefn",
+      "manualUrl": "https://raskeld.com/modules/stefn.html",
+      "description": "Typed text, spoken by a machine. Each line typed on the screen is a phrase; a trigger says it whole, or a gate says it a syllable at a time and holds each vowel for as long as the gate is high, so a sequencer's gates are its phrasing and its notes are the tune. The voice is a buzz and a hiss through four resonances, with knobs for the size of the throat, breath, intonation, slur, stutter and grit, and it need not sound human. A cable at the carrier input puts any other sound in place of the buzz, as a vocoder with no microphone. Gates for each syllable and word, a trigger at the end, and a voltage for how open the mouth is",
+      "tags": [
+        "Synth voice",
+        "Vocoder",
+        "Speech",
+        "Sequencer"
+      ]
     }
   ]
 }

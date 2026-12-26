@@ -30,6 +30,7 @@ SOURCES += $(wildcard src/drone/*.cpp)
 SOURCES += $(wildcard src/folm/*.cpp)
 SOURCES += $(wildcard src/bede/*.cpp)
 SOURCES += $(wildcard src/wanian/*.cpp)
+SOURCES += $(wildcard src/stefn/*.cpp)
 
 DISTRIBUTABLES += res
 DISTRIBUTABLES += $(wildcard LICENSE*)

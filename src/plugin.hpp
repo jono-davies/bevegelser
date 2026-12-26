@@ -19,3 +19,4 @@ extern Model* modelDraen;
 extern Model* modelFolm;
 extern Model* modelBede;
 extern Model* modelWanian;
+extern Model* modelStefn;
