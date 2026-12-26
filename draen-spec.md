@@ -294,8 +294,8 @@ Then a self-test in Rack, as the others have.
 ## As built (2026-12-24)
 
 The first version is built: `src/drone/` (the engine), `src/Draen.cpp` (the
-module), `res/Draen.svg`, `test/test_draen.cpp`. Nobody has heard it. What
-follows is where it differs from the draft above, and what was measured.
+module), `res/Draen.svg`, `test/test_draen.cpp`. It was checked by numbers,
+not by ear. What follows is where it differs from the draft above, and what was measured.
 
 **The panel is 41 HP,** not 38: fifteen columns of 40 px. The screen is at
 the top left and the chords are beside it, not under the saws: the eight

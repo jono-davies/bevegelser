@@ -702,4 +702,5 @@ Items 1 to 8 were settled by "Build as drafted" (see Decided). Still open:
 And of the rest of the list, by ear: how fast the tape comes back, how
 often and how long it catches, how far it slows, whether a held tape
 should be silent, whether DRAG should start above nothing, and whether
-the heads want CV or outputs of their own. None of it has been heard.
+the heads want CV or outputs of their own. All of it was checked by
+numbers only.

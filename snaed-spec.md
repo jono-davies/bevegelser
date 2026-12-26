@@ -7,8 +7,8 @@ as grains instead, or as both at once. What makes it a Raskeld module: the
 order the grains come in is random but repeats, their rate can be locked to a
 clock or to a note, and the sample wears away where it is played.
 
-A first version is built, tested and in the plugin; nobody has listened to it
-yet. What the user asked for is under **Decided**; the rest was a proposal,
+A first version is built, tested and in the plugin; the tests are by numbers,
+not by ear. What the user asked for is under **Decided**; the rest was a proposal,
 built as written except where **As built** says otherwise. Numbers marked
 *(start)* are first values to tune by ear. What is unsettled is under
 **Open**.
@@ -470,7 +470,7 @@ wear was opened and ran, but was not looked at.
     with a low-pass one way and a high-pass the other (it could be a corner
     knob with a choice of kind); 12 dB an octave; RES has no CV.
 12. **The panel is 6 HP wider,** at 36, with a gap under QUALITY.
-13. **Nobody has listened to it.** Every amount is a first value, the wear's
+13. **By ear, all of it.** Every amount is a first value, the wear's
    most of all. And the things under "Not tested" above want trying by hand.
 
 ## Notes

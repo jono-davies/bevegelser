@@ -205,7 +205,7 @@ cables (the tests fake the jacks).
 
 ## Open
 
-1. **Nobody has listened to it.** Every amount is a first value.
+1. **By ear, all of it.** Every amount is a first value.
 2. **The subtitle** ("Supersaw Voice") is mine.
 3. **BLOOM opens the whole of SPREAD,** so with SPREAD in its chord half the
    chord fans out from one note on every gate. It could open only the detune.

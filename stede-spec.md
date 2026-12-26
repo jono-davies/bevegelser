@@ -10,8 +10,8 @@ them fall into ruin.
 What the user asked for is under **Decided**. Everything else was a proposal
 of mine. It is built: **As built** says what the module is where it differs
 from the draft below it, and what was measured; **My choices** lists what I
-settled without being asked. What is unsettled is under **Open**. Nobody has
-heard it yet.
+settled without being asked. What is unsettled is under **Open**. It was
+checked by numbers, not by ear.
 
 ## Decided
 

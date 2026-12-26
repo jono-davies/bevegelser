@@ -356,7 +356,7 @@ Built as drafted, with these differences and particulars.
 3. **Digits** are named one at a time, as the user left it.
 4. **A step is a syllable** unless the switch is at WORD, as the user left it.
 5. **Whether GRIT and SLUR are one idea or two**, to be settled by ear.
-6. **Everything about how it sounds.** Nobody has heard it. The levels of
+6. **Everything about how it sounds.** It was checked by numbers only. The levels of
    the hiss against the buzz, the lengths, and whether P, T and K can be
    told apart are the first things to listen for.
 7. **Stress.** Every syllable is as loud and as long as its sounds make it;

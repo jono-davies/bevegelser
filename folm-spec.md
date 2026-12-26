@@ -8,8 +8,8 @@ two chords quite alike. What comes out is pitch, gates and velocity for other
 modules to sound: Guthan, Swearm, Resonans, or anything else.
 
 What the user asked for is under **Decided**. Everything else is a proposal
-of mine. The first version is built (see **As built**); nobody has heard a
-voice played by it. Numbers marked *(start)* are first values to tune by
+of mine. The first version is built (see **As built**), and the user has said it
+works well. Numbers marked *(start)* are first values to tune by
 ear. What is unsettled is under **Open**.
 
 ## Decided
@@ -267,8 +267,8 @@ To test:
 
 The user chose the name on 2026-12-25: "Folm is good, go ahead and build."
 The first version is built: `src/folm/` (the player), `src/Folm.cpp` (the
-module), `res/Folm.svg`, `test/test_folm.cpp`. Nobody has heard a voice
-played by it. What follows is where it differs from the draft above, and
+module), `res/Folm.svg`, `test/test_folm.cpp`. It was checked by numbers,
+not by ear. What follows is where it differs from the draft above, and
 what was measured.
 
 **The earliest note is not moved back onto the gate.** The draft said the

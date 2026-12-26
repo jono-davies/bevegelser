@@ -363,7 +363,7 @@ module's self-test (24 checks): following today, one clock feeding all four,
 a clock of a lane's own, RESET, the buttons and their jacks, midnight, the
 voltages, THRICE and TURN, and a held day saved and loaded.
 
-**What was not.** Nobody has heard it play anything. The mean moon was
+**What was not.** How it plays: the checks are by numbers. The mean moon was
 tried against fifteen new moons, not a full almanac. Nothing was tried on
 Windows or Linux, where the date is read the same way but was not run.
 

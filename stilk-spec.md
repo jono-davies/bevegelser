@@ -1,4 +1,4 @@
-# Stilk: spec (Blandan's stem recorder; first version built 2026-12-24, no real take made yet)
+# Stilk: spec (Blandan's stem recorder; first version built 2026-12-24)
 
 An expander for Blandan that records every strip in use to its own file, with
 the effect returns and the mix beside them, so that a whole piece can be taken
@@ -189,8 +189,8 @@ and stops by turns, as before. STOP wins over a REC trigger on the same
 sample. With REC as a gate, STOP ends the take while the gate is still
 high, and nothing starts until the gate next rises.
 
-Built as above, except where this says otherwise. Nobody has yet made a real
-take with it: see the end.
+Built as above, except where this says otherwise. Its checks did not
+include a real take: see the end.
 
 - **The module** is 8 HP. "STEM RECORDER" did not fit beside the name, so it
   is under it, and the rule below the title is lower than on the other

@@ -202,8 +202,8 @@ lasts 2.000 s, BACK a millisecond long, and 991 and 979 of 2000 triggers
 passed by two lanes at CHANCE full with the supply half down. The panel was
 rendered and looked at. The release build has no self-test in it.
 
-Not checked: how it sounds or feels in a patch (nobody has heard it), and
-any build but the Mac's.
+Not checked: how it sounds or feels in a patch, and any build but the
+Mac's.
 
 ## My choices
 
@@ -240,7 +240,7 @@ built. Any of them can be changed.
 
 ## Open
 
-1. Nobody has heard it.
+1. By ear, all of it: every amount is a first value.
 2. Whether the loudness should be an average and not a peak: a peak makes a
    sparse loud kick weigh as much as a dense pad.
 3. Whether the fall (0.2 s) should move with RECOVER.

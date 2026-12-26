@@ -1,4 +1,4 @@
-# Brecan: spec (first version built, not yet tuned by ear)
+# Brecan: spec (first version built)
 
 A distortion for the Raskeld Modular plugin. The name is Old English: to
 break. The sound is split into three bands and each band is driven by a
@@ -8,8 +8,8 @@ be starved, a feedback loop that howls at a pitch and follows 1 V/oct, and a
 follower that lets the playing, or another signal, move the drive.
 
 The first version is built and tested (129 checks of the engine, 50 in Rack),
-on the branch `brecan`. Nobody has listened to it yet: every amount here is a
-first value, to be tuned by ear. What the user chose is under **Decided**;
+on the branch `brecan`. It was checked by numbers, not by ear: every amount here is a
+first value. What the user chose is under **Decided**;
 where the build differs from the first draft is under **As built**; what is
 unsettled is under **Open**.
 

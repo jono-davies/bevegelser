@@ -10,8 +10,8 @@ English for again, back, afterwards.) Its subtitle is ECHO LADDER.
 Built on 2026-12-26 (the user: "Build it"). What the user asked for and
 settled is under **Decided**; everything else is mine. Where what was built
 differs from the draft below it is said under **As built**, which is the
-one to believe. What is still unsettled is under **Open**. Nobody has
-heard it yet.
+one to believe. What is still unsettled is under **Open**. It was
+checked by numbers, not by ear: its amounts are first values.
 
 ## Decided
 
