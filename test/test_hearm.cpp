@@ -3,6 +3,7 @@
 // Tests for Hearm's sound engine (src/drum). `test_hearm -v` also prints how loud each voice is.
 #include "../src/drum/Hearm.hpp"
 #include <algorithm>
+#include <cstdarg>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -18,6 +19,14 @@ static void check(bool ok, const std::string& what) {
 	}
 }
 static bool near(float a, float b, float tol) { return std::fabs(a - b) <= tol; }
+static std::string string_f(const char* format, ...) {
+	char text[512];
+	va_list args;
+	va_start(args, format);
+	std::vsnprintf(text, sizeof text, format, args);
+	va_end(args);
+	return text;
+}
 
 static const float SR = 48000.f;
 
@@ -1210,6 +1219,814 @@ static void testExtremes() {
 	check(most < 20.f, "any settings: within 20 V");
 }
 
+// ---------------------------------------------------------------- the later additions
+
+// A voice run on with whatever is fed to it.
+static std::vector<float> run(Voice& v, const Settings& s, float seconds, const Feed& f = Feed(), float sr = SR) {
+	std::vector<float> out((size_t) (seconds * sr + 0.5f));
+	for (float& x : out)
+		x = v.process(s, sr, f);
+	return out;
+}
+// The same, with a sine from outside at IN.
+static std::vector<float> runWithSine(Voice& v, const Settings& s, float seconds, float hz, float sr = SR) {
+	std::vector<float> out((size_t) (seconds * sr + 0.5f));
+	Feed f;
+	f.plugged = true;
+	for (size_t i = 0; i < out.size(); i++) {
+		f.in = std::sin(6.2831853f * hz * i / sr);
+		out[i] = v.process(s, sr, f);
+	}
+	return out;
+}
+static bool same(const std::vector<float>& a, const std::vector<float>& b) {
+	if (a.size() != b.size()) return false;
+	for (size_t i = 0; i < a.size(); i++) if (a[i] != b[i]) return false;
+	return true;
+}
+// How much of one frequency a stretch of sound holds.
+static float partial(const std::vector<float>& x, float hz, float fromS, float toS, float sr = SR) {
+	size_t from = (size_t) (fromS * sr), to = std::min(x.size(), (size_t) (toS * sr));
+	double re = 0, im = 0;
+	for (size_t i = from; i < to; i++) {
+		re += x[i] * std::cos(6.283185307 * hz * i / sr);
+		im += x[i] * std::sin(6.283185307 * hz * i / sr);
+	}
+	return to > from ? (float) (2.0 * std::sqrt(re * re + im * im) / (to - from)) : 0.f;
+}
+
+static void testAtRest() {
+	// With nothing new set, and whatever is fed to it, a voice sounds as it does with nothing fed to it at all.
+	for (int k = 0; k < NUM_VOICES; k++) {
+		Settings s;
+		s.drive = 0.3f;
+		s.rust = 0.2f;
+		std::vector<float> plain = hit(k, s, 0.5f);
+		Voice v = make(k);
+		v.trigger(1.f, s);
+		Feed f;
+		f.gate = true;  // HOLD is off, so a high trigger holds nothing
+		f.bend = 0.8f;  // FM is at nothing
+		f.in = 0.7f;    // nothing is plugged in
+		check(same(run(v, s, 0.5f, f), plain), std::string(voiceName(k)) + ": with nothing new set, what is fed to it changes nothing");
+		// CLICK without FILTER, and an effect chosen with RUST at nothing, change nothing either
+		Settings t = s;
+		t.click = 1.f;
+		check(same(hit(k, t, 0.5f), plain), std::string(voiceName(k)) + ": CLICK does nothing while FILTER is open");
+		for (int e = CHORUS; e < NUM_EFFECTS; e++) {
+			Settings u;
+			u.drive = 0.3f;
+			Settings clean = u;
+			u.effect = e;
+			check(same(hit(k, u, 0.5f), hit(k, clean, 0.5f)), std::string(voiceName(k)) + ": " + effectName(e) + " at nothing leaves the sound alone");
+		}
+	}
+	check(std::string(effectName(RUSTS)) == "Rust" && std::string(effectName(CHORUS)) == "Chorus"
+	      && std::string(effectName(FLANGE)) == "Flange" && std::string(effectName(PHASE)) == "Phase", "the effects have their names");
+}
+
+static void testHold() {
+	for (int k = 0; k < NUM_VOICES; k++) {
+		const std::string name = voiceName(k);
+		Settings s;
+		s.decay = 0.3f;
+		s.hold = true;
+		if (k == SNARE)
+			s.a = 0.8f;
+		Feed high;
+		high.gate = true;
+		Voice v = make(k);
+		v.trigger(1.f, s);
+		std::vector<float> held = run(v, s, 2.f, high);
+		check(rms(held, 1.8f, 2.f) > 0.3f * rms(held, 0.05f, 0.25f) && rms(held, 1.8f, 2.f) > 0.05f, name + ": held, it is still sounding two seconds on");
+		check(v.env == 1.f && v.holding, name + ": and its envelope has not moved");
+		// let go: it dies by DECAY
+		std::vector<float> after = run(v, s, 4.f);
+		const float want = decaySeconds(k, s.decay) * 8.f / 6.f; // to -80 dB
+		check(near(lasts(after), want, 0.05f * want + 0.002f), name + string_f(": let go, it dies as DECAY says (%.3f s, want %.3f)", lasts(after), want));
+		check(!v.sounding() && !v.holding, name + ": and is then over");
+		// a short trigger is a plain hit, a millisecond longer
+		Voice w = make(k);
+		w.trigger(1.f, s);
+		std::vector<float> brief = run(w, s, 0.001f, high);
+		std::vector<float> rest = run(w, s, 4.f);
+		Settings off = s;
+		off.hold = false;
+		const float plain = lasts(hit(k, off, 4.f));
+		check(near(0.001f + lasts(rest), plain, 0.0015f), name + string_f(": a short trigger plays a plain hit (%.4f s against %.4f)", 0.001f + lasts(rest), plain));
+	}
+	// The kick, held, is a note at the pitch TUNE says.
+	for (float tune : {0.f, 1.f, -1.f}) {
+		Settings s;
+		s.hold = true;
+		s.tune = tune;
+		Feed high;
+		high.gate = true;
+		Voice v = make(KICK);
+		v.trigger(1.f, s);
+		std::vector<float> out = run(v, s, 3.f, high);
+		const float want = baseHz(KICK) * std::pow(2.f, tune);
+		check(near(crossings(out, 2.f, 3.f), want, 1.5f), string_f("the kick held at TUNE %+.0f is at %.1f Hz (want %.1f)", tune, crossings(out, 2.f, 3.f), want));
+	}
+	// A hit that is not held (the sequencer's) plays plain though HOLD is on.
+	{
+		Settings s;
+		s.hold = true;
+		Settings off = s;
+		off.hold = false;
+		Voice v = make(METAL);
+		v.trigger(1.f, s);
+		check(same(run(v, s, 1.f), hit(METAL, off, 1.f)), "with HOLD on, a hit whose trigger is not high plays as it always did");
+	}
+	// Held, then hit again while still held: it goes on being held.
+	{
+		Settings s;
+		s.hold = true;
+		Feed high;
+		high.gate = true;
+		Voice v = make(HAT);
+		v.trigger(1.f, s);
+		run(v, s, 0.5f, high);
+		v.trigger(1.f, s);
+		run(v, s, 0.5f, high);
+		check(v.env == 1.f && v.holding, "a held voice hit again goes on being held");
+	}
+}
+
+static void testChoke() {
+	for (int k = 0; k < NUM_VOICES; k++) {
+		const std::string name = voiceName(k);
+		Settings s;
+		s.decay = 1.f;
+		Voice v = make(k);
+		v.trigger(1.f, s);
+		std::vector<float> before = run(v, s, 0.05f);
+		const float age = v.age;
+		v.choke();
+		std::vector<float> after = run(v, s, 0.1f);
+		check(lasts(after) <= CHOKE_SECONDS + 1.f / SR && lasts(after) > 0.8f * CHOKE_SECONDS, name + string_f(": choked, it is silent within 5 ms (%.2f ms)", lasts(after) * 1000.f));
+		check(!v.sounding() && !v.choking, name + ": and is over");
+		check(v.age > age, name + ": a choke starts no new hit");
+		// what it had left to play, had it not been choked
+		Voice w = make(k);
+		w.trigger(1.f, s);
+		run(w, s, 0.05f);
+		check(rms(run(w, s, 0.1f), 0.02f, 0.1f) > 0.05f, name + ": unchoked it would have gone on");
+		// and the next hit is whole
+		v.trigger(1.f, s);
+		Voice fresh = make(k);
+		fresh.trigger(1.f, s);
+		const float a = peak(run(v, s, 0.05f)), b = peak(run(fresh, s, 0.05f));
+		check(near(a, b, 0.25f * b), name + ": the hit after a choke is whole");
+	}
+	// No click: the kick's steepest step while it closes is no steeper than while it rang.
+	{
+		Settings s;
+		s.decay = 1.f;
+		s.a = 0.f; // no pitch drop, so a steady sine
+		Voice v = make(KICK);
+		v.trigger(1.f, s);
+		std::vector<float> before = run(v, s, 0.05f);
+		v.choke();
+		std::vector<float> after = run(v, s, 0.01f);
+		float steepBefore = 0.f, steepAfter = std::fabs(after[0] - before.back());
+		for (size_t i = 4800 / 4; i < before.size(); i++) steepBefore = std::max(steepBefore, std::fabs(before[i] - before[i - 1]));
+		for (size_t i = 1; i < after.size(); i++) steepAfter = std::max(steepAfter, std::fabs(after[i] - after[i - 1]));
+		check(steepAfter <= 1.05f * steepBefore, string_f("a choke does not click (steepest step %.4f, %.4f while ringing)", steepAfter, steepBefore));
+	}
+	// A silent voice is not choked, and a hit after it plays as ever.
+	{
+		Settings s;
+		Voice v = make(SNARE);
+		v.choke();
+		check(!v.choking && !v.sounding(), "a choke on a silent voice does nothing");
+		v.trigger(1.f, s);
+		check(same(run(v, s, 0.5f), hit(SNARE, s, 0.5f)), "and the next hit plays as it always did");
+	}
+	// A choke lets go of a held voice, in the attack too.
+	{
+		Settings s;
+		s.hold = true;
+		Feed high;
+		high.gate = true;
+		Voice v = make(METAL);
+		v.trigger(1.f, s);
+		run(v, s, 1.f, high);
+		v.choke();
+		std::vector<float> after = run(v, s, 0.1f, high);
+		check(near(lasts(after), CHOKE_SECONDS, 1.5f / SR) && !v.sounding(), "a choke shuts a held voice, at full level, in 5 ms though its trigger is still high");
+		v.trigger(1.f, s);
+		v.choke(); // before the attack is done
+		check(lasts(run(v, s, 0.1f, high)) <= CHOKE_SECONDS + 2.f / SR, "and one caught in its attack");
+	}
+}
+
+static void testIn() {
+	for (int k = 0; k < NUM_VOICES; k++) {
+		const std::string name = voiceName(k);
+		Settings s;
+		s.decay = 0.6f;
+		s.level = 1.f;
+		if (k == SNARE) s.b = 0.5f;
+		Settings alone = s;
+		alone.own = false;
+		const float hz = k == SNARE ? snareToneHz(s.b) : (k == HAT ? 12000.f : 500.f);
+		// no hit, no sound
+		Voice v = make(k);
+		check(peak(runWithSine(v, alone, 0.1f, hz)) == 0.f, name + ": a sound at IN is not heard until the voice is hit");
+		v.trigger(1.f, alone);
+		std::vector<float> out = runWithSine(v, alone, 0.4f, hz);
+		const float top = peak(out);
+		check(finite(out) && near(top, levelVolts(1.f), 0.2f * levelVolts(1.f)),
+		      name + string_f(": hit, it comes through as loud as the voice's own sound (%.2f V against %.2f)", top, levelVolts(1.f)));
+		// it dies with the hit
+		check(rms(out, 0.3f, 0.4f) < 0.5f * rms(out, 0.005f, 0.05f), name + ": and dies away with the hit");
+		// its own sound left out and nothing coming in: silence, though it is sounding
+		Voice q = make(k);
+		q.trigger(1.f, alone);
+		Feed empty;
+		empty.plugged = true;
+		check(peak(run(q, alone, 0.1f, empty)) < 1e-6f && q.sounding(), name + ": with its own sound left out and silence at IN, nothing is heard");
+		// its own sound kept and silence coming in: as ever
+		Voice r = make(k);
+		r.trigger(1.f, s);
+		check(same(run(r, s, 0.4f, empty), hit(k, s, 0.4f)), name + ": with silence at IN and its own sound kept, it sounds as it always did");
+		// both together are more than either
+		Voice b = make(k);
+		b.trigger(1.f, s);
+		std::vector<float> both = runWithSine(b, s, 0.4f, hz);
+		check(difference(both, out) > 0.5f * rms(hit(k, s, 0.4f)), name + string_f(": kept, its own sound is there beside the one from outside (%.3f against %.3f)", difference(both, out), rms(hit(k, s, 0.4f))));
+	}
+	// The snare's TONE tunes what comes in; the hat's FILTER takes the bottom off it.
+	{
+		Settings s;
+		s.own = false;
+		s.decay = 1.f;
+		s.b = 0.8f;
+		Voice a = make(SNARE), b = make(SNARE);
+		a.trigger(1.f, s);
+		b.trigger(1.f, s);
+		const float at = rms(runWithSine(a, s, 0.2f, snareToneHz(0.8f)), 0.02f, 0.2f), under = rms(runWithSine(b, s, 0.2f, snareToneHz(0.8f) / 8.f), 0.02f, 0.2f);
+		check(at > 10.f * under, string_f("the snare's TONE tunes what comes in (%.3f at it, %.3f three octaves under)", at, under));
+		Settings h;
+		h.own = false;
+		h.decay = 1.f;
+		h.b = 0.8f;
+		Voice c = make(HAT), d = make(HAT);
+		c.trigger(1.f, h);
+		d.trigger(1.f, h);
+		const float above = rms(runWithSine(c, h, 0.2f, 15000.f), 0.02f, 0.2f), below = rms(runWithSine(d, h, 0.2f, 200.f), 0.02f, 0.2f);
+		check(above > 10.f * below, string_f("the hat's FILTER takes the bottom off what comes in (%.3f above, %.3f below)", above, below));
+	}
+	// What comes in meets the damage like the voice's own sound.
+	{
+		Settings s;
+		s.own = false;
+		s.decay = 1.f;
+		Settings rusty = s;
+		rusty.rust = 0.8f;
+		Voice a = make(KICK), b = make(KICK);
+		a.trigger(1.f, s);
+		b.trigger(1.f, rusty);
+		std::vector<float> clean = runWithSine(a, s, 0.2f, 300.f), rusted = runWithSine(b, rusty, 0.2f, 300.f);
+		check(changes(rusted, 0.02f, 0.2f) < 0.5f * changes(clean, 0.02f, 0.2f), "RUST holds what comes in as it holds the voice's own sound");
+	}
+}
+
+static void testFm() {
+	check(fmCycles(0.f) == 0.f && near(fmCycles(1.f), 2.f, 1e-6f) && near(fmCycles(0.5f), 0.5f, 1e-6f) && near(fmCycles(7.f), 2.f, 1e-6f),
+	      "FM pushes the oscillators up to two cycles either way, slowly at first");
+	// It moves the phase, not the pitch: a steady push leaves the voice where TUNE has it.
+	for (float push : {1.f, -1.f}) {
+		Settings s;
+		s.hold = true;
+		s.fm = 1.f;
+		Feed f;
+		f.gate = true;
+		f.bend = push;
+		Voice v = make(KICK);
+		v.trigger(1.f, s);
+		std::vector<float> out = run(v, s, 3.f, f);
+		check(near(crossings(out, 2.f, 3.f), baseHz(KICK), 1.5f), string_f("a steady push of %+.0f leaves the kick's pitch where it was (%.1f Hz)", push, crossings(out, 2.f, 3.f)));
+	}
+	// A silent neighbour bends nothing, and FM at nothing is not bent.
+	for (int k = 0; k < NUM_VOICES; k++) {
+		Settings s;
+		s.fm = 1.f;
+		Settings off;
+		check(same(hit(k, s, 0.5f), hit(k, off, 0.5f)), std::string(voiceName(k)) + ": a silent neighbour bends nothing");
+	}
+	// At audio rate, the neighbour's pitch appears either side of the voice's own, as strong as the
+	// arithmetic of FM says: for a push of b radians the first pair stands at J1(b) of the whole.
+	{
+		Settings s;
+		s.hold = true;
+		s.tune = 2.f;
+		s.fm = 0.2f; // 0.08 of a cycle: 0.503 radians, for which J1 is 0.2435 and J0 0.9377
+		Settings off = s;
+		off.fm = 0.f;
+		const float carrier = baseHz(KICK) * 4.f, neighbour = 70.f;
+		std::vector<float> bent(3 * (size_t) SR), straight(bent.size());
+		Voice a = make(KICK), b = make(KICK);
+		a.trigger(1.f, s);
+		b.trigger(1.f, off);
+		Feed f;
+		f.gate = true;
+		for (size_t i = 0; i < bent.size(); i++) {
+			f.bend = std::sin(6.2831853f * neighbour * i / SR);
+			bent[i] = a.process(s, SR, f);
+			straight[i] = b.process(off, SR, f);
+		}
+		const float up = partial(bent, carrier + neighbour, 2.f, 3.f), down = partial(bent, carrier - neighbour, 2.f, 3.f);
+		const float left = partial(bent, carrier, 2.f, 3.f);
+		const float none = partial(straight, carrier + neighbour, 2.f, 3.f), whole = partial(straight, carrier, 2.f, 3.f);
+		check(near(up / whole, 0.2435f, 0.01f) && near(down / whole, 0.2435f, 0.01f) && near(left / whole, 0.9377f, 0.01f) && none < 0.01f * whole,
+		      string_f("bent at audio rate, the kick has the neighbour's pitch either side of its own (%.4f and %.4f of the whole, %.4f left in the middle; %.4f unbent)",
+		               down / whole, up / whole, left / whole, none / whole));
+		check(finite(bent), "and stays finite");
+	}
+	// The strength does not depend on how the pitches lie: a neighbour far above the voice bends it as hard.
+	{
+		Settings s;
+		s.hold = true;
+		s.fm = 0.2f;
+		Voice v = make(KICK);
+		v.trigger(1.f, s);
+		Feed f;
+		f.gate = true;
+		std::vector<float> bent(3 * (size_t) SR);
+		const float carrier = baseHz(KICK), neighbour = 1900.f;
+		for (size_t i = 0; i < bent.size(); i++) {
+			f.bend = std::sin(6.2831853f * neighbour * i / SR);
+			bent[i] = v.process(s, SR, f);
+		}
+		const float up = partial(bent, neighbour + carrier, 2.f, 3.f), mid = partial(bent, carrier, 2.f, 3.f);
+		check(near(up / mid, 0.2435f / 0.9377f, 0.02f), string_f("a neighbour 35 times higher bends it as hard (%.3f of the middle, want %.3f)", up / mid, 0.2435f / 0.9377f));
+	}
+	// Every voice is bent: its sound changes when a neighbour pushes it.
+	for (int k = 0; k < NUM_VOICES; k++) {
+		Settings s;
+		s.decay = 0.6f;
+		if (k == SNARE) s.a = 0.2f; // mostly the drum body, which is what is bent
+		if (k == HAT) s.a = 1.f;    // the squares
+		Settings bentS = s;
+		bentS.fm = 0.7f;
+		Voice a = make(k), b = make(k);
+		a.trigger(1.f, s);
+		b.trigger(1.f, bentS);
+		std::vector<float> plain(9600), bent(9600);
+		Feed f;
+		for (size_t i = 0; i < plain.size(); i++) {
+			f.bend = 0.8f * std::sin(6.2831853f * 333.f * i / SR);
+			plain[i] = a.process(s, SR, f);
+			bent[i] = b.process(bentS, SR, f);
+		}
+		check(finite(bent) && difference(plain, bent) > 0.3f * rms(plain), std::string(voiceName(k)) + string_f(": a neighbour pushing it changes its sound (%.2f of it)", difference(plain, bent) / rms(plain)));
+		// (the hat comes out louder: its squares, pushed about, have more in them for its high-pass to let through)
+		check(near(rms(bent), rms(plain), 0.5f * rms(plain)), std::string(voiceName(k)) + string_f(": and leaves it within half as loud again (%.3f against %.3f)", rms(bent), rms(plain)));
+	}
+	// A neighbour far too loud pushes half as far again and no further.
+	{
+		Settings s;
+		s.fm = 0.5f;
+		Feed loud, most;
+		loud.bend = 40.f;
+		most.bend = 1.5f;
+		Voice a = make(METAL), b = make(METAL);
+		a.trigger(1.f, s);
+		b.trigger(1.f, s);
+		check(same(run(a, s, 0.2f, loud), run(b, s, 0.2f, most)), "a neighbour far too loud pushes half as far again and no further");
+	}
+	// Every voice has what its neighbour hears: its sound before the damage.
+	for (int k = 0; k < NUM_VOICES; k++) {
+		Settings s;
+		s.drive = 1.f;
+		s.rust = 0.9f;
+		Voice v = make(k);
+		v.trigger(1.f, s);
+		float top = 0.f;
+		for (int i = 0; i < 4800; i++) {
+			v.process(s, SR);
+			top = std::max(top, std::fabs(v.raw));
+		}
+		check(top > 0.3f && top < 3.f, std::string(voiceName(k)) + string_f(": what a neighbour hears of it is around +-1 (%.2f)", top));
+		run(v, s, 8.f);
+		check(v.raw == 0.f, std::string(voiceName(k)) + ": and nothing once it is over");
+	}
+}
+
+static void testFilterAndClick() {
+	check(near(voiceFilterHz(0.f), 60.f, 0.01f) && near(voiceFilterHz(1.f), 20000.f, 1.f) && near(voiceFilterHz(0.5f), std::sqrt(60.f * 20000.f), 1.f),
+	      "FILTER rests anywhere from 60 Hz to 20 kHz");
+	check(near(clickSeconds(0.f), 0.005f, 1e-5f) && near(clickSeconds(1.f), 0.15f, 1e-4f), "CLICK's fall is from 5 ms to 150 ms");
+	for (int k = 0; k < NUM_VOICES; k++) {
+		const std::string name = voiceName(k);
+		Settings open;
+		open.decay = 0.7f;
+		if (k == SNARE) open.a = 0.9f;
+		Settings shut = open;
+		shut.filter = k == KICK ? 0.f : 0.25f;
+		Settings clicked = shut;
+		clicked.click = 1.f;
+		std::vector<float> a = hit(k, open, 0.6f), b = hit(k, shut, 0.6f), c = hit(k, clicked, 0.6f);
+		check(finite(b) && finite(c), name + ": filtered, it stays finite");
+		if (k != KICK) {
+			check(rms(b, 0.f, 0.1f) < 0.7f * rms(a, 0.f, 0.1f), name + string_f(": FILTER low darkens it (%.3f against %.3f)", rms(b, 0.f, 0.1f), rms(a, 0.f, 0.1f)));
+			// the click: bright at first, then as dark as without it
+			check(rms(c, 0.f, 0.02f) > 2.f * rms(b, 0.f, 0.02f), name + string_f(": CLICK opens it for the hit (%.3f against %.3f)", rms(c, 0.f, 0.02f), rms(b, 0.f, 0.02f)));
+			check(near(rms(c, 0.45f, 0.6f), rms(b, 0.45f, 0.6f), 0.25f * rms(b, 0.45f, 0.6f) + 1e-4f),
+			      name + string_f(": and it has closed again half a second on (%.4f against %.4f)", rms(c, 0.45f, 0.6f), rms(b, 0.45f, 0.6f)));
+		}
+		else {
+			// the kick at 55 Hz is under even the lowest FILTER; its click of harmonics is what goes
+			Settings sq = open;
+			sq.c = 1.f;
+			Settings sqShut = sq;
+			sqShut.filter = 0.1f;
+			check(brightness(hit(k, sqShut, 0.6f), 1000.f) < 0.5f * brightness(hit(k, sq, 0.6f), 1000.f), name + ": FILTER low takes the edge off its square");
+		}
+	}
+	// CLICK's fall takes the time it says, and a harder hit opens further.
+	for (float click : {0.f, 0.5f, 1.f}) {
+		Settings s;
+		s.filter = 0.2f;
+		s.click = click;
+		s.decay = 1.f;
+		Voice v = make(METAL);
+		v.trigger(1.f, s);
+		run(v, s, clickSeconds(click));
+		check(near(v.clickEnv, 0.1f, 0.01f), string_f("CLICK %.1f has come nine tenths of the way back in %.0f ms (%.3f left)", click, clickSeconds(click) * 1000.f, v.clickEnv));
+	}
+	{
+		Settings s;
+		s.filter = 0.2f;
+		s.click = 1.f;
+		Voice hard = make(METAL), softly = make(METAL);
+		hard.trigger(1.f, s);
+		softly.trigger(0.2f, s);
+		hard.process(s, SR);
+		softly.process(s, SR);
+		check(hard.clickFilter.setHz > 2.f * softly.clickFilter.setHz && near(hard.clickFilter.setHz, 20000.f, 500.f),
+		      string_f("a full hit throws it right open, a soft one less far (%.0f Hz, %.0f Hz)", hard.clickFilter.setHz, softly.clickFilter.setHz));
+		// with CLICK at nothing it rests where FILTER says
+		Settings r = s;
+		r.click = 0.f;
+		Voice rest = make(METAL);
+		rest.trigger(1.f, r);
+		rest.process(r, SR);
+		check(near(rest.clickFilter.setHz, voiceFilterHz(0.2f), 0.5f), "with CLICK at nothing it stays where FILTER rests");
+	}
+	// FILTER moved back to full mid-hit takes the filter out again.
+	{
+		Settings s;
+		s.decay = 1.f;
+		s.filter = 0.3f;
+		Voice v = make(METAL);
+		v.trigger(1.f, s);
+		run(v, s, 0.05f);
+		check(v.filtering, "the filter is in the path while FILTER is below full");
+		Settings open = s;
+		open.filter = 1.f;
+		run(v, open, 0.01f);
+		check(!v.filtering && v.clickFilter.low == 0.f, "and out of it when FILTER is full");
+	}
+}
+
+static void testEffects() {
+	for (int e = CHORUS; e < NUM_EFFECTS; e++) {
+		const std::string name = effectName(e);
+		for (int k = 0; k < NUM_VOICES; k++) {
+			const std::string voice = voiceName(k);
+			Settings clean;
+			clean.decay = 0.6f;
+			clean.level = 1.f;
+			Settings wet = clean;
+			wet.effect = e;
+			wet.rust = 1.f;
+			std::vector<float> a = hit(k, clean, 1.5f), b = hit(k, wet, 1.5f);
+			check(finite(b), voice + ", " + name + " at full: finite");
+			check(peak(b) <= 1.34f * std::max(peak(a), levelVolts(1.f)), voice + ", " + name + string_f(" at full: within the voice's level (%.2f V against %.2f)", peak(b), peak(a)));
+			double diff = 0, all = 0;
+			for (size_t i = 0; i < 9600; i++) { diff += (double) (a[i] - b[i]) * (a[i] - b[i]); all += (double) a[i] * a[i]; }
+			check(diff > 0.02 * all, voice + ", " + name + string_f(" at full: it is heard (%.3f of the sound has changed)", (float) std::sqrt(diff / all)));
+			check(rms(b, 0.f, 0.3f) > 0.4f * rms(a, 0.f, 0.3f), voice + ", " + name + string_f(" at full: the voice is not lost (%.3f against %.3f)", rms(b, 0.f, 0.3f), rms(a, 0.f, 0.3f)));
+			// a little of it is a little
+			Settings some = clean;
+			some.effect = e;
+			some.rust = 0.05f;
+			std::vector<float> c = hit(k, some, 1.5f);
+			double small = 0;
+			for (size_t i = 0; i < 9600; i++) small += (double) (a[i] - c[i]) * (a[i] - c[i]);
+			check(small < 0.05 * diff + 1e-9, voice + ", " + name + ": a little of it changes little");
+		}
+		// Hits match: the sweep starts again at each, and nothing is left over from the last.
+		{
+			Settings s;
+			s.effect = e;
+			s.rust = 0.8f;
+			Voice v = make(KICK);
+			v.trigger(1.f, s);
+			std::vector<float> first = run(v, s, 1.5f);
+			check(!v.sounding(), name + ": a kick through it is over within a second and a half");
+			v.trigger(1.f, s);
+			check(same(run(v, s, 1.5f), first), name + ": the next hit is the same as the first");
+		}
+		// It rings on a moment after the hit is over, and then stops for good.
+		{
+			Settings s;
+			s.effect = e;
+			s.rust = 1.f;
+			s.decay = 0.f;
+			Settings dry = s;
+			dry.rust = 0.f;
+			const float plain = lasts(hit(HAT, dry, 1.f)), with = lasts(hit(HAT, s, 1.f));
+			check(with >= plain && with <= plain + Damage::tail(e) + 2.f / SR, name + string_f(": it rings on no longer than a tenth of a second (%.3f s against %.3f)", with, plain));
+		}
+	}
+	// The three are three different sounds.
+	{
+		std::vector<float> out[NUM_EFFECTS];
+		for (int e = 0; e < NUM_EFFECTS; e++) {
+			Settings s;
+			s.effect = e;
+			s.rust = 0.7f;
+			out[e] = hit(METAL, s, 0.5f);
+		}
+		bool differ = true;
+		for (int a = 0; a < NUM_EFFECTS; a++)
+			for (int b = a + 1; b < NUM_EFFECTS; b++)
+				differ = differ && !same(out[a], out[b]);
+		check(differ, "rust, chorus, flange and phase are four different sounds");
+	}
+	// The flanger's sweep: its notches move. A steady tone through it changes level as the delay sweeps.
+	{
+		Settings s;
+		s.own = false;
+		s.hold = true;
+		s.effect = FLANGE;
+		s.rust = 1.f;
+		Voice v = make(KICK);
+		v.trigger(1.f, s);
+		std::vector<float> out((size_t) SR);
+		Feed f;
+		f.plugged = f.gate = true;
+		for (size_t i = 0; i < out.size(); i++) {
+			f.in = 0.3f * std::sin(6.2831853f * 1000.f * i / SR);
+			out[i] = v.process(s, SR, f);
+		}
+		float low = 1e9f, high = 0.f;
+		for (float from = 0.05f; from < 0.9f; from += 0.02f) {
+			float r = rms(out, from, from + 0.02f);
+			low = std::min(low, r);
+			high = std::max(high, r);
+		}
+		check(high > 2.f * low, string_f("the flanger's notches sweep through a steady tone (%.3f to %.3f)", low, high));
+	}
+	// Nothing runs away at other rates, or with everything at once.
+	for (float sr : {22050.f, 44100.f, 96000.f, 192000.f, 768000.f})
+		for (int e = CHORUS; e < NUM_EFFECTS; e++) {
+			Settings s;
+			s.effect = e;
+			s.rust = 1.f;
+			s.drive = 1.f;
+			s.filter = 0.4f;
+			s.click = 1.f;
+			s.fm = 1.f;
+			s.hold = true;
+			Voice v = make(HAT);
+			v.trigger(1.f, s);
+			Feed f;
+			f.gate = f.plugged = true;
+			std::vector<float> out((size_t) (0.3f * sr));
+			for (size_t i = 0; i < out.size(); i++) {
+				f.in = f.bend = (i % 97) / 48.5f - 1.f;
+				out[i] = v.process(s, sr, f);
+			}
+			check(finite(out) && peak(out) < 3.f * levelVolts(1.f), string_f("%s with everything on at %.0f Hz stays finite and in bounds (%.2f V)", effectName(e), sr, peak(out)));
+		}
+}
+
+static void testLanes() {
+	Sequencer q;
+	bool plain = true;
+	for (int k = 0; k < NUM_VOICES; k++)
+		plain = plain && q.length[k] == NUM_STEPS && q.divide[k] == 1 && q.laneStep[k] == -1;
+	check(plain && q.count == -1, "a new sequencer's lanes all go round the eight steps, on every clock");
+	// as they are, every lane is where the pattern is
+	for (int k = 0; k < NUM_VOICES; k++)
+		q.on[0][k][(3 * k + 1) % NUM_STEPS] = true;
+	bool together = true;
+	for (int n = 0; n < 100; n++) {
+		unsigned plays = q.clock();
+		for (int k = 0; k < NUM_VOICES; k++)
+			together = together && q.laneStep[k] == q.step && (((plays >> k) & 1u) != 0) == (q.step == (3 * k + 1) % NUM_STEPS);
+	}
+	check(together, "and each lane's step is the pattern's");
+
+	// Lengths of 3, 5 and 8 drift apart and meet again after 120 steps.
+	Sequencer r;
+	r.setLength(KICK, 3);
+	r.setLength(SNARE, 5);
+	for (int k = 0; k < 3; k++)
+		r.on[0][k][0] = true;
+	std::vector<int> met;
+	int kicks = 0, snares = 0, hats = 0;
+	for (int n = 0; n < 241; n++) {
+		unsigned plays = r.clock();
+		kicks += plays & 1u;
+		snares += (plays >> 1) & 1u;
+		hats += (plays >> 2) & 1u;
+		if ((plays & 7u) == 7u)
+			met.push_back(n);
+	}
+	check(met.size() == 3 && met[0] == 0 && met[1] == 120 && met[2] == 240, "lanes of 3, 5 and 8 steps meet again after 120");
+	check(kicks == 81 && snares == 49 && hats == 31, string_f("each has gone round by its own length (%d, %d, %d hits)", kicks, snares, hats));
+	// the steps past a lane's length are kept
+	Sequencer kept;
+	kept.on[0][KICK][6] = true;
+	kept.setLength(KICK, 4);
+	bool played = false;
+	for (int n = 0; n < 32; n++)
+		played = played || (kept.clock() & 1u);
+	check(!played && kept.on[0][KICK][6], "a step past a lane's length is not played, and is kept");
+	kept.setLength(KICK, 8);
+	played = false;
+	for (int n = 0; n < 8; n++)
+		played = played || (kept.clock() & 1u);
+	check(played, "and plays again when the lane is its full length");
+
+	// A division: the lane takes every fourth clock.
+	Sequencer d;
+	d.setDivide(KICK, 4);
+	d.on[0][KICK][1] = true;
+	d.on[0][HAT][0] = true;
+	std::vector<int> kickAt, steps;
+	int hatHits = 0;
+	for (int n = 0; n < 64; n++) {
+		unsigned plays = d.clock();
+		if (plays & 1u)
+			kickAt.push_back(n);
+		hatHits += (plays >> HAT) & 1u;
+		steps.push_back(d.laneStep[KICK]);
+	}
+	check(kickAt.size() == 2 && kickAt[0] == 4 && kickAt[1] == 36, "a lane dividing by four plays its second step on the fifth clock, and again 32 on");
+	check(steps[0] == 0 && steps[3] == 0 && steps[4] == 1 && steps[7] == 1 && steps[31] == 7 && steps[32] == 0, "it stays on each step for four clocks");
+	check(hatHits == 8, "while the other lanes go round eight times");
+	// division and length together
+	Sequencer both;
+	both.setDivide(SNARE, 2);
+	both.setLength(SNARE, 3);
+	both.on[0][SNARE][2] = true;
+	std::vector<int> at;
+	for (int n = 0; n < 18; n++)
+		if (both.clock() & 2u)
+			at.push_back(n);
+	check(at.size() == 3 && at[0] == 4 && at[1] == 10 && at[2] == 16, "a lane of three steps dividing by two comes round every six clocks");
+
+	// A restart brings every lane back to its first step.
+	both.restart();
+	bool back = both.count == -1;
+	for (int k = 0; k < NUM_VOICES; k++)
+		back = back && both.laneStep[k] == -1;
+	both.on[0][SNARE][0] = true;
+	check(back && (both.clock() & 2u) && both.laneStep[SNARE] == 0, "a restart brings every lane back to its first step");
+
+	// The limits.
+	Sequencer lim;
+	lim.setLength(KICK, 0);
+	lim.setLength(SNARE, 99);
+	lim.setDivide(HAT, 0);
+	lim.setDivide(METAL, 99);
+	lim.setLength(-1, 3);
+	lim.setDivide(NUM_VOICES, 3);
+	check(lim.length[KICK] == 1 && lim.length[SNARE] == NUM_STEPS && lim.divide[HAT] == 1 && lim.divide[METAL] == Sequencer::MOST_DIVIDE, "lengths are held to 1 to 8 and divisions to 1 to 4");
+	lim.on[0][KICK][0] = true;
+	int ones = 0;
+	for (int n = 0; n < 16; n++)
+		ones += lim.clock() & 1u;
+	check(ones == 16, "a lane of one step plays it on every clock");
+	// Whatever the lanes are set to, the count comes round where every lane is at its start.
+	bool whole = Sequencer::ROUND % NUM_STEPS == 0;
+	for (int by = 1; by <= Sequencer::MOST_DIVIDE; by++)
+		for (int len = 1; len <= NUM_STEPS; len++)
+			whole = whole && Sequencer::ROUND % (by * len) == 0;
+	check(whole, "the count of clocks comes round only where every lane is at its start");
+	Sequencer far;
+	far.setLength(KICK, 7);
+	far.setDivide(KICK, 3);
+	for (int n = 0; n < Sequencer::ROUND; n++)
+		far.clock();
+	check(far.count == Sequencer::ROUND - 1 && far.step == NUM_STEPS - 1, "after a whole round the count is at its end");
+	far.clock();
+	check(far.count == 0 && far.step == 0 && far.laneStep[KICK] == 0, "and then at its start, every lane with it");
+
+	// In a chain a lane with a place of its own reads it from whichever pattern is playing.
+	Sequencer c;
+	c.setChain(true);
+	c.setDivide(KICK, 4);
+	c.on[0][KICK][1] = true; // clocks 4 to 7: pattern 1 is playing
+	c.on[1][KICK][2] = true; // clocks 8 to 11: pattern 2
+	c.on[0][KICK][3] = true; // clocks 12 to 15: pattern 2 is playing, so this is not read
+	std::vector<int> chained;
+	for (int n = 0; n < 32; n++)
+		if (c.clock() & 1u)
+			chained.push_back(n);
+	check(chained.size() == 2 && chained[0] == 4 && chained[1] == 8, "in a chain a divided lane reads its step from the pattern playing");
+}
+
+static void testRecord() {
+	// A hit on time is put on the step playing.
+	Sequencer q;
+	for (int n = 0; n < 3; n++)
+		q.clock(); // step 2
+	check(q.record(SNARE, false) == 2 && q.on[0][SNARE][2] && !q.skipNext[SNARE], "a hit just after a step is put on that step");
+	check(!(q.clock() & 2u), "and the next step plays as it was");
+	// A hit late in the step is put on the next, which does not then play it again.
+	check(q.record(KICK, true) == 4 && q.on[0][KICK][4] && q.skipNext[KICK], "a hit more than halfway to the next step is put on the next");
+	check(!(q.clock() & 1u) && !q.skipNext[KICK], "which does not play it a second time");
+	for (int n = 0; n < 7; n++)
+		q.clock();
+	check(q.clock() & 1u, "but does the next time round");
+	// only ever added
+	q.on[0][HAT][5] = true;
+	check(q.record(HAT, false) == 4, "a hit is put where the pattern is");
+	check(q.on[0][HAT][5] && q.on[0][HAT][4], "and takes no step off");
+	// At the end of the pattern the next step is the first.
+	Sequencer e;
+	for (int n = 0; n < 8; n++)
+		e.clock();
+	check(e.record(METAL, true) == 0 && e.on[0][METAL][0], "late on the last step, it is put on the first");
+	// Before the first clock it is put on the first step, which does not play it again.
+	Sequencer b;
+	check(b.record(KICK, false) == 0 && b.on[0][KICK][0] && b.skipNext[KICK], "before the first clock it is put on the first step");
+	check(!(b.clock() & 1u), "which does not play it again");
+	// A restart forgets the step to be left out.
+	Sequencer f;
+	f.clock();
+	f.record(KICK, true);
+	f.restart();
+	f.on[0][KICK][0] = true;
+	check(f.clock() & 1u, "a restart forgets the step that was to be left out");
+
+	// A lane with a length of its own: the step after its last is its first.
+	Sequencer l;
+	l.setLength(HAT, 3);
+	for (int n = 0; n < 3; n++)
+		l.clock(); // lane step 2
+	check(l.record(HAT, true) == 0 && l.on[0][HAT][0] && !l.on[0][HAT][3], "in a lane of three steps, late on the third goes to the first");
+	// A divided lane: its steps are longer, and the nearest is found over the whole of one.
+	Sequencer d;
+	d.setDivide(SNARE, 2);
+	d.clock(); // count 0: the lane's step 0 begins
+	check(d.record(SNARE, false) == 0 && d.record(SNARE, true) == 0 && !d.skipNext[SNARE], "in a lane dividing by two, the first clock of a step belongs to it");
+	d.clock(); // count 1: its second half
+	check(d.record(SNARE, false) == 1 && d.skipNext[SNARE], "and its second clock belongs to the next");
+	check(!(d.clock() & 2u), "which then does not play it again");
+	Sequencer t;
+	t.setDivide(KICK, 4);
+	int got[8];
+	for (int n = 0; n < 4; n++) {
+		t.clock();
+		got[2 * n] = t.record(KICK, false);
+		got[2 * n + 1] = t.record(KICK, true);
+	}
+	check(got[0] == 0 && got[1] == 0 && got[2] == 0 && got[3] == 0 && got[4] == 1 && got[5] == 1 && got[6] == 1 && got[7] == 1,
+	      "in a lane dividing by four, the first two clocks of a step belong to it and the last two to the next");
+
+	// In a chain it goes into the pattern playing; late on a pattern's last step, into the one about to play.
+	Sequencer c;
+	c.setChain(true);
+	for (int n = 0; n < 10; n++)
+		c.clock(); // pattern 2, step 1
+	check(c.record(KICK, false) == 1 && c.on[1][KICK][1] && !c.on[0][KICK][1], "in a chain a hit goes into the pattern playing");
+	for (int n = 0; n < 6; n++)
+		c.clock(); // pattern 2, step 7
+	check(c.upcoming() == 2 && c.record(HAT, true) == 0 && c.on[2][HAT][0] && !c.on[1][HAT][0], "late on a pattern's last step, into the one about to play");
+	// A pattern waiting its turn: a late hit goes into it if it starts at the next step.
+	Sequencer w;
+	w.clock();
+	w.choose(3);
+	check(w.upcoming() == 3 || w.pattern == 3, "a pattern chosen is the one the next clock plays");
+	Sequencer ww;
+	ww.waitForEnd = true;
+	ww.clock();
+	ww.clock();
+	ww.choose(2);
+	check(ww.queued == 2 && ww.upcoming() == 0, "unless it is waiting for this one to end");
+	for (int n = 0; n < 6; n++)
+		ww.clock();
+	check(ww.upcoming() == 2, "which it is about to on the last step");
+	check(q.record(-1, false) == -1 && q.record(NUM_VOICES, true) == -1, "a lane that is not there records nothing");
+
+	// Which step is nearer, as the swing shares the time out.
+	check(!nearerNext(0.3f, 0.f, true, 0.f), "with no tempo known, a hit belongs to the step playing");
+	check(!nearerNext(0.049f, 0.1f, true, 0.f) && nearerNext(0.051f, 0.1f, true, 0.f) && !nearerNext(0.049f, 0.1f, false, 0.f) && nearerNext(0.051f, 0.1f, false, 0.f),
+	      "with even steps, halfway is half a step");
+	check(!nearerNext(0.074f, 0.1f, true, 1.f) && nearerNext(0.076f, 0.1f, true, 1.f), "at full swing the first step of a pair is long: halfway is three quarters of an even step");
+	check(!nearerNext(0.024f, 0.1f, false, 1.f) && nearerNext(0.026f, 0.1f, false, 1.f), "and the second is short: halfway is a quarter");
+}
+
+
 static void loudness() {
 	std::printf("\n%-6s %-22s %7s %7s\n", "voice", "settings", "peak V", "RMS V");
 	for (int k = 0; k < NUM_VOICES; k++) {
@@ -1244,6 +2061,15 @@ int main(int argc, char** argv) {
 	testChain();
 	testSwing();
 	testExtremes();
+	testAtRest();
+	testHold();
+	testChoke();
+	testIn();
+	testFm();
+	testFilterAndClick();
+	testEffects();
+	testLanes();
+	testRecord();
 	if (argc > 1 && std::strcmp(argv[1], "-v") == 0)
 		loudness();
 	std::printf("%d checks, %d failed\n", checks, failures);

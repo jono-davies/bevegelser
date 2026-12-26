@@ -167,7 +167,7 @@ Every voice also has:
 | TUNE | Two octaves either way. On the hat, tuning down makes the noise coarse and pitched |
 | DECAY | How long the hit rings, from a tick to several seconds |
 | DRIVE | A lopsided overdrive after the envelope, so the tail cleans up as it dies away |
-| RUST | Holds the sound to a low sample rate (32 kHz down to about 350 Hz) and a few bits (14 down to 5), with nothing smoothing the steps |
+| RUST | Holds the sound to a low sample rate (32 kHz down to about 350 Hz) and a few bits (14 down to 5), with nothing smoothing the steps. Right-click the knob to make it a chorus, a flanger or a phaser instead (see below) |
 | LEVEL | The voice's loudness, in the mix and at its own output |
 | PAN | Where the voice sits in the stereo mix. A new module has them spread a little, as a kit is seen from the front: kick in the middle, snare just right of it, hat to the right, metal to the left |
 | SOLO | With any solo on, only the soloed voices are heard, at the mix and at their own outputs. The others keep playing underneath, so they come back mid-hit |
@@ -184,7 +184,26 @@ Each voice also has a random loop, in the third column of its knobs, which makes
 
 The loops count hits, not time, so a loop as long as the number of hits in a bar repeats with the bar. A trigger at RESET (with the sequencer's jacks) sends every voice's loop back to its first step. The patterns are saved with the patch.
 
-Jacks, per voice: TRIG, ACC (0 to 10 V, read at each hit: how hard it lands, which sets both its loudness and how hard it meets the overdrive; full with nothing plugged in), CV for TUNE (1 V/oct), DECAY and the first of the voice's own controls (10 V covers the whole knob), and two outputs on the plate at the bottom of its column. OUT is the voice alone (mono); plugging in takes it out of the mix. TRIG sends a 10 V pulse of a millisecond each time the voice is hit, whether by its TRIG jack, the sequencer or its button, and only for hits that sound: SKIP, the mutes and MISFIRE (its late and doubled hits included) have all had their say. So it carries the pattern as it is actually played, for driving other modules. A voice silenced by another's solo still sends its triggers. The HIT button plays the voice by hand and lights with each hit.
+The fourth column of a voice's knobs is what bends it, filters it and holds it. Each of these does nothing where a new module has it.
+
+| Control | What it does |
+|---|---|
+| FM | How hard the voice to the left bends this one, at audio rate, the way one operator of an FM synth bends another: it pushes the voice's oscillators forward and back, up to two cycles either way at full, which fills the sound with new partials and leaves its pitch where it was. The knob moves slowly at first, so the first quarter is a roughening and the top half is a different instrument. The kick, with nothing to its left, is bent by the metal. The neighbour is heard after its envelope and before its DRIVE, so the bending dies away as the neighbour does, and a neighbour with its LEVEL at zero still bends. It is the oscillators that are bent: the snare's noise and the hat's noise are left as they are |
+| CUTOFF | A low-pass filter on the voice, a little resonant, after its envelope and before its DRIVE. The knob is where it rests, from 60 Hz up; at the top the filter is out of the path |
+| CLICK | How far each hit throws that filter open, up to the top, and how long it takes to fall back: 5 ms for a small click, 150 ms at full. A harder hit (by ACC) opens it further. With CUTOFF low, every hit is a bright click on a dark body. It does nothing while CUTOFF is at the top |
+| HOLD | On, the voice sounds for as long as its TRIG jack or HIT button is held, and dies away by DECAY when let go. A short trigger still plays a plain hit. The sequencer's steps are short and are never held |
+
+What is held is the voice after its attack. The kick's pitch has dropped and it stays at the bottom: a sine or square at the pitch TUNE says, so with a keyboard's pitch at its TUNE jack and its gate at TRIG it is a bass voice. The snare's noise goes on after its drum body has rung once. The hat stays open and closes when let go. The metal's two pairs go on ringing against each other. A held voice still goes through DRIVE, RUST, the faults and DUCK. It draws on the sag's supply once, at its start, and its TRIG output sends one pulse.
+
+RUST's knob can be something else. Right-click it, or use the voice's entry in the module's menu, to choose RUST, CHORUS (two short delays wandering a few milliseconds apart), FLANGE (one very short delay, swept and fed back on itself) or PHASE (four all-pass stages, swept and fed back). The knob is then how much, and its name on the panel changes, in red. Each sweeps slowly and starts its sweep again at every hit, so hits match. A voice has one of the four at a time, and the random loop's RUST setting pushes whichever is chosen.
+
+Jacks, per voice: TRIG, ACC (0 to 10 V, read at each hit: how hard it lands, which sets both its loudness and how hard it meets the overdrive; full with nothing plugged in), CHOKE, CV for TUNE (1 V/oct), DECAY and the first of the voice's own controls (10 V covers the whole knob), IN, and three outputs on the plate at the bottom of its column.
+
+A trigger at CHOKE shuts the voice within 5 ms, whatever its DECAY, without starting a new hit: a long open hat shut by a pedal, or a held voice cut dead. Patched from another voice's TRIG output, one voice silences another. It shuts what is already ringing; a hit that arrives together with the choke still plays.
+
+IN takes a sound from outside and puts it through the voice. It joins the voice's own sound ahead of the envelope, so nothing is heard until the voice is hit, and then it meets everything the voice has: CUTOFF and CLICK, DRIVE, RUST and the faults. On the snare it goes through the same band as the noise, so TONE tunes it; on the hat through the high-pass, so FILTER and RESO shape it. 5 V is as loud as the voice's own sound. Right-click the jack to leave the voice's own sound out while a cable is there: the voice is then a drum-shaped burst of whatever is patched in, and with HOLD on it is a gate that sags and drops out.
+
+Of the outputs, OUT is the voice alone (mono); plugging in takes it out of the mix. TRIG sends a 10 V pulse of a millisecond each time the voice is hit, whether by its TRIG jack, the sequencer or its button, and only for hits that sound: SKIP, the mutes and MISFIRE (its late and doubled hits included) have all had their say. So it carries the pattern as it is actually played, for driving other modules. A voice silenced by another's solo still sends its triggers. RND is the random loop as a voltage: the number the loop drew for the last hit that sounded, -5 to 5 V, whatever RANDOM is set to. It steps at each hit and comes round with the loop, for moving something outside in step with the voice. The HIT button plays the voice by hand and lights with each hit.
 
 The mix carries every voice whose own output is not in use, so a voice can be taken out for separate treatment. Plug into L/MONO alone for the mix in mono; with R plugged in as well it is in stereo and the PAN knobs apply. FILTER and WIDTH are a band-pass filter on the mix, before the overload. FILTER is the middle of the band, 20 Hz to about 20 kHz; the CV jack beside it is 1 V/oct. WIDTH is how much either side of that is let through, from half an octave to everything: at full, which is where a new module has it, the filter is off. Its CV jack adds to the knob (10 V is its whole range), so with the knob at full a negative voltage brings the filter in. The band grows resonant as it narrows, and its level is brought back so the middle of the band comes out about as loud as it went in. The voices' own outputs are not filtered.
 
@@ -216,6 +235,7 @@ On the left of the panel: four patterns of eight steps, with a lane of eight but
 | RUN | Starts and stops the sequencer. It is dim while running with its clock stopped |
 | RATE | Divides or multiplies the clock, from one step every 16 clocks to 16 steps per clock. Its setting, with the CV added, is written above it |
 | SWING | Holds back every second step (2, 4, 6 and 8), counted as drum machines count it: 50% is even, about 66% is a triplet feel, 75% is half a step late. The delay is a share of the time between the clock's steps, so it follows the tempo and the RATE. Triggers at the TRIG jacks are not swung |
+| REC | On, while the sequencer runs, hits played by hand are kept: a press of a voice's HIT button, or a trigger at its TRIG jack, sets the nearest step of the pattern playing, and is heard as it is played. A hit up to halfway to the next step belongs to the step playing, and after that to the next one, which then does not play it a second time. With SWING on, halfway moves with the swung steps. Steps are only added; taking one off is a press of its button. The light is dim while the sequencer is stopped, when nothing is taken down |
 
 | Jack | What it does |
 |---|---|
@@ -227,9 +247,18 @@ On the left of the panel: four patterns of eight steps, with a lane of eight but
 | PATTERN | Chooses a pattern by voltage: 0 to 10 V in four equal parts, so under 2.5 V is the first and 7.5 V or more the fourth. While plugged in, it decides |
 | MUTE (one per voice) | While high, the sequencer's steps for that voice are left out. Its lane dims. The voice's own TRIG jack and HIT button still play it |
 
-A newly chosen pattern takes over at the next step, carrying on from the same place in the bar; the module's menu can make it wait until the pattern playing ends, and then the waiting pattern's button is red. The menu also has Copy this pattern to and Clear this pattern. Rack's Randomize fills the pattern on show.
+A newly chosen pattern takes over at the next step, carrying on from the same place in the bar; the module's menu can make it wait until the pattern playing ends, and then the waiting pattern's button is red. The menu also has Copy this pattern to and Clear this pattern, and an entry for each voice with its lane's settings, what its RUST knob is and what its IN does. Rack's Randomize fills the pattern on show.
 
-The voices' TRIG jacks work alongside the sequencer, so triggers from elsewhere can be added to a pattern or used instead of it. Sequenced hits go through the random loops, SKIP and ACC like any other hit. The patterns are saved with the patch.
+Each lane can go round on its own. Right-click a lane's name, at the left of its buttons, for two settings:
+
+| Setting | What it does |
+|---|---|
+| Length | 1 to 8 steps. The lane comes round after that many while the others carry on, so the lanes drift against each other and meet again: lanes of three, five and eight steps meet every 120. The steps past a lane's length are kept, and shown faint |
+| Takes | Every step, or every second, third or fourth. A kick lane taking every fourth step makes its eight steps a pattern four times as long, under hats that go round four times |
+
+A lane with either set has its settings written under its name in red (1-5 for a length of five, /2 for every second step), and each lane's red light shows its own place. RESET brings every lane back to its first step. Such a lane keeps its own place whichever pattern is playing, so in a chain it reads its next step from the pattern the chain has reached. REC puts a hit on the lane's own nearest step.
+
+The voices' TRIG jacks work alongside the sequencer, so triggers from elsewhere can be added to a pattern or used instead of it. Sequenced hits go through the random loops, SKIP and ACC like any other hit. The patterns, and each lane's length and division, are saved with the patch.
 
 ## Resonans: a resonator that plays in tune
 

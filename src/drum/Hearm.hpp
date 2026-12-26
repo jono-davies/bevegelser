@@ -24,6 +24,10 @@ const char* voiceName(int kind);
 //   metal  RATIO  second oscillator's multiple  FM     how hard it bends the first   RING  ring modulation
 const char* controlName(int kind, int control); // control 0 to 2
 
+// What the RUST knob is: rust, or one of three swept effects in its place.
+enum Effect { RUSTS, CHORUS, FLANGE, PHASE, NUM_EFFECTS };
+const char* effectName(int effect);
+
 struct Settings {
 	float tune = 0.f;   // volts (1 V/oct) from the voice's own base pitch
 	float decay = 0.5f; // 0 to 1
@@ -31,6 +35,21 @@ struct Settings {
 	float drive = 0.f;  // 0 to 1; 0 is clean
 	float rust = 0.f;   // 0 to 1; 0 is clean
 	float level = 0.8f; // 0 to 1
+	// Each of these does nothing where it rests here, and the voice then sounds as it always did.
+	float fm = 0.f;     // 0 to 1: how far a neighbour's sound bends the voice's oscillators (see fmCycles)
+	float filter = 1.f; // 0 to 1: where the voice's low-pass rests; 1 is out of the path
+	float click = 0.f;  // 0 to 1: how far each hit throws that filter open
+	int effect = RUSTS; // what the RUST knob is
+	bool hold = false;  // the voice sounds for as long as its trigger is high
+	bool own = true;    // its own sound is heard; false leaves only what comes in from outside
+};
+
+// What reaches a voice from outside it, sample by sample.
+struct Feed {
+	float in = 0.f;       // a sound from outside, with +-1 as loud as the voice's own
+	bool plugged = false; // there is one
+	float bend = 0.f;     // a neighbour's sound, around +-1, for FM
+	bool gate = false;    // the trigger that started the hit is still high
 };
 
 // The pitch each voice plays with TUNE at rest (for the hat, the lowest of its six squares).
@@ -46,6 +65,14 @@ float metalRatio(float ratio);
 float rustRate(float rust);
 float rustBits(float rust);
 float levelVolts(float level);      // the peak of a clean, full-accent hit
+float voiceFilterHz(float filter);  // 0 to 1: 60 Hz to 20 kHz
+float clickSeconds(float click);    // the time the filter takes to come 90% of the way back to rest
+const float CHOKE_SECONDS = 0.005f; // a choked voice is silent after this
+// FM: how far a neighbour at +-1 pushes the voice's oscillators round, in cycles
+// either way. It moves their phase, as an FM synth's operator moves another's,
+// so its strength does not depend on how the two pitches lie, and the voice
+// keeps its own pitch. 0 to 1 gives 0 to 2 cycles, slowly at first.
+float fmCycles(float fm);
 
 struct Rng {
 	uint32_t s = 0x9e3779b9u;
@@ -69,9 +96,29 @@ struct Svf {
 // The damage at the end of each voice. Signals here are around +-1.
 struct Damage {
 	float hold = 0.f, phase = 1.f;
-	void reset() { hold = 0.f; phase = 1.f; }
+	// The effects that can stand in RUST's place share a delay line and four
+	// all-pass stages. Each is swept, and the sweep starts again at each hit.
+	static const int LINE = 8192;
+	static const int EVERY = 16; // the sweep is worked out this often, and ramped between
+	float line[LINE] = {};
+	int at = 0;
+	bool used = false;        // something has been through them since they were last cleared
+	float sweep = 0.f;        // seconds since the hit
+	int count = 0;
+	float tap[2] = {}, tapStep[2] = {}; // the delays, in samples, and how they move each sample
+	float turn = 0.f, turnStep = 0.f;   // the all-pass stages' coefficient
+	float was[4] = {}, gave[4] = {};    // their last input and output
+	float fed = 0.f;                    // what is fed back
+
+	void reset();
+	void restart() { sweep = 0.f; count = 0; }
 	static float overdrive(float x, float drive);
-	float process(float x, float drive, float rust, float sampleRate);
+	float process(float x, float drive, float rust, float sampleRate, int effect = RUSTS);
+	// Seconds an effect goes on sounding after what fed it has stopped.
+	static float tail(int effect) { return effect == RUSTS ? 0.f : 0.1f; }
+
+private:
+	float read(float samples) const;
 };
 
 struct Voice {
@@ -88,19 +135,35 @@ struct Voice {
 	float phase[8] = {};
 	float held = 0.f, holdPhase = 0.f; // hat: the clocked noise
 	Svf filter, filter2;   // snare: the two in a row; hat: the first alone
+	Svf inFilter, inFilter2; // snare: the same pair again for a sound from outside, so NOISE does not set its level
 	Damage damage;
 	// the decay's per-sample factor, worked out again only when it changes
 	float setDecay = -1.f, setRate = -1.f, fall = 0.f;
+	// HOLD and CHOKE
+	bool holding = false;  // kept up for as long as the trigger that started it is high
+	bool choking = false;  // being shut
+	float shut = 0.f, shutRate = -1.f;
+	// FILTER and CLICK: a low-pass that each hit throws open
+	Svf clickFilter;
+	bool filtering = false;
+	float clickEnv = 0.f;  // 1 at the hit, falling to 0
+	float clickFall = 0.f, setClick = -1.f, clickRate = -1.f;
+	int clickCount = 0;
+	float raw = 0.f;       // the last sample as it went into the damage: what a neighbour's FM hears
+	float tail = 0.f;      // seconds an effect still has to ring after the hit is over
 
 	void reset();
 	// `accent` 0 to 1 scales the hit: its loudness, and how hard it meets the overdrive.
 	void trigger(float accent, const Settings& s);
-	bool sounding() const { return rising || env > 0.f; }
+	// Shuts the voice in CHOKE_SECONDS, whatever its decay.
+	void choke();
+	bool sounding() const { return rising || env > 0.f || tail > 0.f; }
 	// One sample, in volts.
-	float process(const Settings& s, float sampleRate);
+	float process(const Settings& s, float sampleRate, const Feed& f);
+	float process(const Settings& s, float sampleRate) { return process(s, sampleRate, Feed()); }
 
 private:
-	float source(const Settings& s, float sampleRate); // with the hit's envelope already applied
+	float source(const Settings& s, float sampleRate, const Feed& f); // with the hit's envelope already applied
 };
 
 // ---------------------------------------------------------------- the random loop
@@ -232,8 +295,34 @@ struct Sequencer {
 	bool waitForEnd = false; // a newly chosen pattern starts when this one ends, not at the next step
 	bool chain = false;      // the four play in turn; choosing a pattern then only puts it on show
 	int view = 0;            // in a chain, the pattern on show
+	// Each lane can go round fewer than the eight steps, and can take only
+	// every second, third or fourth clock. A lane then keeps a place of its
+	// own, read from whichever pattern is playing.
+	static const int ROUND = 10080; // every lane, whatever its length and division, is back at its start after this many clocks
+	static const int MOST_DIVIDE = 4;
+	int count = -1;                 // clocks since the restart, round ROUND; -1 before the first
+	int length[NUM_VOICES];         // 1 to NUM_STEPS
+	int divide[NUM_VOICES];         // 1 to MOST_DIVIDE
+	int laneStep[NUM_VOICES];       // the step each lane last took; -1 before its first
+	bool skipNext[NUM_VOICES];      // a hit played by hand, and heard, was put on the lane's next step
 
-	Sequencer() { clearAll(); }
+	Sequencer() {
+		clearAll();
+		for (int k = 0; k < NUM_VOICES; k++) {
+			length[k] = NUM_STEPS;
+			divide[k] = 1;
+			laneStep[k] = -1;
+			skipNext[k] = false;
+		}
+	}
+	void setLength(int lane, int steps);
+	void setDivide(int lane, int by);
+	// The pattern the next clock will play.
+	int upcoming() const;
+	// REC: a hit played by hand on `lane` is put on the lane's nearest step.
+	// `later` says the hit came more than halfway from the last clock to the
+	// next. Returns the step set.
+	int record(int lane, bool later);
 	void clearAll();
 	void clear(int p);
 	void copy(int from, int to);
@@ -257,6 +346,10 @@ struct Sequencer {
 // `amount` 0 to 1: at 0 the steps fall evenly; at 1 the second of each pair
 // comes half a step late, three quarters of the way through the pair.
 float swingPercent(float amount); // where the second step of a pair falls, as drum machines count it: 50 to 75
+// For REC: whether a hit `since` seconds after a step is nearer the step that
+// follows. `period` is the clock's even step; `first` says the step just
+// played is the first of its pair, so the swung one follows it.
+bool nearerNext(float since, float period, bool first, float amount);
 
 struct Swing {
 	float since = 0.f;      // seconds since the clock's last step

@@ -29,6 +29,12 @@ float wrap(float phase) {
 	return phase - std::floor(phase);
 }
 
+// Bends over smoothly and never passes 1: what keeps a fed-back effect from running away.
+float soft(float x) {
+	x = x < -3.f ? -3.f : (x > 3.f ? 3.f : x);
+	return x * (27.f + x * x) / (27.f + 9.f * x * x);
+}
+
 // Smooths the corners of a square so it does not alias.
 float blep(float t, float dt) {
 	if (t < dt) {
@@ -132,12 +138,100 @@ float Damage::overdrive(float x, float drive) {
 	return x + wet * (shaped - x);
 }
 
-float Damage::process(float x, float drive, float rust, float sampleRate) {
+void Damage::reset() {
+	hold = 0.f;
+	phase = 1.f;
+	if (!used)
+		return;
+	used = false;
+	for (float& v : line)
+		v = 0.f;
+	for (int i = 0; i < 4; i++)
+		was[i] = gave[i] = 0.f;
+	fed = 0.f;
+	at = 0;
+}
+
+float Damage::read(float samples) const {
+	float back = std::min(std::max(samples, 1.f), (float) (LINE - 2));
+	int whole = (int) back;
+	float part = back - whole;
+	const float a = line[(at - whole) & (LINE - 1)], b = line[(at - whole - 1) & (LINE - 1)];
+	return a + part * (b - a);
+}
+
+const char* effectName(int effect) {
+	static const char* const names[NUM_EFFECTS] = {"Rust", "Chorus", "Flange", "Phase"};
+	return effect >= 0 && effect < NUM_EFFECTS ? names[effect] : "";
+}
+
+float Damage::process(float x, float drive, float rust, float sampleRate, int effect) {
 	x = overdrive(x, drive);
 	if (rust <= 0.f) {
 		phase = 1.f;
 		hold = x;
 		return x;
+	}
+	if (effect != RUSTS) {
+		const float a = clamp01(rust);
+		// Where the sweep has got to. Worked out every so often and ramped
+		// between, so that nothing steps.
+		if (count <= 0) {
+			float want[2] = {tap[0], tap[1]}, wantTurn = turn;
+			if (effect == CHORUS) {
+				// two short delays wandering a few milliseconds apart
+				want[0] = (0.012f + 0.004f * a * std::sin(TWO_PI * 0.8f * sweep)) * sampleRate;
+				want[1] = (0.017f + 0.005f * a * std::sin(TWO_PI * 1.3f * sweep + 2.1f)) * sampleRate;
+			}
+			else if (effect == FLANGE) {
+				// one very short delay, from nearly nothing out and back
+				want[0] = (0.0004f + (0.001f + 0.0036f * a) * (0.5f - 0.5f * std::cos(TWO_PI * 1.1f * sweep))) * sampleRate;
+			}
+			else {
+				// the stages' turning point, from 250 Hz up as far as four octaves
+				float hz = 250.f * std::pow(2.f, (1.f + 3.f * a) * (0.5f - 0.5f * std::cos(TWO_PI * 0.7f * sweep)));
+				float t = std::tan(PI * std::min(hz, 0.45f * sampleRate) / sampleRate);
+				wantTurn = (t - 1.f) / (t + 1.f);
+			}
+			if (!used) { // nothing to ramp from
+				tap[0] = want[0];
+				tap[1] = want[1];
+				turn = wantTurn;
+			}
+			for (int i = 0; i < 2; i++)
+				tapStep[i] = (want[i] - tap[i]) / EVERY;
+			turnStep = (wantTurn - turn) / EVERY;
+			count = EVERY;
+		}
+		count--;
+		tap[0] += tapStep[0];
+		tap[1] += tapStep[1];
+		turn += turnStep;
+		sweep += 1.f / sampleRate;
+		used = true;
+		float wet;
+		if (effect == CHORUS) {
+			wet = 0.5f * (read(tap[0]) + read(tap[1]));
+			line[at] = x;
+		}
+		else if (effect == FLANGE) {
+			wet = read(tap[0]);
+			line[at] = soft(x + 0.75f * a * wet);
+		}
+		else {
+			float y = soft(x + 0.7f * a * fed);
+			for (int i = 0; i < 4; i++) {
+				float out = turn * y + was[i] - turn * gave[i];
+				was[i] = y;
+				gave[i] = out;
+				y = out;
+			}
+			fed = wet = soft(y); // four stages can throw a peak well past what went in
+			line[at] = 0.f;
+		}
+		at = (at + 1) & (LINE - 1);
+		// The dry sound stays whole and the effect comes up beside it; the sum is brought back within the voice's level.
+		return (x + a * wet) / (1.f + 0.5f * a);
 	}
 	// A sampler played far below its rate: each value is held with nothing
 	// smoothing the steps, and kept to a few bits.
@@ -163,12 +257,34 @@ void Voice::reset() {
 	held = holdPhase = 0.f;
 	filter.reset();
 	filter2.reset();
+	inFilter.reset();
+	inFilter2.reset();
+	clickFilter.reset();
+	filtering = false;
+	clickEnv = 0.f;
+	holding = choking = false;
+	raw = tail = 0.f;
 	damage.reset();
 }
+
+void Voice::choke() {
+	if (rising || env > 0.f)
+		choking = true;
+}
+
+float fmCycles(float fm) { return 2.f * clamp01(fm) * clamp01(fm); }
+float voiceFilterHz(float filter) { return 60.f * std::pow(20000.f / 60.f, clamp01(filter)); }
+float clickSeconds(float click) { return 0.005f * std::pow(30.f, clamp01(click)); }
 
 void Voice::trigger(float acc, const Settings& s) {
 	accent = clamp01(acc);
 	rising = true;
+	choking = false;
+	holding = s.hold; // until the trigger is seen to be low
+	tail = 0.f;
+	clickEnv = 1.f;
+	clickCount = 0;
+	damage.restart();
 	age = 0.f;
 	bend = 1.f;
 	bodyEnv = 1.f;
@@ -181,21 +297,26 @@ void Voice::trigger(float acc, const Settings& s) {
 		clapGap = 0.004f + 0.022f * clamp01(s.c);
 }
 
-float Voice::source(const Settings& s, float sampleRate) {
+float Voice::source(const Settings& s, float sampleRate, const Feed& f) {
 	const float dt = 1.f / sampleRate;
+	// FM: a neighbour's sound pushes every oscillator's phase forward and back by `pm` cycles.
+	const float pm = s.fm > 0.f ? fmCycles(s.fm) * std::min(std::max(f.bend, -1.5f), 1.5f) : 0.f;
 	const float tune = std::pow(2.f, s.tune);
+	const float in = f.plugged ? f.in : 0.f;
 	switch (kind) {
 		case KICK: {
 			bend *= fallPerSample(kickSnapSeconds(s.b), sampleRate);
 			float hz = baseHz(KICK) * tune * std::pow(2.f, kickBendOctaves(s.a) * bend);
 			phase[0] = wrap(phase[0] + std::min(hz * dt, 0.5f));
-			float x = std::sin(TWO_PI * phase[0]);
+			float x = std::sin(TWO_PI * (phase[0] + pm));
 			float c = clamp01(s.c);
 			if (c > 0.f) {
 				float gain = 1.f + 30.f * c * c;
 				x = std::tanh(gain * x) / std::tanh(gain);
 			}
-			return x * env;
+			if (!s.own)
+				x = 0.f;
+			return (x + in) * env;
 		}
 		case SNARE: {
 			float a = clamp01(s.a), c = clamp01(s.c);
@@ -205,7 +326,7 @@ float Voice::source(const Settings& s, float sampleRate) {
 			float hz = baseHz(SNARE) * tune * std::pow(2.f, 0.6f * bend);
 			phase[0] = wrap(phase[0] + std::min(hz * dt, 0.5f));
 			phase[1] = wrap(phase[1] + std::min(hz * SNARE_MODE * dt, 0.5f));
-			float body = (0.65f * std::sin(TWO_PI * phase[0]) + 0.35f * std::sin(TWO_PI * phase[1])) * bodyEnv;
+			float body = (0.65f * std::sin(TWO_PI * (phase[0] + pm)) + 0.35f * std::sin(TWO_PI * (phase[1] + pm))) * bodyEnv;
 			// The noise: a band around TONE, with some of what lies above it.
 			filter.set(snareToneHz(s.b), 0.8f, sampleRate);
 			filter2.set(snareToneHz(s.b), 0.8f, sampleRate);
@@ -213,10 +334,23 @@ float Voice::source(const Settings& s, float sampleRate) {
 			filter2.process(filter.band);
 			float noise = 2.6f * filter2.band;
 			// CLAP: three short bursts before the hit proper.
+			float burst = 1.f;
 			if (clapGap > 0.f && age < 3.f * clapGap)
-				noise *= std::exp(-std::fmod(age, clapGap) / (0.3f * clapGap));
+				burst = std::exp(-std::fmod(age, clapGap) / (0.3f * clapGap));
+			noise *= burst;
 			// The noise follows the hit's envelope; the body has its own, and shares only the attack.
-			return (1.f - a) * (1.f - 0.8f * c) * body * (rising ? env : 1.f) + a * noise * env;
+			float out = (1.f - a) * (1.f - 0.8f * c) * body * (rising ? env : 1.f) + a * noise * env;
+			if (!s.own)
+				out = 0.f;
+			if (f.plugged) {
+				// A sound from outside goes through the same band as the noise, at a level NOISE does not set.
+				inFilter.set(snareToneHz(s.b), 0.8f, sampleRate);
+				inFilter2.set(snareToneHz(s.b), 0.8f, sampleRate);
+				inFilter.process(in);
+				inFilter2.process(inFilter.band);
+				out += 1.56f * inFilter2.band * burst * env; // two bands of this width pass their centre at 0.64
+			}
+			return out;
 		}
 		case HAT: {
 			float a = clamp01(s.a);
@@ -225,7 +359,7 @@ float Voice::source(const Settings& s, float sampleRate) {
 			for (int i = 0; i < 6; i++) {
 				float step = low * HAT_RATIO[i] * dt;
 				phase[i] = wrap(phase[i] + std::min(step, 0.5f));
-				cluster += square(phase[i], step);
+				cluster += square(pm != 0.f ? wrap(phase[i] + pm) : phase[i], step);
 			}
 			cluster *= 0.33f;
 			// Noise that is only renewed so many times a second: tuned low, it turns coarse and pitched.
@@ -235,6 +369,9 @@ float Voice::source(const Settings& s, float sampleRate) {
 				held = rng.bipolar();
 			}
 			float x = std::cos(0.5f * PI * a) * held + std::sin(0.5f * PI * a) * cluster;
+			if (!s.own)
+				x = 0.f;
+			x += in;
 			float q = 0.6f + 14.f * clamp01(s.c) * clamp01(s.c);
 			filter.set(hatFilterHz(s.b), q, sampleRate);
 			filter.process(x);
@@ -255,49 +392,114 @@ float Voice::source(const Settings& s, float sampleRate) {
 				p[0] = wrap(p[0] + std::min(carrier * dt, 0.5f));
 				p[1] = wrap(p[1] + std::min(modulator * dt, 0.5f));
 				float b = std::sin(TWO_PI * p[1]);
-				float a = std::sin(TWO_PI * p[0] + index * b);
+				float a = std::sin(TWO_PI * (p[0] + pm) + index * b);
 				out += (pair ? 0.6f : 1.f) * ((1.f - ring) * a + ring * a * b);
 			}
-			return out * (1.f / 1.6f) * env;
+			out *= 1.f / 1.6f;
+			if (!s.own)
+				out = 0.f;
+			return (out + in) * env;
 		}
 	}
 	return 0.f;
 }
 
-float Voice::process(const Settings& s, float sampleRate) {
+float Voice::process(const Settings& s, float sampleRate, const Feed& f) {
 	if (!sounding()) {
 		damage.reset();
+		raw = 0.f;
 		return 0.f;
 	}
 	const float dt = 1.f / sampleRate;
-	if (rising) {
-		env += dt / ATTACK_SECONDS;
-		if (env >= 1.f) {
-			env = 1.f;
-			rising = false;
-		}
-	}
-	else if (!(kind == SNARE && clapGap > 0.f && age < 3.f * clapGap)) { // a clap holds until its bursts are done
-		if (s.decay != setDecay || sampleRate != setRate) {
-			setDecay = s.decay;
-			setRate = sampleRate;
-			fall = fallPerSample(decaySeconds(kind, s.decay), sampleRate);
-		}
-		env *= fall;
-		if (env < SILENT) {
-			env = 0.f;
-			filter.reset();
-			filter2.reset();
-			damage.reset();
-			return 0.f;
-		}
-	}
+	if (!(s.hold && f.gate))
+		holding = false;
 	// Half of the accent (in dB) lands before the damage and half after, so a
 	// soft hit is both cleaner and quieter, however hard the voice is driven.
 	float half = std::sqrt(accent);
-	float x = source(s, sampleRate) * half;
-	age += dt;
-	x = damage.process(x, s.drive, s.rust, sampleRate);
+	float x = 0.f;
+	if (rising || env > 0.f) {
+		if (choking) {
+			if (sampleRate != shutRate) {
+				shutRate = sampleRate;
+				shut = std::pow(SILENT, dt / CHOKE_SECONDS);
+			}
+			rising = false;
+			env *= shut;
+			bodyEnv *= shut;
+		}
+		else if (rising) {
+			env += dt / ATTACK_SECONDS;
+			if (env >= 1.f) {
+				env = 1.f;
+				rising = false;
+			}
+		}
+		else if (holding) {
+			// HOLD: it stays up until the trigger lets go
+		}
+		else if (!(kind == SNARE && clapGap > 0.f && age < 3.f * clapGap)) { // a clap holds until its bursts are done
+			if (s.decay != setDecay || sampleRate != setRate) {
+				setDecay = s.decay;
+				setRate = sampleRate;
+				fall = fallPerSample(decaySeconds(kind, s.decay), sampleRate);
+			}
+			env *= fall;
+		}
+		if (!rising && env < SILENT) {
+			// the hit is over; an effect with a memory rings on a little
+			env = 0.f;
+			choking = holding = false;
+			filter.reset();
+			filter2.reset();
+			inFilter.reset();
+			inFilter2.reset();
+			clickFilter.reset();
+			filtering = false;
+			tail = s.rust > 0.f ? Damage::tail(s.effect) : 0.f;
+			if (tail <= 0.f) {
+				damage.reset();
+				raw = 0.f;
+				return 0.f;
+			}
+		}
+		else {
+			x = source(s, sampleRate, f) * half;
+			age += dt;
+			// FILTER and CLICK: a low-pass that the hit throws open, and that falls back to where it rests.
+			if (s.filter < 1.f) {
+				if (s.click != setClick || sampleRate != clickRate) {
+					setClick = s.click;
+					clickRate = sampleRate;
+					clickFall = std::pow(0.1f, dt / clickSeconds(s.click));
+				}
+				clickEnv *= clickFall;
+				if (clickCount <= 0) {
+					clickCount = 8;
+					float open = clamp01(s.click) * clickEnv * (0.5f + 0.5f * accent);
+					clickFilter.set(voiceFilterHz(s.filter + (1.f - s.filter) * open), 1.1f, sampleRate);
+				}
+				clickCount--;
+				clickFilter.process(x);
+				x = clickFilter.low;
+				filtering = true;
+			}
+			else if (filtering) {
+				clickFilter.reset();
+				filtering = false;
+			}
+		}
+	}
+	else {
+		tail -= dt;
+		if (tail <= 0.f || s.rust <= 0.f || s.effect == RUSTS) {
+			tail = 0.f;
+			damage.reset();
+			raw = 0.f;
+			return 0.f;
+		}
+	}
+	raw = x;
+	x = damage.process(x, s.drive, s.rust, sampleRate, s.effect);
 	return levelVolts(s.level) * half * x;
 }
 
@@ -581,8 +783,51 @@ void Sequencer::toggle(int lane, int s) {
 
 void Sequencer::restart() {
 	step = -1;
+	count = -1;
+	for (int k = 0; k < NUM_VOICES; k++) {
+		laneStep[k] = -1;
+		skipNext[k] = false;
+	}
 	pattern = 0;
 	queued = -1; // and nothing is left waiting its turn
+}
+
+void Sequencer::setLength(int lane, int steps) {
+	if (lane >= 0 && lane < NUM_VOICES)
+		length[lane] = steps < 1 ? 1 : (steps > NUM_STEPS ? NUM_STEPS : steps);
+}
+
+void Sequencer::setDivide(int lane, int by) {
+	if (lane >= 0 && lane < NUM_VOICES)
+		divide[lane] = by < 1 ? 1 : (by > MOST_DIVIDE ? MOST_DIVIDE : by);
+}
+
+int Sequencer::upcoming() const {
+	const bool first = step < 0 || step == NUM_STEPS - 1; // the next clock starts a pattern
+	if (chain)
+		return step == NUM_STEPS - 1 ? (pattern + 1) % NUM_PATTERNS : pattern;
+	return queued >= 0 && (first || !waitForEnd) ? queued : pattern;
+}
+
+int Sequencer::record(int lane, bool later) {
+	if (lane < 0 || lane >= NUM_VOICES)
+		return -1;
+	const int d = divide[lane];
+	// The lane's steps are d clocks long. Counting in half clocks, the hit
+	// falls in the half that began at 2 * count (+ 1 if later), and the lane
+	// step nearest the middle of that half is the one it belongs to.
+	const int now = count < 0 ? -1 : count / d;
+	const int nearest = count < 0 ? 0 : (2 * count + (later ? 1 : 0) + d) / (2 * d);
+	const int s = nearest % length[lane];
+	if (nearest > now) {
+		// It belongs to a step still to come, which must not then play it again.
+		const bool atNext = (count + 1) % d == 0;
+		on[atNext ? upcoming() : pattern][lane][s] = true;
+		skipNext[lane] = true;
+	}
+	else
+		on[pattern][lane][s] = true;
+	return s;
 }
 
 void Sequencer::setChain(bool to) {
@@ -614,6 +859,7 @@ void Sequencer::choose(int p) {
 unsigned Sequencer::clock() {
 	bool ended = step == NUM_STEPS - 1;
 	step = (step + 1) % NUM_STEPS;
+	count = (count + 1) % ROUND;
 	if (chain) {
 		if (ended)
 			pattern = (pattern + 1) % NUM_PATTERNS;
@@ -623,13 +869,26 @@ unsigned Sequencer::clock() {
 		queued = -1;
 	}
 	unsigned plays = 0;
-	for (int k = 0; k < NUM_VOICES; k++)
-		if (on[pattern][k][step])
+	for (int k = 0; k < NUM_VOICES; k++) {
+		if (count % divide[k])
+			continue; // not this lane's clock
+		laneStep[k] = (count / divide[k]) % length[k];
+		const bool heard = skipNext[k]; // played by hand a moment ago
+		skipNext[k] = false;
+		if (on[pattern][k][laneStep[k]] && !heard)
 			plays |= 1u << k;
+	}
 	return plays;
 }
 
 float swingPercent(float amount) { return 50.f + 25.f * clamp01(amount); }
+
+bool nearerNext(float since, float period, bool first, float amount) {
+	if (period <= 0.f)
+		return false;
+	const float share = swingPercent(amount) / 100.f;
+	return since > period * (first ? share : 1.f - share); // half of the two steps' time, shared as the swing shares it
+}
 
 void Swing::mark() {
 	if (!seen) {
