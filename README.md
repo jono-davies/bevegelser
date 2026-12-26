@@ -522,6 +522,42 @@ The screen draws the wheels as a reckoner's book does, one ring inside another: 
 
 A patch keeps whether a day is held and which. A patch that follows today sounds different tomorrow, which is the point of it; hold the day for a piece that must stay as it was made.
 
+## Wanian: triggers that starve as the mix gets loud
+
+Wanian passes triggers through and lets some of them go. It is 14 HP wide, with four lanes. What decides it is a supply, which the loudness of your mix draws down: the mix is passed through the module and listened to on the way. A loud mix drops triggers, which makes the mix quieter, which lets the supply fill and the triggers come back, so a patch thins itself out and fills in again without anyone touching it. It makes no sound of its own. (The name is Old English for to lessen, or to wane.)
+
+Patch your mix through MIX L and MIX R to THRU L and THRU R, put the triggers for four voices through TRIG 1 to 4 and OUT 1 to 4, and turn SAG up.
+
+**The supply.** The screen shows it as a bar that empties from the right, its last sixth in red. SAG is how much the mix's loudness asks of it: nothing at zero; at the middle, a mix peaking at 5 V asks for all of it; at full, one peaking at 1.25 V does. It falls within a beat or so, and when the mix asks for less it fills again in the time RECOVER says.
+
+**Which triggers go.** Each trigger is decided once, as it rises, and is passed whole or dropped whole: a gate is never cut short. A dropped one comes out of the lane's DROP output instead, so what falls from one voice can land on another, and OUT and DROP together are always exactly what went in.
+
+Each lane has a mark, a place on the supply, shown on the screen as a tick in the lane's row. With RANK at nothing all four marks are in the middle and the lanes are thinned alike. Turning RANK up spreads them, so that lane 4 goes first and lane 1 holds on longest: put what the piece can lose in the last lanes and what it cannot in the first. CHANCE is how much is left to dice, and is the line either side of each tick: where the end of the bar is inside a lane's line, some of that lane's triggers go, more the further the bar has drawn back. With CHANCE at nothing there are no dice at all: a lane passes everything until the bar reaches its tick, and then nothing. A lane's number turns red while all of it is being dropped. Nothing is ever dropped from a full supply.
+
+| Control | What it does |
+|---|---|
+| SAG | How much the mix's loudness draws on the supply. At nothing every trigger passes |
+| RECOVER | How long the supply takes to fill again when the mix asks for less: 0.25 s to 16 s |
+| CHANCE | How much is left to dice: the width of the stretch of supply over which a lane goes from passing everything to passing nothing |
+| RANK | How far apart the lanes' marks are. At nothing all four are treated alike; at full lane 4 starts to go when the supply is a fifth down and lane 1 only when it is four fifths down |
+| TRIP | A breaker. Above nothing, a supply that runs right down trips: every trigger is dropped, and after the time on the knob (0.25 s to 16 s) the supply comes back full. The screen says TRIPPED and shows the time running down. At nothing it never trips |
+| The jack under each knob | CV for it: 0 to 10 V covers the knob's range, added to the knob |
+| MIX L, MIX R | The mix to listen to; the louder side is what counts. The right takes the left when it has no cable |
+| QUIET | Turns it round: quiet draws the supply and loud leaves it alone. In silence the supply falls as far as SAG says, and a mix peaking at 2.5 V or more keeps it full, so parts fall away in the quiet passages and crowd back in when it is loud |
+| REFILL, and the jack beside it | Fills the supply at once, by the button or a trigger, and ends a trip. A pulse at the start of each bar makes every bar start whole, and makes a trip last until the next bar |
+| TRIG 1 to 4 | Triggers or gates in. A lane with no cable takes the lane to its left, so one stream at TRIG 1 can be taken from all four outputs, thinned differently |
+| KEEP | While this is high every trigger passes, whatever the supply, a trip included |
+| OUT 1 to 4 | What passed, 10 V and as long as it went in |
+| DROP 1 to 4 | What was dropped, the same |
+| SUPPLY | The supply as a voltage, 10 V full to 0 V empty, to droop something else along with it |
+| TRIP (output), BACK | A gate, high while the breaker is out; and a trigger when it comes back |
+| THRU L, THRU R | The mix, unchanged |
+| The red lights | One at the shoulder of each OUT and DROP, and at TRIP and BACK: it comes on when the output does and fades |
+
+With no cable at MIX L or MIX R there is no mix to listen to, and the triggers draw the supply themselves: each one that passes takes a share of what is left, up to three tenths with SAG at full. A busy pattern then starves itself and a sparse one is left alone. (With QUIET on and no mix, the supply sits as far down as SAG says and a steady share is dropped.)
+
+A lane with a polyphonic cable decides each channel on its own, and its OUT and DROP have as many channels. Bypassed, the module passes the mix and every trigger.
+
 ## Layout
 
 | Path | Contents |
@@ -556,7 +592,9 @@ A patch keeps whether a day is held and which. A patch that follows today sounds
 | `src/Folm.cpp` | The Folm module: panel, screen, jacks, menu |
 | `src/bede/` | Bede's reckoning and wheels: the day of the week, the moon, the month and the hours of light from a date, the four wheels, the customs of the months, and the clocks that play them. No Rack dependencies; unit-tested in `test/test_bede.cpp` |
 | `src/Bede.cpp` | The Bede module: panel, screen, jacks, and the day it is on |
-| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg`, `res/Swearm.svg`, `res/Stilk.svg`, `res/Draen.svg`, `res/Folm.svg`, `res/Bede.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
+| `src/wanian/` | Wanian's engine: the supply and what draws it, the lanes' marks, the breaker, and which triggers pass. No Rack dependencies; unit-tested in `test/test_wanian.cpp` |
+| `src/Wanian.cpp` | The Wanian module: panel, screen and jacks |
+| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg`, `res/Swearm.svg`, `res/Stilk.svg`, `res/Draen.svg`, `res/Folm.svg`, `res/Bede.svg`, `res/Wanian.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
 | `res/bevegelser-tree.png` | The linoprint behind Bevegelser's lanes (by Jonathan Davies), prepared and drawn the same way |
 | `res/endebyrdnes-landscape.png` | The linoprint behind Endebyrdnes's grid (by Jonathan Davies), prepared and drawn the same way |
 | `res/hearm-bird.png` | The linoprint behind Hearm's panel (by Jonathan Davies), prepared and drawn the same way |

@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wanian: triggers that starve as the mix gets loud · Raskeld Modular</title>
+<meta name="description" content="Wanian passes triggers through and lets some of them go.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body id="top">
+<header class="site">
+<a class="brand" href="../index.html">Raskeld</a>
+<nav>
+<a href="../index.html#music">Music</a>
+<a href="index.html">Modules</a>
+<a href="https://github.com/jono-davies/bevegelser">GitHub</a>
+</nav>
+</header>
+<main>
+<p class="crumb"><a href="index.html">Modules</a></p>
+<h1>Wanian</h1>
+<p class="tagline">triggers that starve as the mix gets loud</p>
+<figure class="panel tall"><img src="../img/wanian.png" alt="The Wanian panel" width="630" height="1140"></figure>
+<p>Wanian passes triggers through and lets some of them go. It is 14 HP wide, with four lanes. What decides it is a supply, which the loudness of your mix draws down: the mix is passed through the module and listened to on the way. A loud mix drops triggers, which makes the mix quieter, which lets the supply fill and the triggers come back, so a patch thins itself out and fills in again without anyone touching it. It makes no sound of its own. (The name is Old English for to lessen, or to wane.)</p>
+<p>Patch your mix through MIX L and MIX R to THRU L and THRU R, put the triggers for four voices through TRIG 1 to 4 and OUT 1 to 4, and turn SAG up.</p>
+<p><strong>The supply.</strong> The screen shows it as a bar that empties from the right, its last sixth in red. SAG is how much the mix's loudness asks of it: nothing at zero; at the middle, a mix peaking at 5 V asks for all of it; at full, one peaking at 1.25 V does. It falls within a beat or so, and when the mix asks for less it fills again in the time RECOVER says.</p>
+<p><strong>Which triggers go.</strong> Each trigger is decided once, as it rises, and is passed whole or dropped whole: a gate is never cut short. A dropped one comes out of the lane's DROP output instead, so what falls from one voice can land on another, and OUT and DROP together are always exactly what went in.</p>
+<p>Each lane has a mark, a place on the supply, shown on the screen as a tick in the lane's row. With RANK at nothing all four marks are in the middle and the lanes are thinned alike. Turning RANK up spreads them, so that lane 4 goes first and lane 1 holds on longest: put what the piece can lose in the last lanes and what it cannot in the first. CHANCE is how much is left to dice, and is the line either side of each tick: where the end of the bar is inside a lane's line, some of that lane's triggers go, more the further the bar has drawn back. With CHANCE at nothing there are no dice at all: a lane passes everything until the bar reaches its tick, and then nothing. A lane's number turns red while all of it is being dropped. Nothing is ever dropped from a full supply.</p>
+<table class="controls">
+<thead><tr>
+<th>Control</th>
+<th>What it does</th>
+</tr></thead>
+<tbody>
+<tr>
+<th scope="row" data-label="Control">SAG</th>
+<td data-label="What it does">How much the mix's loudness draws on the supply. At nothing every trigger passes</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">RECOVER</th>
+<td data-label="What it does">How long the supply takes to fill again when the mix asks for less: 0.25 s to 16 s</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">CHANCE</th>
+<td data-label="What it does">How much is left to dice: the width of the stretch of supply over which a lane goes from passing everything to passing nothing</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">RANK</th>
+<td data-label="What it does">How far apart the lanes' marks are. At nothing all four are treated alike; at full lane 4 starts to go when the supply is a fifth down and lane 1 only when it is four fifths down</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">TRIP</th>
+<td data-label="What it does">A breaker. Above nothing, a supply that runs right down trips: every trigger is dropped, and after the time on the knob (0.25 s to 16 s) the supply comes back full. The screen says TRIPPED and shows the time running down. At nothing it never trips</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">The jack under each knob</th>
+<td data-label="What it does">CV for it: 0 to 10 V covers the knob's range, added to the knob</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">MIX L, MIX R</th>
+<td data-label="What it does">The mix to listen to; the louder side is what counts. The right takes the left when it has no cable</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">QUIET</th>
+<td data-label="What it does">Turns it round: quiet draws the supply and loud leaves it alone. In silence the supply falls as far as SAG says, and a mix peaking at 2.5 V or more keeps it full, so parts fall away in the quiet passages and crowd back in when it is loud</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">REFILL, and the jack beside it</th>
+<td data-label="What it does">Fills the supply at once, by the button or a trigger, and ends a trip. A pulse at the start of each bar makes every bar start whole, and makes a trip last until the next bar</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">TRIG 1 to 4</th>
+<td data-label="What it does">Triggers or gates in. A lane with no cable takes the lane to its left, so one stream at TRIG 1 can be taken from all four outputs, thinned differently</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">KEEP</th>
+<td data-label="What it does">While this is high every trigger passes, whatever the supply, a trip included</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">OUT 1 to 4</th>
+<td data-label="What it does">What passed, 10 V and as long as it went in</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">DROP 1 to 4</th>
+<td data-label="What it does">What was dropped, the same</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">SUPPLY</th>
+<td data-label="What it does">The supply as a voltage, 10 V full to 0 V empty, to droop something else along with it</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">TRIP (output), BACK</th>
+<td data-label="What it does">A gate, high while the breaker is out; and a trigger when it comes back</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">THRU L, THRU R</th>
+<td data-label="What it does">The mix, unchanged</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">The red lights</th>
+<td data-label="What it does">One at the shoulder of each OUT and DROP, and at TRIP and BACK: it comes on when the output does and fades</td>
+</tr>
+</tbody></table>
+<p>With no cable at MIX L or MIX R there is no mix to listen to, and the triggers draw the supply themselves: each one that passes takes a share of what is left, up to three tenths with SAG at full. A busy pattern then starves itself and a sparse one is left alone. (With QUIET on and no mix, the supply sits as far down as SAG says and a steady share is dropped.)</p>
+<p>A lane with a polyphonic cable decides each channel on its own, and its OUT and DROP have as many channels. Bypassed, the module passes the mix and every trigger.</p>
+<nav class="pager" aria-label="Other modules">
+<a class="prev" href="bede.html"><span>Before</span> Bede</a>
+<span></span>
+</nav>
+</main>
+<footer class="site">
+<p>Copyright © 2026 Jonathan Davies (Raskeld Modular). <a href="index.html#licence">Licence</a>.</p>
+<p>These pages are made from the <a href="https://github.com/jono-davies/bevegelser/blob/main/README.md">README</a> on <a href="https://github.com/jono-davies/bevegelser">GitHub</a>.</p>
+</footer>
+</body>
+</html>

@@ -181,6 +181,18 @@
         "Clock modulator",
         "Sequencer"
       ]
+    },
+    {
+      "slug": "Wanian",
+      "name": "Wanian",
+      "manualUrl": "https://raskeld.com/modules/wanian.html",
+      "description": "Triggers that starve as the mix gets loud. Four lanes of triggers or gates pass through, and a supply decides which are let go: the mix is passed through the module and its loudness draws the supply down, so a loud patch thins itself out and fills back in as it quietens. The lanes are ranked, so the last are shed first; what is dropped comes out of a second output for each lane; the supply is given as a voltage; a breaker can trip and silence everything for a time; and it can be turned round, so that quiet is what starves it",
+      "tags": [
+        "Random",
+        "Dynamics",
+        "Utility",
+        "Polyphonic"
+      ]
     }
   ]
 }

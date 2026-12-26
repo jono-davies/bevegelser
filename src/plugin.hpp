@@ -18,3 +18,4 @@ extern Model* modelStilk;
 extern Model* modelDraen;
 extern Model* modelFolm;
 extern Model* modelBede;
+extern Model* modelWanian;
