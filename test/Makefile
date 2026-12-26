@@ -8,7 +8,7 @@ BUILD := build
 ENGINE_SRC := ../src/core/Compiled.cpp ../src/core/Engine.cpp
 ENGINE_HDR := $(wildcard ../src/core/*.hpp) check.hpp
 
-all: engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk draen folm bede wanian stefn stede brosnian
+all: engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk draen folm bede wanian stefn stede brosnian eft
 
 engine: $(BUILD)/test_engine
 	./$(BUILD)/test_engine
@@ -139,7 +139,17 @@ $(BUILD)/test_brosnian: test_brosnian.cpp $(BROSNIAN_SRC) $(BROSNIAN_HDR) check.
 	@mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) -o $@ test_brosnian.cpp $(BROSNIAN_SRC)
 
-.PHONY: all engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk draen folm bede wanian stefn stede brosnian clean
+EFT_SRC = ../src/eft/Ladder.cpp ../src/eft/Parts.cpp ../src/eft/Echoes.cpp ../src/drone/Draen.cpp ../src/wanian/Wanian.cpp
+EFT_HDR = ../src/eft/Ladder.hpp ../src/eft/Parts.hpp ../src/eft/Echoes.hpp ../src/drone/Draen.hpp ../src/wanian/Wanian.hpp
+
+eft: $(BUILD)/test_eft
+	./$(BUILD)/test_eft
+
+$(BUILD)/test_eft: test_eft.cpp $(EFT_SRC) $(EFT_HDR) check.hpp
+	@mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) -o $@ test_eft.cpp $(EFT_SRC)
+
+.PHONY: all engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk draen folm bede wanian stefn stede brosnian eft clean
 
 stilk: $(BUILD)/test_stilk
 	./$(BUILD)/test_stilk

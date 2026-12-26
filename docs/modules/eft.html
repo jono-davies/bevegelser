@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eft: a ladder of echoes, each at a jack of its own · Raskeld Modular</title>
+<meta name="description" content="Eft is a delay whose echoes are a row of four, each made from the one before and each a step further up or down a ladder of pitch.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body id="top">
+<header class="site">
+<a class="brand" href="../index.html">Raskeld</a>
+<nav>
+<a href="../index.html#music">Music</a>
+<a href="index.html">Modules</a>
+<a href="https://github.com/jono-davies/bevegelser">GitHub</a>
+</nav>
+</header>
+<main>
+<p class="crumb"><a href="index.html">Modules</a></p>
+<h1>Eft</h1>
+<p class="tagline">a ladder of echoes, each at a jack of its own</p>
+<figure class="panel wide"><div class="scroll" tabindex="0"><img src="../img/eft.png" alt="The Eft panel" width="1800" height="1140"></div><figcaption>Scroll sideways for the rest of the panel.</figcaption></figure>
+<p>Eft is a delay whose echoes are a row of four, each made from the one before and each a step further up or down a ladder of pitch. It is 40 HP wide. Every echo has three jacks of its own: its sound, a gate that is high while it sounds, and its note as a voltage, so the echoes can be had apart, and can play other voices. Told the note that is being played, the ladder stays in key. (The name is Old English for again, back, afterwards.)</p>
+<p>Patch a sound into IN L and take OUT L and OUT R. As it comes out of the browser it is a delay in rising fifths, 375 ms apart: play one note and it comes back a fifth up, then a ninth, and on up out of hearing.</p>
+<p><strong>A row.</strong> The second echo is made from the first, the third from the second and the fourth from the third, and what is done to an echo on its way is done again to the next: its step of pitch, its tone, its chirp and its sag. So the fourth has had four of each. With ROUND on, the fourth goes back in at the first and the row is gone round again for as long as REPEATS lets it: the fifth echo comes out where the first did, the sixth where the second did. With ROUND off there are four echoes and no more.</p>
+<p><strong>The screen</strong> is a staff for the echoes: time from left to right, pitch up and down. The mark at the left is the sound, and each echo is a mark at its place in time and its height on the ladder, brighter the louder REPEATS leaves it and lit while it sounds, with a red bar beside it for its level. Beside each mark is how far it is from the sound, or the name of its note when the ladder is a scale or a chord. Above are what a step is and the first gap. Under the staff is a line for the supply, red as it empties. In red, the things that are not as they are at rest: a share of the beat when there is a clock, BACKWARDS, the choice for past two octaves, WAITING and how much is being kept.</p>
+<p><strong>The ladder.</strong> STEP is how far each echo is from the one before, and STEPS BY is what a step is.</p>
+<ul>
+<li><em>Semitones.</em> -12 to +12, in whole semitones. Fifths that climb out of hearing, octaves that sink. The menu lets STEP move between semitones, for echoes that drift a few cents each.</li>
+<li><em>Notes of a scale.</em> -7 to +7 notes of the scale that ROOT and SCALE name. For this the module has to know what note the sound is, and it does not listen for it: it is told, at V/OCT, by whatever is playing the voice. So one note in C major with STEP at two notes comes back a third above, then a fifth, a seventh, a ninth, and the thirds are major or minor as the scale has them, where a fixed interval would have left the key by the third echo. A note that is not in the scale is taken as the nearest that is. The scales are chromatic, major, minor, harmonic minor, dorian, phrygian, and the major and minor pentatonics.</li>
+<li><em>Notes of a chord.</em> The rungs are the notes of one chord on ROOT, in every octave, and the SCALE knob chooses the chord, from twenty. Each echo goes to the next note of the chord above (or below, or STEP notes at a time). A note that is not in the chord goes to the nearest that is at its first echo, so whatever is played, its echoes resolve into the chord.</li>
+<li><em>Hz.</em> Every echo is moved by the same number of Hz, -500 to +500, fine near the middle. This is a shift of frequency, not of pitch: every partial moves by the same amount, so a harmonic sound comes back clangorous, and more so each time. ROOT, SCALE and V/OCT are not used.</li>
+</ul>
+<p>The note is taken as the sound goes in and travels with the sound from echo to echo, so a new note played while the old one's echoes are still sounding does not move them. With no cable at V/OCT the sound is taken to be the ROOT.</p>
+<p>Past two octaves from the note it began as, an echo goes on, up out of hearing or down into the floor. The menu has two other ways: it stops there, or it comes back an octave and goes on, so that a ladder never ends.</p>
+<p><strong>The echoes as notes.</strong> PITCH 1 to 4 give each echo's note at 1 V/oct: the note that came in at V/OCT, moved as far as that echo has been moved. With GATE beside it an echo can be played by another voice altogether: a resonator struck at the second echo's note, a drone tuned by the fourth. A PITCH jack holds its note from one echo to the next, so a voice still ringing stays where it was put. It goes flat with SAG, as the echo does. With no cable at V/OCT the notes are counted from ROOT, with C at 0 V. In Hz there is no note to give, and PITCH passes what came in.</p>
+<p><strong>Time, and LEAN.</strong> TIME is the gap before the first echo, 20 ms to 4 s. With a cable at CLOCK it is a share of the beat: a quarter, a third, a half, two thirds, three quarters, one beat, one and a half, two, three or four. A gap that is changed slides to its new length, and the pitch bends as it does, as tape would.</p>
+<p>LEAN makes the gaps unequal. In the middle every gap is the same. With the switch at FREE, each gap is the one before times a ratio: to the right the echoes close up, halving at full, like a ball coming to rest; to the left they spread out, doubling at full. At TIED the ratio is taken from the pitch: with LEAN full right an echo an octave up comes after half the gap and a fifth up after two thirds, as a tape played faster would have it, and echoes that step down spread out. Full left is the other way about. With no step of pitch TIED does nothing, and in Hz it is as FREE. A gap is never under 5 ms or over 8 s.</p>
+<p><strong>SAG.</strong> The module has a supply, which loudness draws down and which fills again in the time RECOVER says. SAG is how much the loudness asks of it: nothing at zero; at the middle, a mix peaking at 5 V asks for all of it; at full, one peaking at 1.25 V does. As the supply empties, every echo is made flatter, duller and quieter on its way: with it empty, 2 semitones flat, its top rolled off from 1 kHz, and 3 dB down, for each echo. So the fourth echo of a starved delay is 8 semitones flat and far away, and as the mix clears the echoes come back up into tune. What the supply listens to is MIX IN, so the whole mix can pull the echoes down. With no cable there it listens to the module's own sound and echoes. SAG takes a ladder that is in key out of key. That is what it is for.</p>
+<p><strong>WAIT.</strong> With WAIT on, the echoes are held while sound is coming in and let go when it stops: the delay answers and does not talk over. The sound has stopped when the input has been quiet (under 0.05 V) for as long as GAP says. Then the first echo comes one TIME later, with the whole phrase in it, in order, its rests as they were played. With a cable at CLOCK it is let go on a beat. While it waits it keeps up to 30 seconds, and past that the oldest is lost. Echoes already on their way when the waiting starts stop where they are and go on from there. Having spoken, the delay is behind the playing by as long as it waited; it makes that up in the next silence that is longer than the first gap, by passing over the silence, and the screen says how far behind it is until then. The jack beside WAIT is a gate: while it is high the echoes are held whatever is coming in, so a sequencer can say when the delay may speak. Turning WAIT off, with no cable in its jack, drops anything still kept.</p>
+<p><strong>CHIRP.</strong> Each echo is passed through a chain of all-pass filters, which leave every frequency at its own level but do not pass them all at the same time. To the right the highs come first and the lows after: a click becomes a short falling sound, and the next echo a longer one. To the left the lows come first and it rises. In the middle the chain is out of the path. At full, one echo's smear is about 25 ms and the fourth's four times that.</p>
+<table class="controls">
+<thead><tr>
+<th>Control</th>
+<th>What it does</th>
+</tr></thead>
+<tbody>
+<tr>
+<th scope="row" data-label="Control">STEP</th>
+<td data-label="What it does">How far each echo is from the one before, up to the right and down to the left. As it comes, +7 semitones</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">STEPS BY</th>
+<td data-label="What it does">What a step is: semitones, notes of a scale, notes of a chord, or Hz</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">ROOT</th>
+<td data-label="What it does">The key's root, or the chord's</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">SCALE</th>
+<td data-label="What it does">The scale when STEPS BY is at the scale, and the chord when it is at the chord</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">REPEATS</th>
+<td data-label="What it does">How loud each echo is beside the one before, from nothing to a little over the same (110%). With ROUND on and REPEATS at the top the echoes never end; each is held under 10 V by a soft limit</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">ROUND, and the jack beside it</th>
+<td data-label="What it does">Whether the fourth echo goes back in at the first</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">TIME</th>
+<td data-label="What it does">The gap before the first echo, 20 ms to 4 s, or a share of the beat</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">FLIP, and the jack beside it</th>
+<td data-label="What it does">Each echo is the one before, backwards, in pieces as long as its gap. So the first echo is backwards, the second the right way round again, the third backwards</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">LEAN</th>
+<td data-label="What it does">The gaps unequal: closing up to the right, spreading out to the left</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">FREE / TIED</th>
+<td data-label="What it does">Whether LEAN's ratio is its own, or taken from the pitch</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">SAG</th>
+<td data-label="What it does">How much loudness draws on the supply. At nothing the echoes are left alone</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">RECOVER</th>
+<td data-label="What it does">How long the supply takes to fill again, 0.25 s to 16 s</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">CHIRP</th>
+<td data-label="What it does">Each echo smeared: falling to the right, rising to the left, none in the middle</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">TONE</th>
+<td data-label="What it does">Each echo darker than the last to the left (its top rolled off, down to 800 Hz at full), thinner to the right (its bottom, up to 800 Hz). In the middle, as it is</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">WAIT, and the jack beside it</th>
+<td data-label="What it does">The echoes held while sound comes in. The light blinks while they are held</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">GAP</th>
+<td data-label="What it does">How long a quiet has to be before WAIT lets the echoes go, 50 ms to 2 s</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">WALK</th>
+<td data-label="What it does">Where the echoes sit at OUT. To the right they step across from left to right, the first on the left and the fourth on the right; to the left they go from side to side. In the middle they are all in the middle</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">MIX</th>
+<td data-label="What it does">The sound alone at nothing, the echoes alone at full, and both whole in the middle</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">The jacks under STEP, REPEATS, LEAN, SAG and CHIRP</th>
+<td data-label="What it does">CV for each, added to the knob: 10 V covers the knob's whole range</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">The jack under TIME</th>
+<td data-label="What it does">1 V/oct: a volt up halves the time, a volt down doubles it. With a clock it is added to the knob, 10 V across its range</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">IN L, IN R</th>
+<td data-label="What it does">The sound. The right takes the left when it has no cable. The two are added to make the echoes; the sound itself stays in stereo at OUT</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">V/OCT</th>
+<td data-label="What it does">The note being played, for steps of a scale or a chord</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">CLOCK</th>
+<td data-label="What it does">A pulse a beat. TIME becomes a share of the beat, and WAIT lets go on a beat</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">MIX IN</th>
+<td data-label="What it does">What the supply listens to. With no cable, the module's own sound</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">RETURN</th>
+<td data-label="What it does">What comes back from SEND, on its way round to the first echo</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">OUT L, OUT R</th>
+<td data-label="What it does">The sound and the echoes</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">SUPPLY</th>
+<td data-label="What it does">The supply as a voltage, 10 V full to 0 V empty</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">SEND</th>
+<td data-label="What it does">The fourth echo, on its way round</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">ECHO 1 to 4</th>
+<td data-label="What it does">Each echo alone. Later times round come out where they fall: the fifth echo at 1, the sixth at 2</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">GATE 1 to 4</th>
+<td data-label="What it does">High while that echo is sounding. The gate is made from the sound as it comes in and travels with it</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">PITCH 1 to 4</th>
+<td data-label="What it does">That echo's note, 1 V/oct, held until its next</td>
+</tr>
+</tbody></table>
+<p>The jacks beside ROUND and FLIP are gates: while one is high, it is the other way round from its button. Every jack is high from 1 V and low again at 0.1 V.</p>
+<p><strong>The way round.</strong> SEND and RETURN are in the way from the fourth echo back to the first. With no cable at RETURN the fourth echo goes straight round. With one, what goes round is what comes back, so a distortion, a resonator or a reverb can sit there and every time round goes through it once more. With ROUND off nothing goes round, and SEND is still the fourth echo.</p>
+<p><strong>The menu.</strong> What an echo does past two octaves: goes on, stops there, or comes back an octave. Whether STEP moves between semitones. The window, which is how long the heads that move the pitch read before they cross: short (20 ms) is quick and flutters more, long (80 ms) is smoother and smears more, and it comes at the middle (40 ms). And whether a cable in an ECHO jack takes that echo out of OUT; it does not unless chosen, so that an echo can be sent somewhere else and still be heard in its place.</p>
+<p><strong>Patched to other things.</strong> GATE 1 to 4 into four drums, and one hit is answered by four others in a row, as close together as LEAN puts them. PITCH and GATE of each echo into a voice of its own, MIX IN from the mix and SAG up, and the answering voices go flat together when the piece is loud. A clock at CLOCK and WAIT on, and a phrase is answered on the beat after it ends. ECHO 2 and ECHO 4 to one side of a mixer and 1 and 3 to the other, with the menu's choice taking them out of OUT.</p>
+<p><strong>What to expect.</strong> It does not hear pitch. Steps of a scale and of a chord work from the note at V/OCT, one note at a time: a chord played in is moved whole, by the step its named note takes, and its other notes may leave the key. The pitch is moved by two heads on a short line, read faster or slower than it is written and crossed over as each runs out. It keeps the time and moves the pitch and it is not clean: there is a flutter at the rate of the crossing, most on sounds with no pitch of their own, and since every echo passes one more of them the fourth has four. Each head starts where its sound best matches the other's, so a held note stays in tune and at its level; an echo can begin up to half a window early. An echo that is moved up has its top taken off first, so that it does not fold back down. No one echo is moved more than two octaves. LEAN starts again each time round: the gaps are a row of four, gone round. The echoes are mono, and stereo is where WALK puts them. WAIT gives up keeping time unless there is a clock to let go on. A polyphonic cable at an input is added together. The lines are kept in memory, about 18 MB at 48 kHz and four times that at 192 kHz.</p>
+<nav class="pager" aria-label="Other modules">
+<a class="prev" href="brosnian.html"><span>Before</span> Brosnian</a>
+<span></span>
+</nav>
+</main>
+<footer class="site">
+<p>Copyright © 2026 Jonathan Davies (Raskeld Modular). <a href="index.html#licence">Licence</a>.</p>
+<p>These pages are made from the <a href="https://github.com/jono-davies/bevegelser/blob/main/README.md">README</a> on <a href="https://github.com/jono-davies/bevegelser">GitHub</a>.</p>
+</footer>
+</body>
+</html>

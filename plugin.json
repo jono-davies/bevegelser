@@ -236,6 +236,17 @@
         "Sampler",
         "Effect"
       ]
+    },
+    {
+      "slug": "Eft",
+      "name": "Eft",
+      "manualUrl": "https://raskeld.com/modules/eft.html",
+      "description": "A delay whose echoes are a row of four, each made from the one before and each a step further on a ladder of pitch: semitones, the notes of a scale or a chord, or Hz. Told the note being played, the ladder stays in key. Every echo has a jack for its sound, a gate and its note as 1 V/oct, so the echoes can play other voices. The fourth goes round again by a send and return. A loud mix can pull the echoes flat, they can wait for a gap in the playing, the gaps can close up or follow the pitch, and each echo can be smeared into a chirp or turned backwards",
+      "tags": [
+        "Delay",
+        "Pitch shifter",
+        "Effect"
+      ]
     }
   ]
 }
