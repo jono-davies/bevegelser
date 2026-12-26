@@ -21,3 +21,4 @@ extern Model* modelFolmExpander;
 extern Model* modelBede;
 extern Model* modelWanian;
 extern Model* modelStefn;
+extern Model* modelStede;

@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stede: a sound put in a real place · Raskeld Modular</title>
+<meta name="description" content="Stede is a reverb whose rooms are real ones: the sheds, ships, rooms and shelter of Chatham Historic Dockyard, 44 of them, each measured where it stands.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body id="top">
+<header class="site">
+<a class="brand" href="../index.html">Raskeld</a>
+<nav>
+<a href="../index.html#music">Music</a>
+<a href="index.html">Modules</a>
+<a href="https://github.com/jono-davies/bevegelser">GitHub</a>
+</nav>
+</header>
+<main>
+<p class="crumb"><a href="index.html">Modules</a></p>
+<h1>Stede</h1>
+<p class="tagline">a sound put in a real place</p>
+<figure class="panel tall"><img src="../img/stede.png" alt="The Stede panel" width="990" height="1140"></figure>
+<p>Stede is a reverb whose rooms are real ones: the sheds, ships, rooms and shelter of Chatham Historic Dockyard, 44 of them, each measured where it stands. It is 22 HP wide. A sound played into it is heard as it would be in that place, with no delay: what goes in is in the output on the same sample. What it adds to the places is what can be done with them: moving from one to another by voltage, putting one inside another, making the building larger, and letting it fall into ruin.</p>
+<p>Patch a sound into IN L (and IN R, if it is stereo), take OUT L and OUT R, and turn SITE and SPOT. The screen names the place and its year, says how long it rings, and draws its response as it dies away.</p>
+<table class="controls wide">
+<thead><tr>
+<th>Site</th>
+<th>Built</th>
+<th>Spots</th>
+<th>Rings for</th>
+</tr></thead>
+<tbody>
+<tr>
+<th scope="row" data-label="Site">Ropery</th>
+<td data-label="Built">1786</td>
+<td data-label="Spots">3</td>
+<td data-label="Rings for">about 1 s</td>
+</tr>
+<tr>
+<th scope="row" data-label="Site">Tarred Yarn Store</th>
+<td data-label="Built">1786</td>
+<td data-label="Spots">6</td>
+<td data-label="Rings for">1.2 s</td>
+</tr>
+<tr>
+<th scope="row" data-label="Site">No. 3 Covered Slip</th>
+<td data-label="Built">1838</td>
+<td data-label="Spots">11: eight on the mezzanine, three on the ground floor</td>
+<td data-label="Rings for">2.7 to 3.5 s above, 4.6 to 5.8 s below</td>
+</tr>
+<tr>
+<th scope="row" data-label="Site">HMS Cavalier, a destroyer</th>
+<td data-label="Built">1944</td>
+<td data-label="Spots">4: the rear mess and the front mess</td>
+<td data-label="Rings for">0.5 to 0.75 s</td>
+</tr>
+<tr>
+<th scope="row" data-label="Site">HM Submarine Ocelot</th>
+<td data-label="Built">1962</td>
+<td data-label="Spots">2: front and rear</td>
+<td data-label="Rings for">0.9 s</td>
+</tr>
+<tr>
+<th scope="row" data-label="Site">Commissioner's House</th>
+<td data-label="Built">1703</td>
+<td data-label="Spots">12: cellar, billiard room, drawing room, landing, large bedroom, the Admiral's dressing room</td>
+<td data-label="Rings for">0.4 to 1.1 s</td>
+</tr>
+<tr>
+<th scope="row" data-label="Site">Air Raid Shelter</th>
+<td data-label="Built">1939</td>
+<td data-label="Spots">6: a balloon burst at its centre, rear and front</td>
+<td data-label="Rings for">1.2 to 3.1 s</td>
+</tr>
+</tbody></table>
+<p>A spot is a place in the site and the microphones that heard it: a spaced pair of omnidirectional microphones, a pair of cardioids, or a Soundfield microphone decoded to stereo or to binaural (which is meant for headphones). The screen and the SPOT knob's tooltip say which.</p>
+<p><strong>Moving between places.</strong> SITE and SPOT each have a CV input, so a sequencer can give each note a room of its own. TAILS says what becomes of the sound still ringing when the place changes. At RING it rings on in the place it was in while new sound goes to the new one; two places can ring at once, and if the place changes again while both ring, the older is faded out. Going back to a place that is still ringing takes it up again with nothing lost. At CUT the old tail is faded out in 30 ms, so a long room chopped by a sequencer becomes a gated reverb.</p>
+<p><strong>One place within another.</strong> Press WITHIN and the place now chosen is held as the outer place; SITE and SPOT then choose the inner one. The sound is in the inner place and that is heard in the outer: a drum in the submarine, and the submarine in the covered slip. The screen says which is within which. Press WITHIN again to let the outer place go.</p>
+<p><strong>Shaping the place.</strong> SIZE, DECAY, RUIN and REVERSE change the response itself. Each change makes a new response, which takes the new sound; what was already ringing is treated as TAILS says. So these are for setting, and for slow movement, not for sweeping while a long tail rings.</p>
+<table class="controls">
+<thead><tr>
+<th>Control</th>
+<th>What it does</th>
+</tr></thead>
+<tbody>
+<tr>
+<th scope="row" data-label="Control">SITE</th>
+<td data-label="What it does">Which of the seven sites</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">SPOT</th>
+<td data-label="What it does">Which of the site's spots: the knob's travel is shared among however many the site has</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">SIZE</th>
+<td data-label="What it does">The building from half its size to twice it, as measured at the middle. Larger rings longer and sounds deeper</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">DECAY</th>
+<td data-label="What it does">How long it rings, from a tenth of what was measured up to all of it. It cannot ring longer than it did</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">RUIN</th>
+<td data-label="What it does">The building falls down. Of the response's moments, each a millisecond long, only the strongest are kept: a room, then a room with holes in it, then at full a dozen echoes where its walls were. The level is held</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">The jack under each of those</th>
+<td data-label="What it does">CV for it: 0 to 10 V covers the knob's range, added to the knob</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">PRE</th>
+<td data-label="What it does">A delay before the place, up to a quarter of a second</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">TONE</th>
+<td data-label="What it does">What comes back made darker, to the left, or thinner, to the right. Flat at the middle</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">DUCK</th>
+<td data-label="What it does">The place gives way to what is played into it and comes up in the gaps. At full, a sound at 5 V silences the room while it lasts</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">MIX, and MIX CV</th>
+<td data-label="What it does">From the dry sound to the place alone</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">WITHIN</th>
+<td data-label="What it does">Holds the place now chosen as the outer place, or lets it go</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">REVERSE</th>
+<td data-label="What it does">The response backwards, so the room swells up to each sound</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">TAILS</th>
+<td data-label="What it does">RING or CUT, as above</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">IN L, IN R</th>
+<td data-label="What it does">The sound. The right takes the left when it has no cable, which is how the places were measured: one source, two microphones</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">OUT L, OUT R</th>
+<td data-label="What it does">The sound and the place, as MIX has them</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">RING</th>
+<td data-label="What it does">How loudly the place is ringing, 0 to 10 V, to move something else with the tail</td>
+</tr>
+</tbody></table>
+<p><strong>What to expect.</strong> A response is one source heard from one spot, so the module cannot move you about a room, only to another spot that was measured. SIZE, DECAY and RUIN are things done to a recording: a building twice the size would not sound exactly like this. The places measured with a bang (the ships, the house and the shelter) carry something of the bang. A place is ready a few hundredths of a second after it is first asked for, one within another after about a tenth, and the eight most recent are kept ready. The longest place takes about one per cent of a processor core at 48 kHz on a recent machine, and twice that while two ring; at 96 kHz it is about four times as much. No response is longer than twelve seconds.</p>
+<p><strong>The rooms</strong> are the <a href="https://research.kent.ac.uk/sonic-palimpsest/impulse-responses/">Sonic Palimpsest Impulse Response Library</a>, © 2022 Sonic Palimpsest team, licensed under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, from a project of the Universities of Kent and Greenwich with the Historic Dockyard Chatham. They have been trimmed and levelled for the module.</p>
+<nav class="pager" aria-label="Other modules">
+<a class="prev" href="stefn.html"><span>Before</span> Stefn</a>
+<span></span>
+</nav>
+</main>
+<footer class="site">
+<p>Copyright © 2026 Jonathan Davies (Raskeld Modular). <a href="index.html#licence">Licence</a>.</p>
+<p>These pages are made from the <a href="https://github.com/jono-davies/bevegelser/blob/main/README.md">README</a> on <a href="https://github.com/jono-davies/bevegelser">GitHub</a>.</p>
+</footer>
+</body>
+</html>

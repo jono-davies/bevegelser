@@ -216,6 +216,16 @@
         "Speech",
         "Sequencer"
       ]
+    },
+    {
+      "slug": "Stede",
+      "name": "Stede",
+      "manualUrl": "https://raskeld.com/modules/stede.html",
+      "description": "A sound put in a real place. A convolution reverb with 44 rooms of Chatham Historic Dockyard built in: sheds, a ropery, a destroyer, a submarine, a house and an air raid shelter. It moves between them by CV, puts one place inside another, makes the building larger or smaller, and lets it fall into ruin. No delay. The rooms are the Sonic Palimpsest Impulse Response Library, © 2022 Sonic Palimpsest team, CC BY 4.0",
+      "tags": [
+        "Reverb",
+        "Effect"
+      ]
     }
   ]
 }

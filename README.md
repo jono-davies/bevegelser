@@ -632,6 +632,53 @@ A new line chosen at PHRASE or by NEXT is taken up at the next SPEAK, or at the 
 
 **What to expect.** It is understood about as well as the speech chips of the early 1980s: vowels well, P, T and K roughly, and it helps a great deal to know what it is meant to say. It reads the commonest English words rightly and about four in five of the rest, and any it gets wrong can be spelt out. It speaks English only, though other languages can be spelt in English's sounds as far as they reach. There is one voice. When stepped, a syllable's opening consonants come after the trigger, so its vowel lands a little after the beat.
 
+## Stede: a sound put in a real place
+
+Stede is a reverb whose rooms are real ones: the sheds, ships, rooms and shelter of Chatham Historic Dockyard, 44 of them, each measured where it stands. It is 22 HP wide. A sound played into it is heard as it would be in that place, with no delay: what goes in is in the output on the same sample. What it adds to the places is what can be done with them: moving from one to another by voltage, putting one inside another, making the building larger, and letting it fall into ruin.
+
+Patch a sound into IN L (and IN R, if it is stereo), take OUT L and OUT R, and turn SITE and SPOT. The screen names the place and its year, says how long it rings, and draws its response as it dies away.
+
+| Site | Built | Spots | Rings for |
+|---|---|---|---|
+| Ropery | 1786 | 3 | about 1 s |
+| Tarred Yarn Store | 1786 | 6 | 1.2 s |
+| No. 3 Covered Slip | 1838 | 11: eight on the mezzanine, three on the ground floor | 2.7 to 3.5 s above, 4.6 to 5.8 s below |
+| HMS Cavalier, a destroyer | 1944 | 4: the rear mess and the front mess | 0.5 to 0.75 s |
+| HM Submarine Ocelot | 1962 | 2: front and rear | 0.9 s |
+| Commissioner's House | 1703 | 12: cellar, billiard room, drawing room, landing, large bedroom, the Admiral's dressing room | 0.4 to 1.1 s |
+| Air Raid Shelter | 1939 | 6: a balloon burst at its centre, rear and front | 1.2 to 3.1 s |
+
+A spot is a place in the site and the microphones that heard it: a spaced pair of omnidirectional microphones, a pair of cardioids, or a Soundfield microphone decoded to stereo or to binaural (which is meant for headphones). The screen and the SPOT knob's tooltip say which.
+
+**Moving between places.** SITE and SPOT each have a CV input, so a sequencer can give each note a room of its own. TAILS says what becomes of the sound still ringing when the place changes. At RING it rings on in the place it was in while new sound goes to the new one; two places can ring at once, and if the place changes again while both ring, the older is faded out. Going back to a place that is still ringing takes it up again with nothing lost. At CUT the old tail is faded out in 30 ms, so a long room chopped by a sequencer becomes a gated reverb.
+
+**One place within another.** Press WITHIN and the place now chosen is held as the outer place; SITE and SPOT then choose the inner one. The sound is in the inner place and that is heard in the outer: a drum in the submarine, and the submarine in the covered slip. The screen says which is within which. Press WITHIN again to let the outer place go.
+
+**Shaping the place.** SIZE, DECAY, RUIN and REVERSE change the response itself. Each change makes a new response, which takes the new sound; what was already ringing is treated as TAILS says. So these are for setting, and for slow movement, not for sweeping while a long tail rings.
+
+| Control | What it does |
+|---|---|
+| SITE | Which of the seven sites |
+| SPOT | Which of the site's spots: the knob's travel is shared among however many the site has |
+| SIZE | The building from half its size to twice it, as measured at the middle. Larger rings longer and sounds deeper |
+| DECAY | How long it rings, from a tenth of what was measured up to all of it. It cannot ring longer than it did |
+| RUIN | The building falls down. Of the response's moments, each a millisecond long, only the strongest are kept: a room, then a room with holes in it, then at full a dozen echoes where its walls were. The level is held |
+| The jack under each of those | CV for it: 0 to 10 V covers the knob's range, added to the knob |
+| PRE | A delay before the place, up to a quarter of a second |
+| TONE | What comes back made darker, to the left, or thinner, to the right. Flat at the middle |
+| DUCK | The place gives way to what is played into it and comes up in the gaps. At full, a sound at 5 V silences the room while it lasts |
+| MIX, and MIX CV | From the dry sound to the place alone |
+| WITHIN | Holds the place now chosen as the outer place, or lets it go |
+| REVERSE | The response backwards, so the room swells up to each sound |
+| TAILS | RING or CUT, as above |
+| IN L, IN R | The sound. The right takes the left when it has no cable, which is how the places were measured: one source, two microphones |
+| OUT L, OUT R | The sound and the place, as MIX has them |
+| RING | How loudly the place is ringing, 0 to 10 V, to move something else with the tail |
+
+**What to expect.** A response is one source heard from one spot, so the module cannot move you about a room, only to another spot that was measured. SIZE, DECAY and RUIN are things done to a recording: a building twice the size would not sound exactly like this. The places measured with a bang (the ships, the house and the shelter) carry something of the bang. A place is ready a few hundredths of a second after it is first asked for, one within another after about a tenth, and the eight most recent are kept ready. The longest place takes about one per cent of a processor core at 48 kHz on a recent machine, and twice that while two ring; at 96 kHz it is about four times as much. No response is longer than twelve seconds.
+
+**The rooms** are the [Sonic Palimpsest Impulse Response Library](https://research.kent.ac.uk/sonic-palimpsest/impulse-responses/), © 2022 Sonic Palimpsest team, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), from a project of the Universities of Kent and Greenwich with the Historic Dockyard Chatham. They have been trimmed and levelled for the module.
+
 ## Layout
 
 | Path | Contents |
@@ -670,7 +717,11 @@ A new line chosen at PHRASE or by NEXT is taken up at the next SPEAK, or at the 
 | `src/Wanian.cpp` | The Wanian module: panel, screen and jacks |
 | `src/stefn/` | Stefn's engine: the reading of English into sounds and syllables (`Text`), and the voice and its player (`Voice`). No Rack dependencies; unit-tested in `test/test_stefn.cpp` |
 | `src/Stefn.cpp` | The Stefn module: panel, the screen that is typed into, and jacks |
-| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg`, `res/Swearm.svg`, `res/Stilk.svg`, `res/Draen.svg`, `res/Folm.svg`, `res/FolmExpander.svg`, `res/Bede.svg`, `res/Wanian.svg`, `res/Stefn.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
+| `src/stede/` | Stede's engine: the convolver with no delay (`Convolver`), what is done to a room's response before it is used (`Room`), and the reverb around them (`Reverb`). No Rack dependencies; unit-tested in `test/test_stede.cpp` |
+| `src/Stede.cpp` | The Stede module: it reads the rooms, makes them ready on a thread of its own, and is the panel, screen and jacks |
+| `res/rooms/` | Stede's rooms: 44 impulse responses from the Sonic Palimpsest library (CC BY 4.0, not the plugin's licence), with a `README.md` saying what they are and what was changed. `src/StedePlaces.inc` lists them |
+| `tools/build-rooms.py` | Makes `res/rooms/` and `src/StedePlaces.inc` from the library as downloaded, which is not kept here |
+| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg`, `res/Swearm.svg`, `res/Stilk.svg`, `res/Draen.svg`, `res/Folm.svg`, `res/FolmExpander.svg`, `res/Bede.svg`, `res/Wanian.svg`, `res/Stefn.svg`, `res/Stede.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
 | `res/bevegelser-tree.png` | The linoprint behind Bevegelser's lanes (by Jonathan Davies), prepared and drawn the same way |
 | `res/endebyrdnes-landscape.png` | The linoprint behind Endebyrdnes's grid (by Jonathan Davies), prepared and drawn the same way |
 | `res/hearm-bird.png` | The linoprint behind Hearm's panel (by Jonathan Davies), prepared and drawn the same way |
@@ -698,3 +749,5 @@ Copyright © 2026 Jonathan Davies (Raskeld Modular).
 Bevegelser is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. It comes with no warranty. See [LICENSE](LICENSE) for the full text.
 
 The Raskeld Modular name and logo are not covered by that licence and may not be used for derived works without permission.
+
+Stede's rooms, the files in `res/rooms/`, are not covered by it either. They are from the Sonic Palimpsest Impulse Response Library, © 2022 Sonic Palimpsest team, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), and were trimmed and levelled for this plugin; [res/rooms/README.md](res/rooms/README.md) says what was done.

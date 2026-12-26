@@ -31,6 +31,7 @@ SOURCES += $(wildcard src/folm/*.cpp)
 SOURCES += $(wildcard src/bede/*.cpp)
 SOURCES += $(wildcard src/wanian/*.cpp)
 SOURCES += $(wildcard src/stefn/*.cpp)
+SOURCES += $(wildcard src/stede/*.cpp)
 
 DISTRIBUTABLES += res
 DISTRIBUTABLES += $(wildcard LICENSE*)

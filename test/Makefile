@@ -8,7 +8,7 @@ BUILD := build
 ENGINE_SRC := ../src/core/Compiled.cpp ../src/core/Engine.cpp
 ENGINE_HDR := $(wildcard ../src/core/*.hpp) check.hpp
 
-all: engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk draen folm bede wanian stefn
+all: engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk draen folm bede wanian stefn stede
 
 engine: $(BUILD)/test_engine
 	./$(BUILD)/test_engine
@@ -119,7 +119,17 @@ $(BUILD)/test_stefn: test_stefn.cpp ../src/stefn/Text.cpp ../src/stefn/Text.hpp 
 	@mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) -o $@ test_stefn.cpp ../src/stefn/Text.cpp ../src/stefn/Voice.cpp
 
-.PHONY: all engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk draen folm bede wanian stefn clean
+STEDE_SRC = ../src/stede/Convolver.cpp ../src/stede/Room.cpp ../src/stede/Reverb.cpp
+STEDE_HDR = ../src/stede/Convolver.hpp ../src/stede/Room.hpp ../src/stede/Reverb.hpp
+
+stede: $(BUILD)/test_stede
+	./$(BUILD)/test_stede
+
+$(BUILD)/test_stede: test_stede.cpp $(STEDE_SRC) $(STEDE_HDR) check.hpp
+	@mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) -o $@ test_stede.cpp $(STEDE_SRC)
+
+.PHONY: all engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk draen folm bede wanian stefn stede clean
 
 stilk: $(BUILD)/test_stilk
 	./$(BUILD)/test_stilk
