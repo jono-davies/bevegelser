@@ -27,3 +27,4 @@ extern Model* modelEft;
 extern Model* modelScraef;
 extern Model* modelWeder;
 extern Model* modelAethm;
+extern Model* modelWindhearpe;

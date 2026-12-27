@@ -1049,6 +1049,73 @@ Every gate and trigger jack is high from 1 V and low again at 0.1 V. A BREATHE o
 
 **What to expect.** It sounds like a synthetic choir: held vowels, and not a recording of people. There are no words and no consonants. Each part sings one note at a time, so four notes is the most at once. Up to four singers of a part have a throat each; beyond that they share, so sharers differ in pitch, timing and breath but not in the shape of their mouth. A note that falls between a mouth's resonances would be quiet and one that falls on them loud; the singers even that out most of the way, so the parts stay about level over four octaves, and a hum is quieter than an open mouth. A part of eight is a little over 1 V rms. Every output is held under 10 V by a soft limit that begins at 6 V, which the whole choir at full voice reaches. The resonances of the vowels are measurements of sung voices, the bass's and the soprano's from the table of formant values in the Csound manual, with every throat between the two; the hum is the module's own. Only the first channel of a polyphonic cable is used. Initialize rests the choir and puts it in tune.
 
+## Windhearpe: aeolian harp
+
+Windhearpe is a harp for the wind to play. It has up to eight strings and nothing to pluck them with: the wind is a voltage, and how hard it blows picks which harmonic of each string sings. A rising wind takes a string up its harmonic series a step at a time, a falling one takes it back down, and a gusting one wanders among them. It is 28 HP wide. (The name joins wind to *hearpe*, the Old English for a harp; the joined word is the module's own.)
+
+Turn WIND up and take OUT L and OUT R. As it comes WIND is at nothing and the harp is silent. With WIND at 4 V it is six strings tuned to C2, most of them on their fifth to seventh harmonics, moving as the harp's own gusts move the wind.
+
+**What the wind does.** A wire in a wind is pushed to and fro, faster the harder it blows and the thinner the wire. When that rate comes near one of a string's harmonics, the string takes it up and that harmonic sings. So a wind harp never plays its strings' own note alone but the notes over it: the octave, the twelfth, the double octave, the third above that, and on up, closer together the higher they go. The harp stops at the twenty-fourth harmonic, and at 14 kHz.
+
+- **WIND** is how hard it blows, 0 to 10 V, at 2 m/s to a volt. The jack is added to the knob. Under 0.4 V nothing sings. Loudness goes as the wind's square, so twice the wind is four times as loud, up to 5 V, past which a string is no louder.
+- **WIRE** is how thin the strings are, as harmonics to a volt of wind: from half a harmonic to four. As it comes it is one and a half, so a wind of 2 V is the third harmonic, 4 V the sixth and 8 V the twelfth, and the next harmonic comes every two thirds of a volt. Thin wire sings high in a light wind and soon runs off the top; thick wire stays low and moves slowly.
+- **HOLD** is how hard a string holds on to the harmonic it is singing as the wind moves away. At nothing a string sings only in the wind that is right for it and is silent between, about a seventh of the time in a steadily rising wind. In the middle it is singing four fifths of the time, and it holds on further above its harmonic than below: the sixth is taken at 3.8 V and not let go until 4.3 V as the wind rises, and taken at 4.2 V and kept down to 3.7 V as it falls, so the same wind sounds different coming and going. At full there is always a harmonic held, and each hands straight on to the next.
+- **SWELL** is how long a harmonic takes to come up once the wind has hold of it, 0.2 s to 8 s. **RING** is how long it rings on once the wind has let go, half a second to 20 s. With RING long, the harmonics the wind has left hang behind the one it is on, and a gusting wind leaves a chord.
+
+**The strings.** TUNE is the note they are tuned to, three octaves either way of middle C; as it comes it is C2, and the knob says the note. V/OCT is added to it. The wind's pushing moves with the tuning, so the same wind picks the same harmonic whatever the note: a pitch at V/OCT plays the whole harp up and down while the wind chooses within it.
+
+- **STRINGS** is how many, one to eight.
+- **TUNING** is how they are tuned to one another: all in unison, in octaves, in fifths and octaves, or to a major or a minor pentatonic scale. In unison every string draws on the same series; in the scales the series cross, and the harp is thicker and stranger.
+- **GAUGE** is how unlike in thickness the strings are. At nothing they are all alike, and in a steady wind all sing the same harmonic. Turned up, the thinner ones are pushed faster and sing higher: at full the thickest is three times the thinnest, and eight strings in one wind are spread over an octave and a half of the series.
+- **STRAY** is how far out of tune with one another the strings are, up to 30 cents. Two strings on the same harmonic then beat against each other, slowly or fast.
+- **WIDTH** spreads the strings from left to right, the first on the left.
+
+**GUST** is the harp's own gusts, put on whatever wind there is, so that with nothing patched it plays by itself. A gust is so many times the wind: at a third, a wind of 4 V goes about a volt either way; at full it goes from a quarter of itself to several times, and a middling wind touches a gale. The gusts are quick and slow at once and are drawn by chance, so no two performances are the same. At nothing the wind is as steady as what it is given.
+
+**WEST and SOUTH** say where the wind is from: positive at WEST for a wind from the west and negative for one from the east, and the same at SOUTH for south and north. Only the direction they give is used. With a cable at either, the harp hears only the wind that blows across its strings. **FACING** turns the harp round the compass: a wind from the way it faces, or from behind it, is felt whole; one from the side runs along the strings and does nothing; and between the two it is felt in part. So a wind that goes round wakes the harp or quiets it though it blows no harder. With no cable at either, FACING does nothing and all the wind is felt.
+
+**AIR** is the wind's own whistle across the wires: a band of noise at the rate each wire is being pushed, which rises and falls with the wind and is there whether or not a string has taken it up. At full it is about as loud as the strings. **BOX** is the harp's wooden box, three resonances at 170, 390 and 950 Hz: turned up, harmonics near them come forward and the rest sit back.
+
+**Breaking.** SNAP is the wind in which strings begin to break, from 4 V up to never; as it comes it is at never. A string breaks only while it is singing, with a crack, and the thinnest go first: with GAUGE at full the thickest stands 3 V more wind than the thinnest. A string in a wind a volt or so over its mark lasts about five seconds, less the harder it blows. A broken string is silent, and the harp plays on with what it has left. **MEND**, the button or a trigger at its jack, puts them all back; the button glows while there is a string to mend. Broken strings are saved with the patch.
+
+**SINGS** is how loud the harp is, 0 to 10 V. **FELT** is the wind the harp feels, 0 to 10 V: what it was given, with its own gusts, and only what is across the strings. **SNAPPED** is a 1 ms trigger when a string breaks, and its light blinks.
+
+**The screen** shows the strings, the first at the top, each drawn in the shape of what it sings: a string on its fifth harmonic shows five loops, and one letting go of one harmonic for the next shows both. Thicker strings are drawn thicker, a silent one is a dim line, and a broken one hangs, in red. Streaks of wind cross them, more and faster the harder it blows, and slanted as the wind is to the strings. Beside each string are the number of its harmonic and the nearest note to it. At the right are the wind felt, in metres a second, the tuning, how much of the wind is across the strings when that is not all of it, and how many strings are broken.
+
+| Control | What it does |
+|---|---|
+| WIND | How hard it blows, 0 to 10 V, 2 m/s to a volt. As it comes, none |
+| GUST | The harp's own gusts on the wind. As it comes, a third |
+| WIRE | How thin the strings are: half a harmonic to four for each volt of wind. As it comes, one and a half |
+| HOLD | How hard a string holds on to its harmonic as the wind moves away |
+| TUNE | The note the strings are tuned to, three octaves either way of middle C. As it comes, C2 |
+| STRINGS | 1 to 8. As it comes, 6 |
+| TUNING | Unison, octaves, fifths, major pentatonic, minor pentatonic |
+| GAUGE | How unlike in thickness the strings are. At full the thickest is three times the thinnest |
+| SWELL | How long a harmonic takes to come up, 0.2 s to 8 s. As it comes, 1.5 s |
+| RING | How long it rings on once let go, 0.5 s to 20 s. As it comes, 4 s |
+| AIR | The wind's whistle across the wires |
+| BOX | How much of the wooden box is heard |
+| STRAY | How far out of tune with one another the strings are, 0 to 30 cents. As it comes, 4 |
+| WIDTH | How far apart the strings are, left to right. At nothing, all in the middle |
+| FACING | Which way the harp faces, round the compass. As it comes, south-west. Only with a cable at WEST or SOUTH |
+| SNAP | The wind in which strings begin to break, 4 V to never. As it comes, never |
+| MEND, and the jack beside it | Broken strings are put back |
+| The jacks under GUST, WIRE and HOLD | CV for each, added to the knob: 10 V covers the knob's whole range |
+| WIND (jack) | The wind, 0 to 10 V, added to the knob |
+| WEST, SOUTH | Where the wind is from |
+| V/OCT | The harp's note, 1 V/oct, added to TUNE |
+| OUT L, OUT R | The harp. With no cable at OUT R, OUT L is both sides |
+| SINGS | How loud the harp is, 0 to 10 V |
+| FELT | The wind the harp feels, 0 to 10 V |
+| SNAPPED | A 1 ms trigger when a string breaks |
+
+The MEND jack is high from 1 V and low again at 0.1 V. One that is already high when its cable goes in is not a press; its next rise is.
+
+**Patched to other things.** Any slow voltage is a wind: an LFO, an envelope follower on the rest of the mix, a sequencer's CV stepping from harmonic to harmonic with HOLD at full. Weder's WIND, WEST and SOUTH outputs patch straight into the three jacks of the same names, and the harp is then played by that day's weather, falling quiet when the wind goes round. A melody at V/OCT with a steady wind is a tune in one harmonic; the same melody in a gusting wind is the tune broken across the series. FELT into a filter or a reverb's level elsewhere, so the rest of the patch is in the same wind. SINGS as an envelope for something else. SNAP turned down and SNAPPED into a drum, with a slow clock at MEND: a harp that is destroyed in each gale and restrung each bar.
+
+**What to expect.** A drone that moves: pure tones in a harmonic series, coming and going slowly, with wind noise behind them. It has no attack and no gate, and cannot be made to play a note on time; what it plays is the wind's choice among the harmonics of the note it is given. The higher harmonics are not on the notes of a keyboard: the seventh is a third of a semitone flat of the nearest one, and the eleventh half a semitone, and the note names on the screen are the nearest. Each harmonic is a sine, quieter the higher it is. Six strings in a wind of 5 V are about 1 V rms; every output is held under 10 V by a soft limit that begins at 6 V. The wind's pushing is reckoned by the rule that it goes as the wind's speed over the wire's thickness; the rest, the holding on, the box and the breaking, is the module's own and is not a model of any one instrument. Only the first channel of a polyphonic cable is used. Initialize mends the strings and stills them.
+
 ## Layout
 
 | Path | Contents |
@@ -1104,7 +1171,9 @@ Every gate and trigger jack is high from 1 V and low again at 0.1 V. A BREATHE o
 | `tools/build-weder.py` | Makes `res/weder/` from `data/weder/` |
 | `src/aethm/` | Æðm's engine: the singers, their throats, their breath and their tiring (`Choir`). No Rack dependencies; unit-tested in `test/test_aethm.cpp` |
 | `src/Aethm.cpp` | The Æðm module: panel, screen and jacks |
-| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg`, `res/Swearm.svg`, `res/Stilk.svg`, `res/Draen.svg`, `res/Folm.svg`, `res/FolmExpander.svg`, `res/Bede.svg`, `res/Wanian.svg`, `res/Stefn.svg`, `res/Stede.svg`, `res/Brosnian.svg`, `res/Eft.svg`, `res/Scraef.svg`, `res/Weder.svg`, `res/Aethm.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
+| `src/windhearpe/` | Windhearpe's engine: the strings, the wind, which harmonic it picks, the box and the breaking (`Harp`). No Rack dependencies; unit-tested in `test/test_windhearpe.cpp` |
+| `src/Windhearpe.cpp` | The Windhearpe module: panel, screen and jacks |
+| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg`, `res/Swearm.svg`, `res/Stilk.svg`, `res/Draen.svg`, `res/Folm.svg`, `res/FolmExpander.svg`, `res/Bede.svg`, `res/Wanian.svg`, `res/Stefn.svg`, `res/Stede.svg`, `res/Brosnian.svg`, `res/Eft.svg`, `res/Scraef.svg`, `res/Weder.svg`, `res/Aethm.svg`, `res/Windhearpe.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
 | `res/bevegelser-tree.png` | The linoprint behind Bevegelser's lanes (by Jonathan Davies), prepared and drawn the same way |
 | `res/endebyrdnes-landscape.png` | The linoprint behind Endebyrdnes's grid (by Jonathan Davies), prepared and drawn the same way |
 | `res/hearm-bird.png` | The linoprint behind Hearm's panel (by Jonathan Davies), prepared and drawn the same way |

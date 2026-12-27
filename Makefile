@@ -37,6 +37,7 @@ SOURCES += $(wildcard src/eft/*.cpp)
 SOURCES += $(wildcard src/scraef/*.cpp)
 SOURCES += $(wildcard src/weder/*.cpp)
 SOURCES += $(wildcard src/aethm/*.cpp)
+SOURCES += $(wildcard src/windhearpe/*.cpp)
 
 DISTRIBUTABLES += res
 DISTRIBUTABLES += $(wildcard LICENSE*)
