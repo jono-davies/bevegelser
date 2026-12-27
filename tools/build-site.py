@@ -78,7 +78,7 @@ SECTION_PICTURES = {
 def plain(text):
     """'Snæd' -> 'snaed': lower-case ASCII letters, for file names."""
     text = text.lower()
-    for a, b in (("æ", "ae"), ("þ", "th"), ("ð", "d"), ("ø", "o"), ("å", "a")):
+    for a, b in (("æ", "ae"), ("þ", "th"), ("ð", "th"), ("ø", "o"), ("å", "a")):
         text = text.replace(a, b)
     text = unicodedata.normalize("NFKD", text)
     text = "".join(c for c in text if not unicodedata.combining(c))

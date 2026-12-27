@@ -973,6 +973,82 @@ Every trigger is 10 V for a millisecond and every gate is 10 V. Every gate and t
 
 **The record** is two of the Met Office Hadley Centre's datasets: HadCET, the Central England Temperature series, and HadUKP, England and Wales precipitation. Contains Met Office data, © Crown copyright, used under the [Open Government Licence](https://www.nationalarchives.gov.uk/doc/open-government-licence/); the source is [www.metoffice.gov.uk/hadobs](https://www.metoffice.gov.uk/hadobs/). The series are described in Parker, Legg and Folland (1992), *A new daily Central England Temperature series, 1772-1991*, Int. J. Clim. 12, 317-342; Legg et al. (2025), Geoscience Data Journal, doi:10.1002/gdj3.284; and Alexander and Jones (2001), Atmospheric Science Letters, doi:10.1006/asle.2001.0025. The figures are unchanged; they have been packed into one file for the module.
 
+## Æðm: breathing choir
+
+Æðm is a choir of separate singers, made in code. There are four parts, each with a note and a gate of its own, and from one to sixteen singers to a part. Each singer is a little off the note, has a vibrato of their own, comes in a little early or late, and has lungs. They run out of breath, and breathe in turn or all together. Sung for long enough without rest they tire, and the whole choir sinks flat. It is 30 HP wide. (The name is Old English for breath.)
+
+Patch a pitch into V/OCT 1 and a gate into GATE 1, and take OUT L and OUT R. As it comes that is eight singers on AH for as long as the gate is high. Patch the other three parts' gates and notes for a chord. A part with no cable at its gate is silent, and a part with no cable at its V/OCT takes the note of the part before it, so one pitch and four gates is four parts in unison, coming and going.
+
+**A singer** is a buzz at the note's pitch put through a mouth. The mouth is five resonances, set by the vowel and by the size of the singer's throat. What makes many of them a choir and not one loud voice is how they differ, and each of these has a knob:
+
+- **SCATTER** is how far apart in pitch the singers of a part are, from nothing to 60 cents; 15 as it comes. Each singer has a place of their own about the note and wanders slowly round it.
+- **LISTEN** is how soon they close in on a new note. On each new note the singers land wider than SCATTER says, more often under the note than over, and then find each other: in 30 ms at one end of the knob, in ten seconds at the other, a third of a second as it comes.
+- **VIBRATO** is how wide each singer's vibrato is, from none to a semitone either way. Each has their own, between 5 and 6.5 times a second, and it begins about a third of a second into a note.
+- **ENTRY** is how ragged the starts and stops are: all on the gate, or spread over as much as 150 ms. A gate shorter than that is still sung by everyone.
+- **THROAT** makes every throat larger or smaller, from 0.6 to 1.6 times: giants at one end, children at the other. Without it, low notes are sung by larger throats and high notes by smaller, and each singer's is a little unlike the next one's.
+- **WIDTH** is how wide the choir stands. The first part is on the left and the fourth on the right, and each part's singers are spread over its place.
+
+**TUNE** moves the whole choir up or down, three octaves either way. In the middle, 0 V at a V/OCT jack is middle C, and that is the note a part sings with no pitch patched at all; the knob says which note it has moved that to.
+
+When a part's note moves while its gate stays high, the singers slide to it, each at their own speed. When the gate falls and rises they sing it afresh. What wanders is drawn by chance, so no two performances are the same, but each singer keeps a character: the one who is a little under the note is always that one.
+
+**VOWEL** goes from a closed-mouth HUM through OO, OH, AH and EH to EE, and anywhere between. Each mouth takes a moment to get there. On a note higher than a mouth's lowest resonance the singers open their mouths to the note, as real singers do, so near the top of the range the vowels come to sound alike.
+
+**LOUD** is how hard they sing: soft is quiet, dull and breathy; loud is bright and uses breath faster. The height of a part's gate says how hard that part sings beside the others: 10 V is all that LOUD allows, 5 V is about half as loud, and 1 V is the softest.
+
+**Breath.** Singing empties a singer's lungs. LUNGS is how long a full breath lasts at full voice, from 3 s to 40 s, 12 s as it comes; it is a little different for each singer, and longer when they sing softly. A breath in takes about half a second, and a singer who is breathing is not singing.
+
+- With **TOGETHER** at nothing they breathe in turn. A singer who is getting low drops out, breathes and comes back in softly, and no more than a quarter of a part breathe at once. A held note never stops; it shimmers as singers leave and rejoin, and a part of two or three thins each time. As it comes each singer breathes about every ten seconds.
+- With TOGETHER at full, when the first singer of a part needs a breath the whole part takes one. A long note is broken by gasps, about every ten seconds as it comes, and LUNGS sets how often.
+- Between the two, singers follow their neighbours more or less, and the part breathes in clumps.
+- When a part's gate is low its singers breathe. A rest of half a second fills them and a shorter one fills them partly, so music with rests in it never runs them out, and music without rests does.
+- **BREATHE**, the button or a trigger at its jack, makes every singer who is singing breathe now. A trigger on the bar line is phrasing; triggers faster than they can sing are panting.
+- A singer who cannot get a breath, because too many are already breathing, goes on to the end of their lungs: quieter, breathier and up to a quarter of a semitone flat, and then they stop and must breathe.
+- **BREATH** is how much of this is heard: the air in the tone, and the breath in, which is a hiss through the open mouth. At nothing they breathe silently.
+
+**AIR** is how full the singers' lungs are, taken together, 0 to 10 V. **GASP** is a 1 ms trigger whenever half or more of a part begin a breath together, and its light blinks.
+
+**TIRE** is how fast the choir tires. As it comes it is at nothing and they never do. Turned up, tiredness builds while anyone is singing and goes, three times as fast, while nobody is. A tired choir sinks flat, all of it together; its singers scatter up to twice as wide, hold up to two fifths less breath and shake more. In the middle of the knob, two minutes of singing without rest puts them a semitone flat, slowly at first. At full it takes twenty seconds and goes two semitones, which is as far as they sink.
+
+**NOTE**, the button or a trigger at its jack, gives them the note again: the pitch comes back up at once. It does not rest them, so a tired choir starts to sink again straight away.
+
+**FLAT** is how far the choir has sunk, at 1 V/oct: 0 V in tune, -83 mV a semitone flat. Patched to the pitch of everything else in a patch, the whole patch sinks with the choir and nothing sounds out of tune. Patched to nothing, the choir goes flat against the band.
+
+**The screen** shows the choir as it stands: four rows, one to a part, and a mouth for each singer. A mouth is open while its singer sings, rounder or wider with the vowel, and sits above or below its row by how sharp or flat that singer is, so SCATTER and LISTEN can be seen working. It is brighter the fuller the lungs behind it. A singer who is breathing or resting is shut; one at the end of their lungs is red. At the right are the vowel, how many singers there are, how flat the choir is, how tired, and the air in it.
+
+| Control | What it does |
+|---|---|
+| SINGERS | Singers to a part, 1 to 16. As it comes, 8 |
+| VOWEL | HUM, OO, OH, AH, EH, EE, and anywhere between. As it comes, AH |
+| THROAT | Every throat larger or smaller, 0.6 to 1.6 times. In the middle, as they come |
+| LOUD | How hard they sing |
+| SCATTER | How far apart in pitch the singers of a part are, 0 to 60 cents |
+| VIBRATO | How wide, none to a semitone either way. As it comes, a sixth of a semitone |
+| TOGETHER | Breathing in turn at nothing, in clumps between, all at once at full |
+| LUNGS | How long a breath lasts at full voice, 3 s to 40 s |
+| WIDTH | How wide the choir stands. At nothing, all in the middle |
+| ENTRY | How ragged the starts and stops are, 0 to 150 ms. As it comes, 40 ms |
+| LISTEN | How soon they close in on a new note, 30 ms to 10 s |
+| BREATH | How much breath is heard |
+| BREATHE, and the jack beside it | Every singer who is singing breathes now |
+| TIRE | How fast they tire and sink. At nothing they do not |
+| NOTE, and the jack beside it | The pitch comes back up |
+| TUNE | The whole choir up or down, three octaves either way. In the middle, 0 V is middle C |
+| The jacks under VOWEL, THROAT, LOUD, SCATTER, VIBRATO and TOGETHER | CV for each, added to the knob: 10 V covers the knob's whole range |
+| V/OCT 1 to 4 | Each part's note, 1 V/oct, added to TUNE. With no cable, the note of the part before |
+| GATE 1 to 4 | Each part sings while its gate is high, as hard as the gate is high. With no cable the part is silent |
+| OUT L, OUT R | The choir. With no cable at OUT R, OUT L is both sides |
+| PART 1 to 4 | Each part alone, in mono |
+| AIR | How full the lungs are, 0 to 10 V |
+| GASP | A 1 ms trigger when half or more of a part begin a breath together |
+| FLAT | How far the choir has sunk, at 1 V/oct |
+
+Every gate and trigger jack is high from 1 V and low again at 0.1 V. A BREATHE or NOTE jack that is already high when its cable goes in is not a press; its next rise is.
+
+**Patched to other things.** FLAT into the pitch of the other voices, and TIRE up: a piece that sinks as it goes and is given the note again at each section by a trigger at NOTE. A clock's bar into BREATHE with TOGETHER at nothing, for phrases. GASP into a drum or an envelope elsewhere, so that the patch catches its breath when the choir does. AIR into a filter or a level, which closes as a long note runs on. A slow voltage at VOWEL. The four PART outputs to four strips of a mixer. A sequencer's accents as the height of a gate.
+
+**What to expect.** It sounds like a synthetic choir: held vowels, and not a recording of people. There are no words and no consonants. Each part sings one note at a time, so four notes is the most at once. Up to four singers of a part have a throat each; beyond that they share, so sharers differ in pitch, timing and breath but not in the shape of their mouth. A note that falls between a mouth's resonances would be quiet and one that falls on them loud; the singers even that out most of the way, so the parts stay about level over four octaves, and a hum is quieter than an open mouth. A part of eight is a little over 1 V rms. Every output is held under 10 V by a soft limit that begins at 6 V, which the whole choir at full voice reaches. The resonances of the vowels are measurements of sung voices, the bass's and the soprano's from the table of formant values in the Csound manual, with every throat between the two; the hum is the module's own. Only the first channel of a polyphonic cable is used. Initialize rests the choir and puts it in tune.
+
 ## Layout
 
 | Path | Contents |
@@ -1026,7 +1102,9 @@ Every trigger is 10 V for a millisecond and every gate is 10 V. Every gate and t
 | `res/weder/` | Weder's record, packed into one file (`weder.bin`), with a `NOTICE.txt` saying whose it is. Met Office data under the Open Government Licence, not the plugin's licence |
 | `data/weder/` | The Met Office's four files as they were fetched, with a `README.md` saying what each is and where it is from |
 | `tools/build-weder.py` | Makes `res/weder/` from `data/weder/` |
-| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg`, `res/Swearm.svg`, `res/Stilk.svg`, `res/Draen.svg`, `res/Folm.svg`, `res/FolmExpander.svg`, `res/Bede.svg`, `res/Wanian.svg`, `res/Stefn.svg`, `res/Stede.svg`, `res/Brosnian.svg`, `res/Eft.svg`, `res/Scraef.svg`, `res/Weder.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
+| `src/aethm/` | Æðm's engine: the singers, their throats, their breath and their tiring (`Choir`). No Rack dependencies; unit-tested in `test/test_aethm.cpp` |
+| `src/Aethm.cpp` | The Æðm module: panel, screen and jacks |
+| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg`, `res/Swearm.svg`, `res/Stilk.svg`, `res/Draen.svg`, `res/Folm.svg`, `res/FolmExpander.svg`, `res/Bede.svg`, `res/Wanian.svg`, `res/Stefn.svg`, `res/Stede.svg`, `res/Brosnian.svg`, `res/Eft.svg`, `res/Scraef.svg`, `res/Weder.svg`, `res/Aethm.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
 | `res/bevegelser-tree.png` | The linoprint behind Bevegelser's lanes (by Jonathan Davies), prepared and drawn the same way |
 | `res/endebyrdnes-landscape.png` | The linoprint behind Endebyrdnes's grid (by Jonathan Davies), prepared and drawn the same way |
 | `res/hearm-bird.png` | The linoprint behind Hearm's panel (by Jonathan Davies), prepared and drawn the same way |

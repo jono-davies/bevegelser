@@ -269,6 +269,16 @@
         "Low-frequency oscillator",
         "Function generator"
       ]
+    },
+    {
+      "slug": "Aethm",
+      "name": "Æðm",
+      "description": "Breathing choir: up to sixty-four synthesised singers in four parts, each a little off the note, who run out of breath, breathe in turn or together, and tire and sink flat. A V/OCT and gate for each part, vowels from a hum to EE, and the air in their lungs, their gasps and how far they have sunk as outputs",
+      "manualUrl": "https://raskeld.com/modules/aethm.html",
+      "tags": [
+        "Synth voice",
+        "Oscillator"
+      ]
     }
   ]
 }
