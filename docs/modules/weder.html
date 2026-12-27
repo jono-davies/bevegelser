@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weder: storm modulation · Raskeld Modular</title>
+<meta name="description" content="Weder plays the weather of England as voltages, a day at a time, from 1 January 1772 to the end of 2025.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body id="top">
+<header class="site">
+<a class="brand" href="../index.html">Raskeld</a>
+<nav>
+<a href="../index.html#music">Music</a>
+<a href="index.html">Modules</a>
+<a href="https://github.com/jono-davies/bevegelser">GitHub</a>
+</nav>
+</header>
+<main>
+<p class="crumb"><a href="index.html">Modules</a></p>
+<h1>Weder</h1>
+<p class="tagline">storm modulation</p>
+<figure class="panel tall"><img src="../img/weder.png" alt="The Weder panel" width="990" height="1140"></figure>
+<p>Weder plays the weather of England as voltages, a day at a time, from 1 January 1772 to the end of 2025. Each day's temperature is the one that was measured, and from 1931 so is its rain. The pressure and the wind are reckoned from those. Inside each day the gusts, the drops of rain and the thunder are made to fit it, by arithmetic and not by dice, so that a day is the same every time it is played. It makes no sound: it is fourteen outputs to patch to other things. It is 22 HP wide. (The name is Old English for weather.)</p>
+<p>As it comes out of the browser TODAY is lit and YEAR is at 1947, so it begins at midnight on today's date in 1947, and a day lasts four seconds. Take TEMP to a filter, WIND to a level, DROPS to something struck, and let it run.</p>
+<p><strong>What is on record, and what is not.</strong> The mean temperature of each day in central England is on record from 1772, and the lowest and highest of each day from 1878. The rain that fell on England and Wales each day is on record from 1931. Nothing else is. Before 1878 the lowest and highest are reckoned either side of the day's mean, by the swing that month usually has. Before 1931 the rain is made: it comes in spells as the real rain does, and its days are as dry and as wet as the real days are, as often, but which days are wet is the module's own doing. The pressure and the wind are reckoned for every day of every year, and are nobody's measurement. The screen says which is which for the day being played: MEAN, LOW, HIGH and RAIN are lit when that figure is on record and dim when it is not.</p>
+<p><strong>The place.</strong> YEAR and DATE name a day, and the weather starts from midnight on it. With TODAY lit, today's date is used in place of DATE, in whatever year YEAR says; turning DATE puts TODAY out. The 29th of February in a year without one is the 1st of March. From the place, time runs on: after forty days it is forty days past the place, and the screen has the date in full. Turning YEAR or DATE moves the weather by as much as the knob was moved, at the same hour and as many days on; RESET goes back to midnight at the place. The jack under YEAR adds to the knob, 10 V for the whole record; the jack under DATE adds days, 10 V for a year of them.</p>
+<p><strong>Time.</strong> DAY is how long a day lasts, from a tenth of a second to ten minutes. With a clock at the jack under it, DAY is how many of the clock's pulses make a day: 1, 2, 3, 4, 6, 8, 12, 16, 24, 32 or 64. The weather then waits for the clock. It takes two pulses to know how long a day is, and if the clock stops, the weather stops at the next pulse's place in the day until it comes. SPAN is how many days go by before the weather goes back to the place and plays them again: 1, 2, 3, 7, 14, 30, 90 or 365, or never. At never it plays on to the end of 2025 and then begins again at 1772. RUN stops and starts it; a gate at RUN's jack does the opposite of the button, so with the button out the weather runs while the gate is high.</p>
+<p><strong>The slow weather.</strong> TEMP is the temperature: 0 V at -6 °C and 10 V at 29 °C, a volt for every three and a half degrees, pressed in gently at each end so that the coldest and hottest days on record still fit. Through a day it is lowest at sunrise and highest in the middle of the afternoon. GLASS is the pressure, as a barometer's glass has it: 0 V at 985 millibars and 10 V at 1035. It is high through settled weather and low through unsettled, lowest on the wettest days, and it starts to fall the day before rain. LIGHT is daylight: nothing at night, and by day the height of the sun over central England, dimmed by cloud when the weather is unsettled, when it rains, and on a day whose temperature hardly moved. A clear midsummer noon is 10 V, a clear midwinter noon under 3. FROST is a gate, high while it is under freezing. NEW DAY is a trigger at midnight.</p>
+<p><strong>Settled and unsettled.</strong> The weather is unsettled when three days running are wet enough and settled when they are dry enough, and it stays as it is in between. CHANGE is a trigger when it turns from one to the other, about 37 times a year, at an hour of its own each time. The screen says which it is.</p>
+<p><strong>The wind</strong> is reckoned. Its strength is greater in unsettled weather, on wet days, when the glass is moving fast, and in winter. Where it is from goes by how warm the day is for the time of year: a mild winter's day has it from the south-west and a bitter one from the north and east; a hot summer's day from the south and east, a cool one from the north-west. It goes round to the south ahead of rain and to the north-west behind it. WIND is its strength, 0 to 10 V; a middling day is near 3.5 V. WEST and SOUTH are the wind in its two parts, 5 V either way: WEST is up when it is from the west and down when it is from the east, SOUTH up from the south and down from the north. GALE is a gate, high while WIND is over 8.5 V; some tens of days in a year have one.</p>
+<p><strong>GUST</strong> puts gusts on the wind, in its strength and in where it is from: none at nothing, as a real wind has them in the middle, twice that at full. The gusts are rough at every scale, from sixteen seconds down to a quarter of a second, whatever DAY is, with squalls under them that belong to the hours of the day. So at four seconds a day WIND is a restless voltage, and at ten minutes a day it is a wind.</p>
+<p><strong>Rain.</strong> A day with under half a millimetre is dry. A day of one millimetre rains for about a sixth of it and a day of thirteen for most of it, in long falls when the weather is unsettled and in showers when it is not. RAINING is a gate, high while it rains. DROPS is a trigger for each drop: about one a second in drizzle, up to thirty a second in a downpour.</p>
+<p><strong>Thunder.</strong> A day whose highest was over 19 °C and which had more than 4 mm of rain is a thundery day: about ten a year as recorded, most of them in summer. Its storm is overhead at some time between one in the afternoon and eight at night, with a downpour under it. FLASH is a trigger for each stroke of lightning, at least three in a storm and more the longer a day lasts. THUNDER is the rumble that follows each one, 0 to 10 V: at once and large when the storm is overhead, as much as two and a half seconds after the flash and smaller when it is coming or going.</p>
+<p><strong>STORM</strong> is how much weather there is. In the middle it is as recorded. Turned down, the rain thins and the wind eases, to no rain at all and six tenths of the wind at the bottom. Turned up, the rain is up to four times what fell and the wind up to fourteen tenths, and it takes less heat and less rain to make a thundery day, so there are many more of them.</p>
+<p><strong>The screen</strong> is a chart of the last three days, the newest at the right, with a line at each midnight and a dotted one at freezing. The bright line is the temperature and the dim one the glass. The wind is the ragged band along the bottom. Rain hangs from the top in red, longer the harder it falls, and lightning lights the whole chart. Above are the date and the hour, and SETTLED or UNSETTLED. At the right a vane points the way the wind is going, with where it is from under it. Below are the temperature, the glass, the wind by name from CALM to STORM, and DRIZZLE, RAIN or DOWNPOUR when it is raining; and at the right the four figures, lit or dim.</p>
+<table class="controls">
+<thead><tr>
+<th>Control</th>
+<th>What it does</th>
+</tr></thead>
+<tbody>
+<tr>
+<th scope="row" data-label="Control">YEAR</th>
+<td data-label="What it does">The year of the place, 1772 to 2025. As it comes, 1947</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">DATE</th>
+<td data-label="What it does">The date of the place, 1 January to 31 December</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">TODAY</th>
+<td data-label="What it does">Lit: today's date is used in place of DATE. As it comes, lit</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">DAY</th>
+<td data-label="What it does">How long a day lasts, 0.1 s to 10 min; as it comes, 4 s. With a clock patched, how many pulses make a day</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">SPAN</th>
+<td data-label="What it does">How many days before it goes back to the place: 1, 2, 3, 7, 14, 30, 90, 365, or never. As it comes, never</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">GUST</th>
+<td data-label="What it does">Gusts on the wind: none, natural in the middle, twice natural at full</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">STORM</th>
+<td data-label="What it does">Dry at nothing, as recorded in the middle, heavy at full</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">RUN, and the jack beside it</th>
+<td data-label="What it does">Lit, the weather runs. A gate at the jack does the opposite</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">RESET, and the jack beside it</th>
+<td data-label="What it does">Back to midnight at the place</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">The jack under YEAR</th>
+<td data-label="What it does">Added to the knob: 10 V is the whole record</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">The jack under DATE</th>
+<td data-label="What it does">Days added to the date: 10 V is a year of them</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">CLOCK, the jack under DAY</th>
+<td data-label="What it does">A clock to lead the weather</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">The jacks under GUST and STORM</th>
+<td data-label="What it does">CV for each, added to the knob: 10 V covers the knob's whole range</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">TEMP</th>
+<td data-label="What it does">The temperature, 0 V at -6 °C to 10 V at 29 °C</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">LIGHT</th>
+<td data-label="What it does">Daylight, 0 to 10 V</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">GLASS</th>
+<td data-label="What it does">The pressure, reckoned: 0 V at 985 mb to 10 V at 1035 mb</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">WIND</th>
+<td data-label="What it does">The wind's strength, reckoned, with its gusts: 0 to 10 V</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">WEST, SOUTH</th>
+<td data-label="What it does">The wind in two parts, 5 V either way</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">GALE</th>
+<td data-label="What it does">A gate, high while WIND is over 8.5 V</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">DROPS</th>
+<td data-label="What it does">A trigger for each drop of rain</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">RAINING</th>
+<td data-label="What it does">A gate, high while it rains</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">FLASH</th>
+<td data-label="What it does">A trigger for each stroke of lightning</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">THUNDER</th>
+<td data-label="What it does">The rumble after each flash, 0 to 10 V</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">FROST</th>
+<td data-label="What it does">A gate, high under freezing</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">CHANGE</th>
+<td data-label="What it does">A trigger when the weather turns settled or unsettled</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">NEW DAY</th>
+<td data-label="What it does">A trigger at midnight</td>
+</tr>
+</tbody></table>
+<p>Every trigger is 10 V for a millisecond and every gate is 10 V. Every gate and trigger jack is high from 1 V and low again at 0.1 V. A RESET or CLOCK jack that is already high when its cable goes in is not a trigger; its next rise is. NEW DAY also fires when RESET is pressed and when SPAN goes back, and when a turn of YEAR or DATE lands on another day; no drop, flash or CHANGE fires for days that were passed over. The patch keeps how far the weather had got.</p>
+<p><strong>Patched to other things.</strong> TEMP to a filter's cutoff, for a sound that opens through the day and closes at night, further in July than in January. DROPS to a struck voice and RAINING to its level, for rain that comes and goes as it did. FLASH to a drum and THUNDER to the size of a reverb. GLASS to a sequencer's transpose, slowly. WEST and SOUTH to the two sides of a pan or of a joystick's inputs. CHANGE to change a pattern, a few times a month. FROST to mute something. A slow voltage at YEAR, to hear the same week in one year after another. A clock at CLOCK with DAY at 16, for a day to a bar.</p>
+<p><strong>What to expect.</strong> The temperatures are those of central England and the rain is that of England and Wales as a whole, so it is nowhere's weather exactly. Because the wind and the glass are reckoned from temperature and rain, a day famous for its wind is only as windy here as its rain makes it: the night of 15 October 1987 is a near gale, not the storm it was. A day is the same every time it is played at the same length of day. At another length its figures are the same but its gusts and drops fall differently, because they are made to the second and not to the hour. The hours are by the sun: noon is when the sun is highest. The weather is worked out 6000 times a second or a little more, and the voltages go in a straight line from each working to the next. It costs about a tenth of one per cent of a processor.</p>
+<p><strong>The record</strong> is two of the Met Office Hadley Centre's datasets: HadCET, the Central England Temperature series, and HadUKP, England and Wales precipitation. Contains Met Office data, © Crown copyright, used under the <a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/">Open Government Licence</a>; the source is <a href="https://www.metoffice.gov.uk/hadobs/">www.metoffice.gov.uk/hadobs</a>. The series are described in Parker, Legg and Folland (1992), <em>A new daily Central England Temperature series, 1772-1991</em>, Int. J. Clim. 12, 317-342; Legg et al. (2025), Geoscience Data Journal, doi:10.1002/gdj3.284; and Alexander and Jones (2001), Atmospheric Science Letters, doi:10.1006/asle.2001.0025. The figures are unchanged; they have been packed into one file for the module.</p>
+<nav class="pager" aria-label="Other modules">
+<a class="prev" href="scraef.html"><span>Before</span> Scræf</a>
+<span></span>
+</nav>
+</main>
+<footer class="site">
+<p>Copyright © 2026 Jonathan Davies (Raskeld Modular). <a href="index.html#licence">Licence</a>.</p>
+<p>These pages are made from the <a href="https://github.com/jono-davies/bevegelser/blob/main/README.md">README</a> on <a href="https://github.com/jono-davies/bevegelser">GitHub</a>.</p>
+</footer>
+</body>
+</html>

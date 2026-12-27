@@ -8,7 +8,7 @@ BUILD := build
 ENGINE_SRC := ../src/core/Compiled.cpp ../src/core/Engine.cpp
 ENGINE_HDR := $(wildcard ../src/core/*.hpp) check.hpp
 
-all: engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk draen folm bede wanian stefn stede brosnian eft scraef
+all: engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk draen folm bede wanian stefn stede brosnian eft scraef weder
 
 engine: $(BUILD)/test_engine
 	./$(BUILD)/test_engine
@@ -159,7 +159,17 @@ $(BUILD)/test_scraef: test_scraef.cpp $(SCRAEF_SRC) $(SCRAEF_HDR) check.hpp
 	@mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) -o $@ test_scraef.cpp $(SCRAEF_SRC)
 
-.PHONY: all engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk draen folm bede wanian stefn stede brosnian eft scraef clean
+WEDER_SRC = ../src/weder/Record.cpp ../src/weder/Weather.cpp
+WEDER_HDR = ../src/weder/Record.hpp ../src/weder/Weather.hpp
+
+weder: $(BUILD)/test_weder
+	./$(BUILD)/test_weder
+
+$(BUILD)/test_weder: test_weder.cpp $(WEDER_SRC) $(WEDER_HDR) check.hpp ../res/weder/weder.bin
+	@mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) -o $@ test_weder.cpp $(WEDER_SRC)
+
+.PHONY: all engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk draen folm bede wanian stefn stede brosnian eft scraef weder clean
 
 stilk: $(BUILD)/test_stilk
 	./$(BUILD)/test_stilk

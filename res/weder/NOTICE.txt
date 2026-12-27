@@ -1,0 +1,25 @@
+The weather record in this folder (weder.bin) is not under the plugin's
+own licence. It is packed from four files of the Met Office Hadley Centre:
+
+  HadCET, the Central England Temperature series: the mean of each day
+  from 1 January 1772, and the lowest and highest of each day from
+  1 January 1878.
+  HadUKP, England and Wales Precipitation: each day's total from
+  1 January 1931.
+
+Contains Met Office data, Crown copyright. The Met Office's pages say that
+the HadCET and HadUKP datasets "are freely available for use under Open
+Government License" and ask that the source be acknowledged:
+www.metoffice.gov.uk/hadobs
+https://www.nationalarchives.gov.uk/doc/open-government-licence/
+
+Parker, D.E., T.P. Legg and C.K. Folland, 1992: A new daily Central England
+Temperature series, 1772-1991. Int. J. Clim., 12, 317-342.
+Legg et al., 2025: An update to the Central England Temperature series,
+HadCET v2.1. Geoscience Data Journal, doi:10.1002/gdj3.284.
+Alexander, L.V. and P.D. Jones, 2001: Updated precipitation series for the
+U.K. and discussion of recent extremes. Atmospheric Science Letters,
+doi:10.1006/asle.2001.0025.
+
+The files as fetched, and the script that packs them, are in the plugin's
+source: data/weder/ and tools/build-weder.py.

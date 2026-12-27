@@ -258,6 +258,17 @@
         "Physical modeling",
         "Effect"
       ]
+    },
+    {
+      "slug": "Weder",
+      "name": "Weder",
+      "manualUrl": "https://raskeld.com/modules/weder.html",
+      "description": "The weather of England as voltages, day by day from 1772. Each day's temperature, and from 1931 its rain, are the Met Office's record; pressure and wind are reckoned from them; gusts, raindrops and thunder are made to fit by arithmetic, so a day is the same every time it is played. Choose a year and a date, or today's date in any year, and how long a day lasts or how many clock pulses make one. Fourteen outputs: temperature, daylight, pressure, wind, its direction in two parts, a gale gate, a trigger for each drop, a raining gate, lightning, thunder, frost, a trigger when the weather turns, and one at midnight. Contains Met Office data (HadCET and HadUKP), Crown copyright, used under the Open Government Licence",
+      "tags": [
+        "Random",
+        "Low-frequency oscillator",
+        "Function generator"
+      ]
     }
   ]
 }
