@@ -850,6 +850,64 @@ The jacks beside ROUND and FLIP are gates: while one is high, it is the other wa
 
 **What to expect.** It does not hear pitch. Steps of a scale and of a chord work from the note at V/OCT, one note at a time: a chord played in is moved whole, by the step its named note takes, and its other notes may leave the key. The pitch is moved by two heads on a short line, read faster or slower than it is written and crossed over as each runs out. It keeps the time and moves the pitch and it is not clean: there is a flutter at the rate of the crossing, most on sounds with no pitch of their own, and since every echo passes one more of them the fourth has four. Each head starts where its sound best matches the other's, so a held note stays in tune and at its level; an echo can begin up to half a window early. An echo that is moved up has its top taken off first, so that it does not fold back down. No one echo is moved more than two octaves. LEAN starts again each time round: the gaps are a row of four, gone round. The echoes are mono, and stereo is where WALK puts them. WAIT gives up keeping time unless there is a clock to let go on. A polyphonic cable at an input is added together. The lines are kept in memory, about 18 MB at 48 kHz and four times that at 192 kHz.
 
+## Scræf: a spring tank to strike, slacken and lay a hand on
+
+Scræf is a spring tank made in code, so that the things a real one does when it is mistreated can be played. Its three springs can be struck by triggers, together or each alone. They go slack and tighten under a knob and a voltage, and whatever is ringing in them bends as they do. Thrown far enough they meet the case, with a clatter and a trigger each time. A gate lays a hand on them. It is 34 HP wide. (The name is Old English for a cave, a hollow.)
+
+Patch a sound into IN L and take OUT L and OUT R. As it comes out of the browser MIX is at the tank alone: three springs, 32, 40 and 55 ms there and back, ringing for two and a half seconds. Turn MIX to the middle to have the sound whole beside it. Or patch nothing in, and press STRIKE.
+
+**A spring.** The sound is put in at one end by the driver and heard at the other by a pickup, half a trip later. It goes back and forth, so it is heard again each trip, a little quieter. The low part of a sound travels fastest and the high part comes after, so a click arrives as a short rising chirp, and each trip stretches it further: that is the drip of a spring. Nothing much above the spring's top gets through at all. As it comes the top is 4 kHz.
+
+**The screen** shows the springs, from the driver at the left to the pickups at the right, between the two walls of the case. A tight spring is close wound and straight; a slack one opens out and hangs. They shake as far as they are being thrown, and a spring that is touching the case is red. A hand, when one is on them, is a bar across. Above are each spring's time there and back and the top of what it passes. In red, the things that are not as they are at rest: how far the springs have given, HELD while a hand is on them, and HOLDS ITSELF UP when FEED is far enough up for the tank to go on sounding by itself.
+
+**TENSION** is how tight the springs are. Slack, a spring is slow, low and dark: at the knob's slack end the trips are four times as long and the top is down at 800 Hz. Tight, it is quick and bright: at the tight end the trips are a third as long and the top is up near 14 kHz. A change of tension is a change of length, and it slides: whatever is ringing is bent down as the springs go slack and up as they tighten. The jack under the knob is 1 V/oct, added to the knob: a volt up halves the trips. The springs go no slacker than the knob's slack end, and with a voltage they tighten as far as an eighth of their length.
+
+**GIVE** makes the springs slacken under their own work. The harder they are moving, the more they give, up to two octaves at full; at the middle of the knob, a spring moving at 5 V gives all of that. Left alone they come back in the time RECOVER says, 0.25 s to 16 s. So a loud passage sinks and darkens and climbs back afterwards, and a hard blow falls in pitch as it rings.
+
+**STRIKE.** A blow throws the springs with no sound coming in. The button strikes all three, and so does a trigger at STRIKE; STRIKE 1, 2 and 3 strike one spring each. The height of the trigger is how hard: 10 V is as hard as it goes, and a harder blow is shorter as well as bigger, so it is brighter. The button strikes at half strength, and the menu changes that. WHERE is where the blow lands: at the end, which gives one wave, heard once a trip; or towards the middle, which gives two, one each way, heard twice a trip at times that move with the knob.
+
+**The case.** A spring thrown as far as the wall is stopped there, and what would have gone past is thrown back at half its size. That is heard as a clatter, and each time a spring that was clear meets the wall, CLASH gives a 1 ms trigger and its light blinks. CASE is how near the wall is. As it comes a spring has to be thrown 15 V to meet it: a sound at 5 V mostly does not, a blow at half strength (12 V) falls just short, and a blow at full strength (24 V) meets it. With CASE right up the wall is at 1.5 V and nearly everything clatters; right down it is at 60 V and nothing does. A slack spring hangs nearer the wall: at two octaves slack the wall is half as far. DRIVE is how hard the sound is put in, from a quarter to eight times, once as it comes. The driver gives way as it is pushed past about 12 V, so DRIVE far up is a distortion before the springs as well as a way into the case.
+
+**HAND.** While the HAND button is held, or the gate beside it is high, a hand is on the springs. GRIP is how firmly. At full a ringing tank is gone in 30 ms; in the middle it takes 200 ms; at the bottom the hand hardly touches them. What the hand takes does not come back when it lifts, and a blow under the hand is a thud. A gate that is high for the length of a note and low after it gives a tail that is cut when the note ends.
+
+**FEED** sends what the pickups hear back to the driver. A little lengthens the tail. Far enough up, the tank holds itself up: once started by a sound or a blow, it goes on howling at whichever of the springs' own notes is strongest. TENSION moves the howl up and down, GIVE makes it sag, the case and the driver hold its size, and HAND stops it.
+
+| Control | What it does |
+|---|---|
+| TENSION | How tight the springs are, from two octaves slack to a little over an octave and a half tight. In the middle, as they come |
+| GIVE | How much the springs slacken as they are worked. At nothing they do not |
+| DECAY | How long the bottom of the sound rings, 0.5 s to 10 s. As it comes, 2.5 s |
+| DRIVE | How hard the sound is put into the springs, a quarter to eight times |
+| FEED | The pickups back to the driver |
+| MIX | The sound alone at nothing, the tank alone at full, and both whole in the middle |
+| SPREAD | How unlike the three springs are. At nothing all three are 42 ms there and back; at full the longest is three times the shortest |
+| WIDTH | The springs set out at OUT: the first on the left, the second in the middle, the third on the right. At nothing, all in the middle |
+| SWAY | The springs' lengths wander slowly, so that what rings in them drifts in pitch. Much more on slack springs than on tight ones |
+| RECOVER | How long springs that have given take to come back, 0.25 s to 16 s |
+| DAMP | How fast the top of the sound dies beside the bottom. The high part of a sound is slower round a spring, so with DAMP right down it rings longer than DECAY says; in the middle it is a little shorter, and right up it is gone in well under a second |
+| CASE | How near the wall is: 60 V away at nothing, 15 V as it comes, 1.5 V at full |
+| SPRINGS | One, two or three springs in the tank. With two, they are left and right; one is in the middle |
+| WHERE | Where a blow lands, from the end of the spring to its middle |
+| HAND, and the jack beside it | A hand on the springs while the button is held or the gate is high |
+| GRIP | How firmly the hand damps |
+| STRIKE, and the jack beside it | A blow on all three springs |
+| STRIKE 1, 2, 3 | A blow on one spring |
+| The jack under TENSION | 1 V/oct: a volt up halves the trips, a volt down doubles them |
+| The jacks under GIVE, DECAY, DRIVE, FEED and MIX | CV for each, added to the knob: 10 V covers the knob's whole range |
+| IN L, IN R | The sound. The right takes the left when it has no cable. The two are added to go into the springs; the sound itself stays in stereo at OUT |
+| OUT L, OUT R | The sound and the tank |
+| SPRING 1, 2, 3 | Each spring alone, as its pickup hears it, whatever MIX and WIDTH are |
+| MOTION | How hard the springs are moving, 0 to 10 V: the loudest spring's level, quick to rise and falling in about a tenth of a second |
+| CLASH | A 1 ms trigger each time a spring meets the case |
+
+Every gate and trigger jack is high from 1 V and low again at 0.1 V. A STRIKE jack that is already high when its cable goes in is not a blow; its next rise is.
+
+**The menu.** How hard the STRIKE button strikes: a quarter, half, three quarters, or as hard as it can.
+
+**Patched to other things.** Three triggers into STRIKE 1, 2 and 3 with nothing at the inputs, and the tank is a three-note instrument, tuned by TENSION and SPREAD. CLASH into a drum, and the drum plays whenever the tank is overdriven. MOTION into a filter or a VCA elsewhere, and that follows the springs' tail and not the sound that made it. A sequencer's gate into HAND for a tail that stops dead on the beat. A slow voltage at TENSION and FEED far up, for a howl that can be led about. SPRING 1, 2 and 3 to three strips of a mixer, to place and treat each spring apart.
+
+**What to expect.** The springs are made in code, from a delay, a chain of all-pass filters that makes the chirp, and a wall; it is not a recording of any tank, and there is one wave in each spring. The sound is put in at a size that keeps the tank about as loud whatever DECAY is, so a long DECAY is not a louder tank, and a steady tone that sits on one of a spring's own notes builds up and can meet the case even as it comes. The howl with FEED up moves with TENSION and is not in tune. HOLDS ITSELF UP on the screen is worked out from FEED and DECAY, not heard. Every output is held under 10 V by a soft limit that begins at 6 V. The tank is mono in and stereo out: its width is where the springs are set, and a spring by itself is in the middle. A spring taken out with SPRINGS fades in 20 ms and comes back empty. A polyphonic cable at an input is added together.
+
 ## Layout
 
 | Path | Contents |
@@ -896,7 +954,9 @@ The jacks beside ROUND and FLIP are gates: while one is high, it is the other wa
 | `src/Brosnian.cpp` | The Brosnian module: panel, screen and jacks, and the keeping of the tape with the patch |
 | `src/eft/` | Eft's engine: the ladder of pitch (`Ladder`), the delay line that carries each sound's note beside it, the chirp, the shift by Hz and the supply (`Parts`), and the row of four echoes (`Echoes`). No Rack dependencies; unit-tested in `test/test_eft.cpp` |
 | `src/Eft.cpp` | The Eft module: panel, screen and jacks |
-| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg`, `res/Swearm.svg`, `res/Stilk.svg`, `res/Draen.svg`, `res/Folm.svg`, `res/FolmExpander.svg`, `res/Bede.svg`, `res/Wanian.svg`, `res/Stefn.svg`, `res/Stede.svg`, `res/Brosnian.svg`, `res/Eft.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
+| `src/scraef/` | Scræf's engine: the three springs, each a delay there and back with a chain of all-passes for its chirp, the driver, the case, the hand and the feedback (`Tank`). No Rack dependencies; unit-tested in `test/test_scraef.cpp` |
+| `src/Scraef.cpp` | The Scræf module: panel, screen and jacks |
+| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg`, `res/Swearm.svg`, `res/Stilk.svg`, `res/Draen.svg`, `res/Folm.svg`, `res/FolmExpander.svg`, `res/Bede.svg`, `res/Wanian.svg`, `res/Stefn.svg`, `res/Stede.svg`, `res/Brosnian.svg`, `res/Eft.svg`, `res/Scraef.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
 | `res/bevegelser-tree.png` | The linoprint behind Bevegelser's lanes (by Jonathan Davies), prepared and drawn the same way |
 | `res/endebyrdnes-landscape.png` | The linoprint behind Endebyrdnes's grid (by Jonathan Davies), prepared and drawn the same way |
 | `res/hearm-bird.png` | The linoprint behind Hearm's panel (by Jonathan Davies), prepared and drawn the same way |

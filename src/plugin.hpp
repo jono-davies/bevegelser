@@ -24,3 +24,4 @@ extern Model* modelStefn;
 extern Model* modelStede;
 extern Model* modelBrosnian;
 extern Model* modelEft;
+extern Model* modelScraef;

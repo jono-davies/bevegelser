@@ -24,4 +24,5 @@ void init(Plugin* p) {
 	p->addModel(modelStede);
 	p->addModel(modelBrosnian);
 	p->addModel(modelEft);
+	p->addModel(modelScraef);
 }

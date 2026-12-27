@@ -247,6 +247,17 @@
         "Pitch shifter",
         "Effect"
       ]
+    },
+    {
+      "slug": "Scraef",
+      "name": "Scræf",
+      "manualUrl": "https://raskeld.com/modules/scraef.html",
+      "description": "A spring tank made in code, so that what a real one does when it is mistreated can be played. Three springs that can be struck by triggers, together or each alone; that go slack and tighten under a knob and 1 V/oct, bending whatever is ringing, and slacken under their own work; that meet the case with a clatter and a trigger each time; and that a gate lays a hand on. With feedback it holds itself up and howls. Each spring has its own output, and the tank's motion is a voltage",
+      "tags": [
+        "Reverb",
+        "Physical modeling",
+        "Effect"
+      ]
     }
   ]
 }

@@ -8,7 +8,7 @@ BUILD := build
 ENGINE_SRC := ../src/core/Compiled.cpp ../src/core/Engine.cpp
 ENGINE_HDR := $(wildcard ../src/core/*.hpp) check.hpp
 
-all: engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk draen folm bede wanian stefn stede brosnian eft
+all: engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk draen folm bede wanian stefn stede brosnian eft scraef
 
 engine: $(BUILD)/test_engine
 	./$(BUILD)/test_engine
@@ -149,7 +149,17 @@ $(BUILD)/test_eft: test_eft.cpp $(EFT_SRC) $(EFT_HDR) check.hpp
 	@mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) -o $@ test_eft.cpp $(EFT_SRC)
 
-.PHONY: all engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk draen folm bede wanian stefn stede brosnian eft clean
+SCRAEF_SRC = ../src/scraef/Tank.cpp ../src/eft/Parts.cpp ../src/wanian/Wanian.cpp
+SCRAEF_HDR = ../src/scraef/Tank.hpp ../src/eft/Parts.hpp ../src/wanian/Wanian.hpp
+
+scraef: $(BUILD)/test_scraef
+	./$(BUILD)/test_scraef
+
+$(BUILD)/test_scraef: test_scraef.cpp $(SCRAEF_SRC) $(SCRAEF_HDR) check.hpp
+	@mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) -o $@ test_scraef.cpp $(SCRAEF_SRC)
+
+.PHONY: all engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk draen folm bede wanian stefn stede brosnian eft scraef clean
 
 stilk: $(BUILD)/test_stilk
 	./$(BUILD)/test_stilk
