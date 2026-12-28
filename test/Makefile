@@ -8,7 +8,7 @@ BUILD := build
 ENGINE_SRC := ../src/core/Compiled.cpp ../src/core/Engine.cpp
 ENGINE_HDR := $(wildcard ../src/core/*.hpp) check.hpp
 
-all: engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk draen folm bede wanian stefn stede brosnian eft scraef weder aethm windhearpe woh belhring tid
+all: engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk draen folm bede wanian stefn stede brosnian eft scraef weder aethm windhearpe woh belhring tid wrixl
 
 engine: $(BUILD)/test_engine
 	./$(BUILD)/test_engine
@@ -219,7 +219,17 @@ $(BUILD)/test_tid: test_tid.cpp $(TID_SRC) $(TID_HDR) check.hpp
 	@mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) -o $@ test_tid.cpp $(TID_SRC)
 
-.PHONY: all engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk draen folm bede wanian stefn stede brosnian eft scraef weder aethm windhearpe woh belhring tid clean
+WRIXL_SRC = ../src/wrixl/Bank.cpp
+WRIXL_HDR = ../src/wrixl/Bank.hpp
+
+wrixl: $(BUILD)/test_wrixl
+	./$(BUILD)/test_wrixl
+
+$(BUILD)/test_wrixl: test_wrixl.cpp $(WRIXL_SRC) $(WRIXL_HDR) check.hpp
+	@mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) -o $@ test_wrixl.cpp $(WRIXL_SRC)
+
+.PHONY: all engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk draen folm bede wanian stefn stede brosnian eft scraef weder aethm windhearpe woh belhring tid wrixl clean
 
 stilk: $(BUILD)/test_stilk
 	./$(BUILD)/test_stilk

@@ -1359,6 +1359,66 @@ The jacks for FOLLOW, WANDER, LOOSE and SWING take 0 to 10 V across the knob, an
 
 A patch keeps RUN and the menu's choices. It does not keep where the player had got to: a patch opens at the head of a bar.
 
+## Wrixl: kindred filters
+
+Wrixl is six notes of resonant filters, two filters to a note, and all twelve stand on one bridge. Each filter rings at its pitch when sound at that pitch reaches it or when it is struck. Because they share the bridge they are not alone: a filter that rings moves the bridge, and the bridge moves every other filter tuned near it. So a ring passes from one filter to its neighbour and comes back, or the two of a note pull to one pitch and die at two speeds, quickly at first and then hanging on, as the strings of one piano note do.
+
+Patch sound to IN L, or press STRIKE, and listen at OUT L and OUT R. As it comes it is tuned to C3 and the five harmonics above it, each filter rings four seconds by itself, and the bridge is half springy and half lossy.
+
+**The notes.** **TUNE** is the root, C1 to C6 in semitones, and **V/OCT** is added to it. **NOTES** is where the six stand over the root, one of eight sets: harmonics 1 to 6; the odd harmonics, 1 to 11; octaves and fifths; a major chord; a minor chord; fourths; a pentatonic scale; a cluster of semitones. A polyphonic cable at the **NOTES** jack gives the notes itself in place of the set, each channel a pitch in volts above the root; with fewer than six channels they are gone through again an octave higher. **SPREAD** draws the notes in or out: at nothing all twelve filters are on the root, half way they are as NOTES says, and at full each is twice as far from the root.
+
+**The pair.** Each note's two filters are A and B. **NEAR** tunes B above A, from the same pitch to a semitone. **FEED** is how the sound and the blows are shared between them: to A alone, so that B has only what the bridge brings it, round to both alike.
+
+**RING** is how long a filter rings by itself, 5 ms to a minute, as the time it takes to fall 60 dB. Short, the twelve are a bank of band-pass filters; long, they are strings.
+
+**TIE** is how strongly each filter is joined to the bridge, and it is given as a rate: none, and then from once in twenty seconds to thirty times a second. With TIE at nothing there is no bridge and Wrixl is twelve separate filters. **BRIDGE** is what the bridge is made of, and it decides what the tie does.
+
+- **Springy**, to the left. The bridge gives and springs back, and takes nothing. A pair tuned alike, with one of them struck, hands its whole ring to the other and has it handed back, and TIE is how often it goes over and returns. The pair's two pitches are never closer together than TIE's rate, however near NEAR tunes them, so the note beats at least that fast.
+- **Lossy**, to the right. The bridge takes up what moves it. The part of a pair's ring in which both push the bridge the same way dies quickly, 60 dB in about one turn of TIE's rate, which is half a second at twice a second; the part in which they push against each other does not move the bridge, and rings on at RING's own length. Struck at A alone, a note is half of each: a prompt sound and then an aftersound. Struck at both alike it is all prompt sound. A pair tuned a little apart is pulled to one pitch and does not beat; tuned further apart than the tie can hold, it beats.
+
+Between the two ends it does some of each. A lossy bridge shortens the ring, more for filters tuned far apart than the tie can hold: as it comes a blow to all six is 60 dB down in 3.7 seconds at the lowest note and in 2 at the highest. NEAR is in cents, so the two of a high note are more cycles apart than the two of a low one, and the high notes beat where the low ones hold together.
+
+**A tie reaches only as far as its rate.** Two filters pass a ring between them when their pitches are within about TIE's rate of each other, a few cycles a second. That joins the two of a note, and it joins two notes that SPREAD or NOTES has brought close: with SPREAD low the whole bank is one knot of filters swapping their ring. It does not join a note to another a fifth away. Between notes that are far apart only CLIMB carries anything.
+
+**CLIMB** makes the bridge give unevenly: the harder it is pushed, the more out of proportion it pushes back. A bridge like that turns a loud ring into motion at twice its pitch, and at the sum of two pitches that ring together, and the notes tuned there take it up. So on the harmonics, a low note struck hard is followed a moment later by the note an octave above it, which nothing struck. It needs loudness: at full, a tenth of a second after the hardest blow a sixth of the ring has gone up to the notes above, and after a blow a tenth as hard, less than a hundredth has. A quiet ring climbs too if it lasts, a tenth as loud at a tenth of the speed. A note struck its hardest is also sharp at first, by five to ten cents, and settles as it dies. At nothing, as it comes, the bridge is even and none of this happens.
+
+**Sound in.** **IN L** and **IN R** are heard together by the filters. **IN** is how hard they are driven, nothing to four times. A tone at a filter's pitch comes out of it as loud as it went in when RING is half a second or less; a longer ring is driven harder, by the root of how much longer, so that noise and drums come out about as loud at any RING from half a second up, and a steady tone right on a filter's pitch comes out louder the longer the ring. **TILT** leans the sound and the blows toward the low notes or the high. **MIX** goes from the sound as it came to the filters alone. A steady voltage does not pass.
+
+**Striking.** **STRIKE**, the button and the jack beside it, strikes all six notes; the jacks **1** to **6** strike one each. The height of the trigger is how hard: 10 V the hardest, 5 V half as hard. The button strikes its hardest. A blow is shared between A and B as FEED says. A gate at **DAMP** is a hand laid on all twelve: while it is high they stop within a few hundredths of a second.
+
+**What comes out.** With cables at both **OUT L** and **OUT R**, the A filters are on the left and the B on the right, so a ring that goes to and fro in a pair goes from side to side. With a cable at OUT L alone it carries what **HEAR** chooses: the A filters, the B, or both. HEAR also chooses what the six **OUT** jacks carry, one for each note. Listening to A alone or B alone, a ring that has gone over to the other filter is gone until it comes back, and that is the beating at its plainest. A pair tuned to one pitch on a springy bridge, heard as both in mono, does not beat: the two swells fill each other's gaps. Hear it in stereo, at A or B, or with NEAR turned up.
+
+**LEVEL**, for each note, is how much its pair is ringing, 0 to 10 V, without the wobble of the sound itself: an envelope for anything else. **SWAY** is which of the pair has the ring, 5 V when it is all in A and -5 V when it is all in B, so on a springy bridge it is a slow wave at TIE's rate that starts when the note is struck and stops when the ring has died. **BRIDGE** is how hard the bridge is moving, 0 to 10 V.
+
+**The screen** is a line of pitch from low to high, with a mark at each octave. Each filter is a bar where it is tuned, as tall as it is ringing: A in white and B in red beside it. Under it a bar shows how hard the bridge is moving. At the side are the root, the set of notes, TIE's rate, what the bridge is and how much CLIMB there is.
+
+| Control | What it does |
+|---|---|
+| TUNE, and V/OCT under it | The root, C1 to C6. The jack is 1 V an octave, added. As it comes, C3 |
+| NOTES, and the jack under it | Where the six notes stand over the root, eight sets. A polyphonic cable at the jack gives the notes in its place. As it comes, harmonics 1 to 6 |
+| SPREAD, and its jack | All twelve on the root, to as NOTES says, to twice as far. As it comes, as NOTES says |
+| NEAR, and its jack | B above A: the same pitch to a semitone. As it comes, 4 cents |
+| RING, and its jack | How long a filter rings by itself, 5 ms to a minute. As it comes, 4 seconds |
+| TIE, and its jack | How strongly the filters are joined to the bridge: none, then once in 20 seconds to 30 times a second. As it comes, twice a second |
+| BRIDGE, and its jack | Springy to lossy. As it comes, half way |
+| CLIMB, and its jack | How unevenly the bridge gives. As it comes, nothing |
+| FEED | The sound and the blows to A alone, round to both alike. As it comes, A alone |
+| TILT | Toward the low notes or the high, 24 dB between the ends at full. As it comes, level |
+| IN | Nothing to four times. As it comes, once |
+| MIX | The sound as it came to the filters alone. As it comes, the filters alone |
+| HEAR | A, both or B, at the six OUT jacks and at OUT L when it is alone. As it comes, both |
+| STRIKE, and the jack beside it | Strikes all six |
+| 1 to 6 | Strikes one note |
+| DAMP | A gate: a hand on all twelve |
+| IN L, IN R | The sound |
+| OUT L, OUT R | All six notes: the A filters left and the B right, or with OUT L alone what HEAR chooses |
+| OUT, six | Each note by itself |
+| LEVEL, six | How much each note rings, 0 to 10 V |
+| SWAY, six | Which of its pair has the ring, 5 V for A and -5 V for B |
+| BRIDGE (out) | How hard the bridge is moving, 0 to 10 V |
+
+The jacks under SPREAD, NEAR, RING, TIE, BRIDGE and CLIMB take 0 to 10 V across the knob, added to it. The trigger and gate jacks are high from 1 V and low again at 0.1 V; a jack that is already high when its cable goes in is not a blow. The sound outputs bend above 6 V and do not pass 10 V. Nothing in Wrixl is left to chance: the same blows and the same sound give the same ring. Each filter is one pure tone, so a note is two of them and the whole bank twelve; the richness is in how they move against each other, and in what is fed to them.
+
 ## Layout
 
 | Path | Contents |
@@ -1422,7 +1482,9 @@ A patch keeps RUN and the menu's choices. It does not keep where the player had 
 | `src/Belhring.cpp` | The Belhring module: panel, screen and jacks |
 | `src/tid/` | Tíd's engine: the click, its own or timed from pulses, the player that follows it, and the laying out of pulses inside a beat (`Player`). No Rack dependencies; unit-tested in `test/test_tid.cpp` |
 | `src/Tid.cpp` | The Tíd module: panel, screen and jacks |
-| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg`, `res/Swearm.svg`, `res/Stilk.svg`, `res/Draen.svg`, `res/Folm.svg`, `res/FolmExpander.svg`, `res/Bede.svg`, `res/Wanian.svg`, `res/Stefn.svg`, `res/Stede.svg`, `res/Brosnian.svg`, `res/Eft.svg`, `res/Scraef.svg`, `res/Weder.svg`, `res/Aethm.svg`, `res/Windhearpe.svg`, `res/Woh.svg`, `res/Belhring.svg`, `res/Tid.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
+| `src/wrixl/` | Wrixl's engine: twelve resonant filters in six pairs, the bridge they share and what it gives back (`Bank`). No Rack dependencies; unit-tested in `test/test_wrixl.cpp` |
+| `src/Wrixl.cpp` | The Wrixl module: panel, screen and jacks |
+| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg`, `res/Swearm.svg`, `res/Stilk.svg`, `res/Draen.svg`, `res/Folm.svg`, `res/FolmExpander.svg`, `res/Bede.svg`, `res/Wanian.svg`, `res/Stefn.svg`, `res/Stede.svg`, `res/Brosnian.svg`, `res/Eft.svg`, `res/Scraef.svg`, `res/Weder.svg`, `res/Aethm.svg`, `res/Windhearpe.svg`, `res/Woh.svg`, `res/Belhring.svg`, `res/Tid.svg`, `res/Wrixl.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
 | `res/bevegelser-tree.png` | The linoprint behind Bevegelser's lanes (by Jonathan Davies), prepared and drawn the same way |
 | `res/endebyrdnes-landscape.png` | The linoprint behind Endebyrdnes's grid (by Jonathan Davies), prepared and drawn the same way |
 | `res/hearm-bird.png` | The linoprint behind Hearm's panel (by Jonathan Davies), prepared and drawn the same way |

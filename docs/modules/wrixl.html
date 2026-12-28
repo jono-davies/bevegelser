@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wrixl: kindred filters · Raskeld Modular</title>
+<meta name="description" content="Wrixl is six notes of resonant filters, two filters to a note, and all twelve stand on one bridge.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body id="top">
+<header class="site">
+<a class="brand" href="../index.html">Raskeld</a>
+<nav>
+<a href="../index.html#music">Music</a>
+<a href="index.html">Modules</a>
+<a href="https://github.com/jono-davies/bevegelser">GitHub</a>
+</nav>
+</header>
+<main>
+<p class="crumb"><a href="index.html">Modules</a></p>
+<h1>Wrixl</h1>
+<p class="tagline">kindred filters</p>
+<figure class="panel mid"><div class="scroll" tabindex="0"><img src="../img/wrixl.png" alt="The Wrixl panel" width="1710" height="1140"></div><figcaption>Scroll sideways for the rest of the panel.</figcaption></figure>
+<p>Wrixl is six notes of resonant filters, two filters to a note, and all twelve stand on one bridge. Each filter rings at its pitch when sound at that pitch reaches it or when it is struck. Because they share the bridge they are not alone: a filter that rings moves the bridge, and the bridge moves every other filter tuned near it. So a ring passes from one filter to its neighbour and comes back, or the two of a note pull to one pitch and die at two speeds, quickly at first and then hanging on, as the strings of one piano note do.</p>
+<p>Patch sound to IN L, or press STRIKE, and listen at OUT L and OUT R. As it comes it is tuned to C3 and the five harmonics above it, each filter rings four seconds by itself, and the bridge is half springy and half lossy.</p>
+<p><strong>The notes.</strong> <strong>TUNE</strong> is the root, C1 to C6 in semitones, and <strong>V/OCT</strong> is added to it. <strong>NOTES</strong> is where the six stand over the root, one of eight sets: harmonics 1 to 6; the odd harmonics, 1 to 11; octaves and fifths; a major chord; a minor chord; fourths; a pentatonic scale; a cluster of semitones. A polyphonic cable at the <strong>NOTES</strong> jack gives the notes itself in place of the set, each channel a pitch in volts above the root; with fewer than six channels they are gone through again an octave higher. <strong>SPREAD</strong> draws the notes in or out: at nothing all twelve filters are on the root, half way they are as NOTES says, and at full each is twice as far from the root.</p>
+<p><strong>The pair.</strong> Each note's two filters are A and B. <strong>NEAR</strong> tunes B above A, from the same pitch to a semitone. <strong>FEED</strong> is how the sound and the blows are shared between them: to A alone, so that B has only what the bridge brings it, round to both alike.</p>
+<p><strong>RING</strong> is how long a filter rings by itself, 5 ms to a minute, as the time it takes to fall 60 dB. Short, the twelve are a bank of band-pass filters; long, they are strings.</p>
+<p><strong>TIE</strong> is how strongly each filter is joined to the bridge, and it is given as a rate: none, and then from once in twenty seconds to thirty times a second. With TIE at nothing there is no bridge and Wrixl is twelve separate filters. <strong>BRIDGE</strong> is what the bridge is made of, and it decides what the tie does.</p>
+<ul>
+<li><strong>Springy</strong>, to the left. The bridge gives and springs back, and takes nothing. A pair tuned alike, with one of them struck, hands its whole ring to the other and has it handed back, and TIE is how often it goes over and returns. The pair's two pitches are never closer together than TIE's rate, however near NEAR tunes them, so the note beats at least that fast.</li>
+<li><strong>Lossy</strong>, to the right. The bridge takes up what moves it. The part of a pair's ring in which both push the bridge the same way dies quickly, 60 dB in about one turn of TIE's rate, which is half a second at twice a second; the part in which they push against each other does not move the bridge, and rings on at RING's own length. Struck at A alone, a note is half of each: a prompt sound and then an aftersound. Struck at both alike it is all prompt sound. A pair tuned a little apart is pulled to one pitch and does not beat; tuned further apart than the tie can hold, it beats.</li>
+</ul>
+<p>Between the two ends it does some of each. A lossy bridge shortens the ring, more for filters tuned far apart than the tie can hold: as it comes a blow to all six is 60 dB down in 3.7 seconds at the lowest note and in 2 at the highest. NEAR is in cents, so the two of a high note are more cycles apart than the two of a low one, and the high notes beat where the low ones hold together.</p>
+<p><strong>A tie reaches only as far as its rate.</strong> Two filters pass a ring between them when their pitches are within about TIE's rate of each other, a few cycles a second. That joins the two of a note, and it joins two notes that SPREAD or NOTES has brought close: with SPREAD low the whole bank is one knot of filters swapping their ring. It does not join a note to another a fifth away. Between notes that are far apart only CLIMB carries anything.</p>
+<p><strong>CLIMB</strong> makes the bridge give unevenly: the harder it is pushed, the more out of proportion it pushes back. A bridge like that turns a loud ring into motion at twice its pitch, and at the sum of two pitches that ring together, and the notes tuned there take it up. So on the harmonics, a low note struck hard is followed a moment later by the note an octave above it, which nothing struck. It needs loudness: at full, a tenth of a second after the hardest blow a sixth of the ring has gone up to the notes above, and after a blow a tenth as hard, less than a hundredth has. A quiet ring climbs too if it lasts, a tenth as loud at a tenth of the speed. A note struck its hardest is also sharp at first, by five to ten cents, and settles as it dies. At nothing, as it comes, the bridge is even and none of this happens.</p>
+<p><strong>Sound in.</strong> <strong>IN L</strong> and <strong>IN R</strong> are heard together by the filters. <strong>IN</strong> is how hard they are driven, nothing to four times. A tone at a filter's pitch comes out of it as loud as it went in when RING is half a second or less; a longer ring is driven harder, by the root of how much longer, so that noise and drums come out about as loud at any RING from half a second up, and a steady tone right on a filter's pitch comes out louder the longer the ring. <strong>TILT</strong> leans the sound and the blows toward the low notes or the high. <strong>MIX</strong> goes from the sound as it came to the filters alone. A steady voltage does not pass.</p>
+<p><strong>Striking.</strong> <strong>STRIKE</strong>, the button and the jack beside it, strikes all six notes; the jacks <strong>1</strong> to <strong>6</strong> strike one each. The height of the trigger is how hard: 10 V the hardest, 5 V half as hard. The button strikes its hardest. A blow is shared between A and B as FEED says. A gate at <strong>DAMP</strong> is a hand laid on all twelve: while it is high they stop within a few hundredths of a second.</p>
+<p><strong>What comes out.</strong> With cables at both <strong>OUT L</strong> and <strong>OUT R</strong>, the A filters are on the left and the B on the right, so a ring that goes to and fro in a pair goes from side to side. With a cable at OUT L alone it carries what <strong>HEAR</strong> chooses: the A filters, the B, or both. HEAR also chooses what the six <strong>OUT</strong> jacks carry, one for each note. Listening to A alone or B alone, a ring that has gone over to the other filter is gone until it comes back, and that is the beating at its plainest. A pair tuned to one pitch on a springy bridge, heard as both in mono, does not beat: the two swells fill each other's gaps. Hear it in stereo, at A or B, or with NEAR turned up.</p>
+<p><strong>LEVEL</strong>, for each note, is how much its pair is ringing, 0 to 10 V, without the wobble of the sound itself: an envelope for anything else. <strong>SWAY</strong> is which of the pair has the ring, 5 V when it is all in A and -5 V when it is all in B, so on a springy bridge it is a slow wave at TIE's rate that starts when the note is struck and stops when the ring has died. <strong>BRIDGE</strong> is how hard the bridge is moving, 0 to 10 V.</p>
+<p><strong>The screen</strong> is a line of pitch from low to high, with a mark at each octave. Each filter is a bar where it is tuned, as tall as it is ringing: A in white and B in red beside it. Under it a bar shows how hard the bridge is moving. At the side are the root, the set of notes, TIE's rate, what the bridge is and how much CLIMB there is.</p>
+<table class="controls">
+<thead><tr>
+<th>Control</th>
+<th>What it does</th>
+</tr></thead>
+<tbody>
+<tr>
+<th scope="row" data-label="Control">TUNE, and V/OCT under it</th>
+<td data-label="What it does">The root, C1 to C6. The jack is 1 V an octave, added. As it comes, C3</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">NOTES, and the jack under it</th>
+<td data-label="What it does">Where the six notes stand over the root, eight sets. A polyphonic cable at the jack gives the notes in its place. As it comes, harmonics 1 to 6</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">SPREAD, and its jack</th>
+<td data-label="What it does">All twelve on the root, to as NOTES says, to twice as far. As it comes, as NOTES says</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">NEAR, and its jack</th>
+<td data-label="What it does">B above A: the same pitch to a semitone. As it comes, 4 cents</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">RING, and its jack</th>
+<td data-label="What it does">How long a filter rings by itself, 5 ms to a minute. As it comes, 4 seconds</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">TIE, and its jack</th>
+<td data-label="What it does">How strongly the filters are joined to the bridge: none, then once in 20 seconds to 30 times a second. As it comes, twice a second</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">BRIDGE, and its jack</th>
+<td data-label="What it does">Springy to lossy. As it comes, half way</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">CLIMB, and its jack</th>
+<td data-label="What it does">How unevenly the bridge gives. As it comes, nothing</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">FEED</th>
+<td data-label="What it does">The sound and the blows to A alone, round to both alike. As it comes, A alone</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">TILT</th>
+<td data-label="What it does">Toward the low notes or the high, 24 dB between the ends at full. As it comes, level</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">IN</th>
+<td data-label="What it does">Nothing to four times. As it comes, once</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">MIX</th>
+<td data-label="What it does">The sound as it came to the filters alone. As it comes, the filters alone</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">HEAR</th>
+<td data-label="What it does">A, both or B, at the six OUT jacks and at OUT L when it is alone. As it comes, both</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">STRIKE, and the jack beside it</th>
+<td data-label="What it does">Strikes all six</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">1 to 6</th>
+<td data-label="What it does">Strikes one note</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">DAMP</th>
+<td data-label="What it does">A gate: a hand on all twelve</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">IN L, IN R</th>
+<td data-label="What it does">The sound</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">OUT L, OUT R</th>
+<td data-label="What it does">All six notes: the A filters left and the B right, or with OUT L alone what HEAR chooses</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">OUT, six</th>
+<td data-label="What it does">Each note by itself</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">LEVEL, six</th>
+<td data-label="What it does">How much each note rings, 0 to 10 V</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">SWAY, six</th>
+<td data-label="What it does">Which of its pair has the ring, 5 V for A and -5 V for B</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">BRIDGE (out)</th>
+<td data-label="What it does">How hard the bridge is moving, 0 to 10 V</td>
+</tr>
+</tbody></table>
+<p>The jacks under SPREAD, NEAR, RING, TIE, BRIDGE and CLIMB take 0 to 10 V across the knob, added to it. The trigger and gate jacks are high from 1 V and low again at 0.1 V; a jack that is already high when its cable goes in is not a blow. The sound outputs bend above 6 V and do not pass 10 V. Nothing in Wrixl is left to chance: the same blows and the same sound give the same ring. Each filter is one pure tone, so a note is two of them and the whole bank twelve; the richness is in how they move against each other, and in what is fed to them.</p>
+<nav class="pager" aria-label="Other modules">
+<a class="prev" href="tid.html"><span>Before</span> Tíd</a>
+<span></span>
+</nav>
+</main>
+<footer class="site">
+<p>Copyright © 2026 Jonathan Davies (Raskeld Modular). <a href="index.html#licence">Licence</a>.</p>
+<p>These pages are made from the <a href="https://github.com/jono-davies/bevegelser/blob/main/README.md">README</a> on <a href="https://github.com/jono-davies/bevegelser">GitHub</a>.</p>
+</footer>
+</body>
+</html>

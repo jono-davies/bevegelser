@@ -323,6 +323,17 @@
         "Clock generator",
         "Clock modulator"
       ]
+    },
+    {
+      "slug": "Wrixl",
+      "name": "Wrixl",
+      "description": "Kindred filters: six notes of two resonant filters each, all twelve on one bridge and passing their ring to one another through it. A ring goes to and fro between the two filters of a note, or dies quickly and then hangs on; a loud ring climbs to the notes above. Sound passes through or the notes are struck, with an output for each note, and how much each rings and which of its pair has the ring as voltages",
+      "manualUrl": "https://raskeld.com/modules/wrixl.html",
+      "tags": [
+        "Filter",
+        "Resonator",
+        "Physical modeling"
+      ]
     }
   ]
 }
