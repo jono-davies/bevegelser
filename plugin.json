@@ -290,6 +290,18 @@
         "Oscillator",
         "Drone"
       ]
+    },
+    {
+      "slug": "Woh",
+      "name": "Wóh",
+      "description": "Bent memory: a stereo effect that keeps one span of the clock in a small memory and reads it back wrongly, in time and in tune. Five address lines stick, each a note value; the clock falls by fifths and octaves; bits thin; and loudness can drain the supply that sets it all off",
+      "manualUrl": "https://raskeld.com/modules/woh.html",
+      "tags": [
+        "Effect",
+        "Sampler",
+        "Digital",
+        "Delay"
+      ]
     }
   ]
 }

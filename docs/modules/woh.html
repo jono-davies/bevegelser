@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wóh: bent memory · Raskeld Modular</title>
+<meta name="description" content="Wóh is a stereo effect: a small digital memory that goes wrong in ways that stay in time and in tune.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body id="top">
+<header class="site">
+<a class="brand" href="../index.html">Raskeld</a>
+<nav>
+<a href="../index.html#music">Music</a>
+<a href="index.html">Modules</a>
+<a href="https://github.com/jono-davies/bevegelser">GitHub</a>
+</nav>
+</header>
+<main>
+<p class="crumb"><a href="index.html">Modules</a></p>
+<h1>Wóh</h1>
+<p class="tagline">bent memory</p>
+<figure class="panel mid"><div class="scroll" tabindex="0"><img src="../img/woh.png" alt="The Wóh panel" width="1350" height="1140"></div><figcaption>Scroll sideways for the rest of the panel.</figcaption></figure>
+<p>Wóh is a stereo effect: a small digital memory that goes wrong in ways that stay in time and in tune. It keeps one span of the clock, writes what comes in round and round it, and reads it back a moment behind. Five of the lines that tell the reader where to look can be made to stick, and each is a note value; the machine's clock can fall, and falls only by fifths and octaves; its bits can thin; and loudness can drain the supply that sets all of that off by itself. It is 30 HP wide. (<em>Wóh</em> is the Old English for bent or crooked, and for wrong.)</p>
+<p>Patch a sound to IN L, or to IN L and IN R, a clock to CLOCK, and take OUT L and OUT R. As it comes nothing is wrong, and what goes in comes out a sample later with nothing done to it. Press the 1/8 button.</p>
+<p><strong>The memory.</strong> SPAN is how much it holds: 1, 2, 4, 8 or 16 pulses of the clock, or with no cable at CLOCK a time from a tenth of a second to four seconds. As it comes it is four pulses, or two seconds. The writer goes once round the memory in that time and then writes over what it wrote before; the reader follows a step behind it. RESET puts the writer at the start, so that the memory begins where the bar does. The memory is never longer than sixteen seconds.</p>
+<p><strong>The lines.</strong> The reader finds its place by counting the span in halves: which half, which quarter of that, which eighth, sixteenth and thirty-second. The five buttons, <strong>1/2, 1/4, 1/8, 1/16</strong> and <strong>1/32</strong>, are those five lines. Press one and its line sticks at whatever it was, so the reader can no longer tell the two slices of that length apart and plays one of them in the other's place.</p>
+<ul>
+<li>One line stuck: every second slice of that length is the slice before it, played again. With 1/8 stuck in a span of four beats, every other half beat is the one before it.</li>
+<li>Lines next to one another from the top shut the reader in: 1/2 and 1/4 leave it one quarter of the span, and all five leave it a single thirty-second, played thirty-two times.</li>
+<li>Lines apart make figures: with 1/4 and 1/16 stuck, every other sixteenth is played twice, and every other quarter is the quarter before it over again. There are thirty-two ways for five lines to be stuck or free, and every one is made of whole slices on the span's own grid.</li>
+<li>A line sticks, and lets go, only on the next edge of its own slice, so a press is never early or late. Pressed during the first of a pair of slices, it is the first that is played twice. Pressed during the second, each first slice plays the second as it was the last time round, and then the second comes round itself.</li>
+<li>The writer is never stuck. What repeats is what has just been played, not what was there when the button was pressed, so the repeats follow the music.</li>
+</ul>
+<p>The jack under each button takes a gate, and the line is stuck while the gate is high. A button's light is full while its line is stuck, and a little lower while it waits for its edge.</p>
+<p><strong>HOLD</strong>, a button and a gate jack, stops the writer: the memory goes round as it is, and the lines pick among what is in it. <strong>LOOP</strong> writes what the reader plays back into the memory. With nothing stuck that is the sound of a span ago coming round again, quieter each time; with lines stuck, the repeats are written where they play and are still there when the line is let go. <strong>LEAK</strong> is how unlike the two sides stick. At nothing they stick alike. Turned up, the shortest lines first, a line that is stuck holds the first of each pair on one side and the second on the other, so one side plays what is coming in while the other repeats, turn about: the 1/32 line from a tenth of the way up, 1/16 from three tenths, 1/8 from half, 1/4 from seven tenths and 1/2 from nine.</p>
+<p><strong>The clock.</strong> RATE is the machine's own clock, the rate at which it steps through the memory. Turned down it lands on a fifth below full, an octave, an octave and a fifth, or two octaves, and nowhere between. Everything in the memory falls by that interval and takes as much longer to go round: half as long again at a fifth, twice at an octave, three times and four. So a span of four pulses takes six, eight, twelve or sixteen, and the slices are still note values. A new rate is taken up on the next edge of a thirty-second. Sound that comes in after the clock has fallen is written and read at the same rate, so it comes out at its own pitch, but with less treble: a low clock cannot carry it. The jack under RATE is 1 V/oct, added to the knob. <strong>LAND</strong> at FREE lets the clock rest anywhere down to two octaves, and slide there.</p>
+<p><strong>TONE</strong> is whether a filter follows the clock down. Filtered, what the low clock cannot carry is held back, before the memory and after it: at 48 kHz, nothing over about 11 kHz with the clock an octave down, and nothing over about 5 kHz at two octaves. Raw, it is left in and folds back, and each cell is held until the next.</p>
+<p><strong>The supply.</strong> STARVE is how hard loudness drains it. At nothing it is always full. Turned up, a loud sound takes the supply down within a few hundredths of a second, and it comes back in the time RECOVER says, 50 ms to 5 s. With STARVE at two thirds a sound of 5 V empties it; at full, one of 3.3 V. It listens to what comes in, or to SIDE when there is a cable there, so a kick drum can starve a machine that is working on something else. The SUPPLY jack takes supply away directly: each volt a tenth of it.</p>
+<p>As the supply sinks, things go wrong in the same order every time. The figures are volts at the SUPPLY output, where 10 V is full:</p>
+<ul>
+<li>From the first, DRIFT deepens, to three times its setting when the supply is empty.</li>
+<li>From 8 V the bits thin, a bit at a time, down to two at 3 V.</li>
+<li>At 6 V the clock falls one step below RATE, at 4.5 V a second, and at 3 V a third.</li>
+<li>Weak lines stick, the shortest slice first: 1/32 at 5 V, 1/16 at 4.2 V, 1/8 at 3.4 V, 1/4 at 2.6 V and 1/2 at 1.8 V.</li>
+<li>At 0.8 V it crashes. The writer stops and the reader is shut in the eighth of the span it was in, which goes round until the supply is back over 2.5 V; then it starts again on the next edge of the span.</li>
+</ul>
+<p>Each mends a little above the mark where it went. A line is <strong>weak</strong> when it is ticked in its button's right-click menu, or in the module's: it then sticks by itself when the supply is low, and holds when it is good. A weak line's light is low while it holds. Lines that are not weak never stick by the supply, short of a crash.</p>
+<p><strong>DRIFT</strong> is the one thing here that is by chance. It is how far the pitch of a repeat wanders, from nothing to a semitone either way, slowly, and not alike on the two sides. Only repeats wander: what is passing straight through does not, and the slices still begin where they should. <strong>BITS</strong> is how many bits the memory keeps of each sample, 16 down to 2. The sound is squeezed before its bits are taken and opened out after, so quiet sound keeps more of them than loud: a tone of 50 mV is still there in four bits, where four plain bits would have rounded it away. Thinned sound is turned down to the loudness it came in at. <strong>WINDOW</strong> is the fade where two slices meet, from none, which clicks, to a fifth of the shortest slice. <strong>MIX</strong> sets what comes in against what the memory gives back.</p>
+<p><strong>SLICE</strong> is a 1 ms trigger each time a repeat begins. <strong>FAULT</strong> is a gate, high while any line is stuck. <strong>CRASH</strong> is a 1 ms trigger when the machine locks up, and its light stays on until it starts again. <strong>SUPPLY</strong> is how much supply is left, 0 to 10 V. <strong>PITCH</strong> is how far the clock has fallen, at 1 V/oct: 0 V at full, -0.58 V a fifth down, -1 V an octave, -1.58 V and -2 V.</p>
+<p><strong>The screen</strong> shows the memory as a bar, once round from left to right, with what is in it drawn as a wave and the halves, quarters, eighths, sixteenths and thirty-seconds ruled above it. The thin line is the writer. The slices the reader can be in are lit and the rest are dim, and the bright line with the mark under it is the reader: with nothing stuck it rides on the writer, and with lines stuck it jumps among the lit slices. At the right are the supply, the interval the clock has fallen by (FULL, -5TH, -8VE, -12TH, -15TH), the bits, and which lines are stuck. A crash is in red.</p>
+<table class="controls">
+<thead><tr>
+<th>Control</th>
+<th>What it does</th>
+</tr></thead>
+<tbody>
+<tr>
+<th scope="row" data-label="Control">SPAN</th>
+<td data-label="What it does">How much the memory holds: 1, 2, 4, 8 or 16 clock pulses, or 0.1 s to 4 s with no clock. As it comes, 4 pulses, or 2 s</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">RATE</th>
+<td data-label="What it does">The machine's clock: full, or a fifth, an octave, an octave and a fifth, or two octaves down. As it comes, full</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">STARVE</th>
+<td data-label="What it does">How hard loudness drains the supply. As it comes, none</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">RECOVER</th>
+<td data-label="What it does">How long the supply takes to come back, 50 ms to 5 s. As it comes, half a second</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">DRIFT</th>
+<td data-label="What it does">How far the pitch of a repeat wanders, 0 to 100 cents either way. As it comes, 15</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">BITS</th>
+<td data-label="What it does">How many bits the memory keeps, 16 to 2. As it comes, 16</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">LOOP</th>
+<td data-label="What it does">How much of what is read is written back. As it comes, none</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">LEAK</th>
+<td data-label="What it does">How unlike the two sides stick. As it comes, a quarter: the 1/32 line only</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">MIX</th>
+<td data-label="What it does">What comes in against what the memory gives back. As it comes, all memory</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">1/2, 1/4, 1/8, 1/16, 1/32, and the jack under each</th>
+<td data-label="What it does">A line of the reader's address: press, or hold a gate high, and it sticks. Right-click a button to make its line weak</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">HOLD, and the jack under it</th>
+<td data-label="What it does">Nothing more is written</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">WINDOW</th>
+<td data-label="What it does">The fade where two slices meet, none to a fifth of the shortest slice. As it comes, a twentieth</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">TONE</th>
+<td data-label="What it does">Filtered to raw. As it comes, filtered</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">LAND</th>
+<td data-label="What it does">STEPS: the clock lands on fifths and octaves. FREE: anywhere</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">The jacks under RATE, STARVE, BITS, LOOP and MIX</th>
+<td data-label="What it does">CV for each, added to the knob. RATE's is 1 V/oct; for the others 10 V covers the knob's whole range</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">CLOCK</th>
+<td data-label="What it does">The clock that SPAN counts</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">RESET</th>
+<td data-label="What it does">A trigger, and the writer is at the start of the memory</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">SIDE</th>
+<td data-label="What it does">With a cable here it is this the supply listens to</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">SUPPLY (jack)</th>
+<td data-label="What it does">0 to 10 V taken away from the supply</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">IN L, IN R</th>
+<td data-label="What it does">The sound. With no cable at IN R, IN L goes to both sides</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">OUT L, OUT R</th>
+<td data-label="What it does">The sound. With no cable at OUT R, OUT L is the two sides together</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">SLICE</th>
+<td data-label="What it does">A 1 ms trigger each time a repeat begins</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">FAULT</th>
+<td data-label="What it does">A gate while any line is stuck</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">CRASH</th>
+<td data-label="What it does">A 1 ms trigger when the machine locks up</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">SUPPLY (output)</th>
+<td data-label="What it does">How much supply is left, 0 to 10 V</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">PITCH</th>
+<td data-label="What it does">How far the clock has fallen, 1 V/oct</td>
+</tr>
+</tbody></table>
+<p>The gate and trigger jacks are high from 1 V and low again at 0.1 V. A CLOCK or RESET that is already high when its cable goes in is not a pulse; its next rise is.</p>
+<p><strong>Patched to other things.</strong> A sequencer's gates at the line jacks play the faults as a pattern: 1/16 on the last beat of the bar is a fill, and 1/4 and 1/8 together play the first eighth of each half four times over. SLICE to a drum or an envelope lands on every repeat, in time. PITCH to an oscillator's V/OCT, and a voice elsewhere falls with the clock by the same interval. A kick at SIDE with STARVE up and the short lines weak: each kick thins the bits and, if it is hard enough, stutters the thirty-seconds. FAULT to a VCA or a filter, so that something else changes for as long as the machine is wrong. CRASH to a sequencer's reset. SUPPLY's output into another module's CV, so the rest of the patch sags with it. HOLD with a gate, and the lines by hand, is a memory to play.</p>
+<p><strong>What to expect.</strong> Nothing, until something is stuck, turned down or starved: it comes whole. Then repeats, skips and stutters that are always a half, a quarter, an eighth, a sixteenth or a thirty-second of the span, falls in pitch that are always a fifth or an octave from the last, and thinning that keeps its loudness. What it cannot do is go wrong out of time: for that, take the clock away and turn SPAN by hand, or set LAND to FREE and WINDOW to nothing. With RATE down, what comes in is a few samples late against the dry sound, so MIX between its ends combs a little. What is under 15 Hz is taken out of the repeats, so a slice going round leaves no standing voltage. Every output is held under 10 V by a soft limit that begins at 6 V. A patch keeps which lines are stuck, which are weak and whether HOLD is on, but not what was in the memory. Bypassed, each input goes to its output. Initialize frees the lines, empties the memory and fills the supply.</p>
+<nav class="pager" aria-label="Other modules">
+<a class="prev" href="windhearpe.html"><span>Before</span> Windhearpe</a>
+<span></span>
+</nav>
+</main>
+<footer class="site">
+<p>Copyright © 2026 Jonathan Davies (Raskeld Modular). <a href="index.html#licence">Licence</a>.</p>
+<p>These pages are made from the <a href="https://github.com/jono-davies/bevegelser/blob/main/README.md">README</a> on <a href="https://github.com/jono-davies/bevegelser">GitHub</a>.</p>
+</footer>
+</body>
+</html>

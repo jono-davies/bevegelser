@@ -28,4 +28,5 @@ void init(Plugin* p) {
 	p->addModel(modelWeder);
 	p->addModel(modelAethm);
 	p->addModel(modelWindhearpe);
+	p->addModel(modelWoh);
 }
