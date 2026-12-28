@@ -30,3 +30,4 @@ extern Model* modelAethm;
 extern Model* modelWindhearpe;
 extern Model* modelWoh;
 extern Model* modelBelhring;
+extern Model* modelTid;

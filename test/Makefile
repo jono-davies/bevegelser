@@ -8,7 +8,7 @@ BUILD := build
 ENGINE_SRC := ../src/core/Compiled.cpp ../src/core/Engine.cpp
 ENGINE_HDR := $(wildcard ../src/core/*.hpp) check.hpp
 
-all: engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk draen folm bede wanian stefn stede brosnian eft scraef weder aethm windhearpe woh belhring
+all: engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk draen folm bede wanian stefn stede brosnian eft scraef weder aethm windhearpe woh belhring tid
 
 engine: $(BUILD)/test_engine
 	./$(BUILD)/test_engine
@@ -209,7 +209,17 @@ $(BUILD)/test_belhring: test_belhring.cpp $(BELHRING_SRC) $(BELHRING_HDR) check.
 	@mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) -o $@ test_belhring.cpp $(BELHRING_SRC)
 
-.PHONY: all engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk draen folm bede wanian stefn stede brosnian eft scraef weder aethm windhearpe woh belhring clean
+TID_SRC = ../src/tid/Player.cpp
+TID_HDR = ../src/tid/Player.hpp
+
+tid: $(BUILD)/test_tid
+	./$(BUILD)/test_tid
+
+$(BUILD)/test_tid: test_tid.cpp $(TID_SRC) $(TID_HDR) check.hpp
+	@mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) -o $@ test_tid.cpp $(TID_SRC)
+
+.PHONY: all engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk draen folm bede wanian stefn stede brosnian eft scraef weder aethm windhearpe woh belhring tid clean
 
 stilk: $(BUILD)/test_stilk
 	./$(BUILD)/test_stilk

@@ -1288,6 +1288,77 @@ The gate and trigger jacks are high from 1 V and low again at 0.1 V. A jack that
 
 **Patched to other things.** The eight bell jacks to eight drums make a pattern in which every drum sounds once a bar and the order never settles. A slow voice on V/OCT with GATE at the top is one line wandering through a chord given at RING. PATH to a filter follows one bell from the front to the back. LEAD to a sequencer's clock moves something else on once a lead, and ROUNDS can reset a whole patch when the touch is done. TRUE into a logic gate or a mute stops everything the moment the ringing goes false. A slow random voltage at METHOD changes method at lead ends only, so it is always in step.
 
+## Tíd: human clock
+
+Tíd is a clock that keeps time as a person does. Inside it there is a steady click and a player who hears that click and plays along with it: a little ahead of the beat or behind it, wandering and coming back, rushing when the mix is loud, easing at the end of a phrase. The click comes out as it is, and so does the player, as pulses on the bar, the beat, and two, three and four to the beat. It makes no sound itself.
+
+Because both come out, part of a patch can stay on the grid while the rest pushes and pulls against it.
+
+Patch BEAT or 16TH to whatever a clock would go to. As it comes it runs at 120 with a player a little ahead of the click, held half way to it, with a little wander and a little looseness in the hand.
+
+**The click.** With no cable at CLOCK the click is Tíd's own, at **TEMPO**, 20 to 300 beats a minute. With a cable there it is that clock, and the player takes its tempo from it. **CLICK** gives a pulse on each of its beats, steady whatever the other knobs say. Everything else that comes out is the player.
+
+**The player** has a beat of its own in its head: a place in the beat and a tempo. Each beat it plays, it hears how far it fell from the click and mends some of that on the next. What pulls it off the click is the rest of the panel.
+
+**FOLLOW** is how hard it holds to the click. At nothing it is deaf: it takes the click's tempo as it sets out and does not hear it after, a band with no click, free to end up anywhere. Half way it takes six tenths of each beat's error off the next beat. Five sixths of the way up it is on the click every beat and nothing can move it far. In the last sixth it mends more than the error, up to 1.6 times it, and overshoots from side to side: a nervous player. A change in the click's tempo is taken up over a few beats, more slowly than an error of place.
+
+**FEEL** is where the player likes to sit: behind the beat to the left, ahead of it to the right, up to an eighth of a beat either way, which is 62 ms at 120. Because the player has a beat of its own it can be ahead of the click, not only late. With FOLLOW at nothing there is no click to sit against, and FEEL is a tempo that creeps instead: faster when ahead, slower when behind, about half a percent a beat at the ends of the knob, to at most double or half.
+
+**WANDER** is how far the tempo in the player's head drifts by itself. Each beat it moves a little from where it was the beat before, so it goes somewhere and stays a while, and it is drawn slowly back. At full it can be a fifth faster or slower. How far that takes the beats from the click depends on FOLLOW: held hard, wander is a lean of a few milliseconds that comes and goes over bars; with FOLLOW half way and WANDER full the beats get to about three tenths of a beat from the click; held more loosely than that, the player slips whole beats.
+
+**LOOSE** is the hand. Each pulse lands a little off where the player meant it, up to a tenth of a beat early or late at full, partly by a habit that player has at each stroke of the beat and partly by chance. What the hand got wrong is not carried on to the next pulse, and no pulse changes places with another.
+
+**LEAN** is what loudness does. Tíd listens to the sound at **IN L** and **IN R**, rising in a hundredth of a second and falling over about a beat. Turned right, a loud mix makes the player rush; turned left, a loud mix is heavy and it drags. At full, 5 V of sound moves its tempo by a quarter. Held by FOLLOW, that shows as getting ahead of the click through the loud parts and falling back onto it in the quiet ones. With nothing at IN L and IN R, LEAN does nothing. A cable at IN L alone is heard as both sides.
+
+**SHAPE** and **PHRASE.** PHRASE is a length in bars: 1, 2, 4, 8 or 16. SHAPE is how much the player eases through the second half of each phrase and picks up at the start of the next, as a player breathes. At full the last beat of the phrase is three tenths longer, and the beats before the easing are a little quicker to make up for it. **BEATS** is how many beats BAR counts to the bar, 2 to 8.
+
+**SWING** moves the off-beat eighths late, from even to three to one, and the sixteenths with them. TRIPLET is left even. As it comes, swing straightens as the tempo climbs, as drummers' swing does: what the knob says is the swing at 120, by 210 the knob's three to one is five to three, and at 300 it is even. Below 120 it lengthens, to three and a half to one at most. "Swing straightens as the tempo climbs" in the menu turns that off, and the knob then means the same at every tempo.
+
+**What comes out.** **BEAT** is a pulse a beat, **BAR** one a bar, and **8TH**, **TRIPLET** and **16TH** two, three and four to the beat. The pulses inside a beat are laid out by the player's tempo at that moment, and each has the hand's looseness, so they speed and slow with the beat and do not bunch at its end. **RESET** gives a trigger when Tíd is reset or sets out, for sequencers down the line. **TEMPO** is a voltage for how far the player's tempo is from the click's, 1 V a doubling and 0 V when they agree: into the V/OCT of an oscillator or a delay, the pitch rises as the player rushes. A player held to the click cannot keep another tempo for long, so with FOLLOW half way or more TEMPO moves by tenths of a volt, and it is with FOLLOW low that it goes far. **OFF** is how far the last beat fell from the click, 5 V for half a beat late and -5 V for half a beat early. The lights on the plate show the click, in white, and the player's pulses, in red.
+
+**RUN, RESET, TAP.** **RUN** is a button and a gate jack. A press starts or stops it; with a cable at the jack it runs while the gate is high. While it is not running every output is at 0 V. Setting out is always from the head of a bar and a phrase, with the player on the click. **RESET**, a button and a trigger jack, does the same without stopping. **TAP** sets TEMPO to what is tapped: the knob goes to the mean of the last gaps, up to four. Taps more than three seconds apart start again.
+
+**A clock at CLOCK.** Each pulse is a beat of the click, or the menu's "Pulses to the beat at CLOCK" says how many make one: 1, 2, 4, 8, 12 or 24. The first pulse after setting out is beat one. If the pulses stop, Tíd plays what it expected and then waits, every output at 0 V, and the screen says so; when they come again the next beat falls on the first of them and the bar is counted on from where it was. With "Carry on alone at TEMPO when the click is silent" ticked it does not wait: it goes on to its own click at TEMPO, and takes the pulses up again when they come, without a beat lost or doubled.
+
+**The same every time.** The player in the menu is one of eight, each with its own habits of hand and its own memory for tempo. From RESET, a player plays the same take every time, to the sample, so long as the knobs and what it hears are the same; a patch played twice is the same twice. "A new take each time" makes every setting out a new one.
+
+**The screen** shows the last eight beats. The ruled lines are the click's beats, brighter at the head of a bar, and the mark by each is the player's: to the left of the line where it was early, to the right where it was late, the newest in red. Under them a line is the tempo in the player's head over the last sixteen beats, above the rule when it is faster than the click. Beside them are the player's tempo, the click's, how far the last beat fell in milliseconds, the bar and the beat, the player and the place in the phrase.
+
+| Control | What it does |
+|---|---|
+| TEMPO, and its jack | The click's tempo with no cable at CLOCK, 20 to 300 beats a minute. The jack is 1 V a doubling, added to the knob. As it comes, 120 |
+| FOLLOW, and its jack | How hard the player holds to the click: deaf, to on it every beat, to overshooting. As it comes, half: six tenths of each error |
+| FEEL, and its jack | Where it sits: an eighth of a beat behind to an eighth ahead. As it comes, a third of the way ahead, 21 ms at 120 |
+| WANDER, and its jack | How far its tempo drifts, to a fifth. As it comes, a fifth of the knob |
+| LOOSE, and its jack | How far each pulse falls from where it was meant, to a tenth of a beat. As it comes, a fifth of the knob, 10 ms at 120 |
+| LEAN, and its jack | What the loudness at IN does: drags to the left, rushes to the right, a quarter at 5 V. As it comes, nothing |
+| SHAPE | How much it eases toward the end of a phrase. As it comes, nothing |
+| PHRASE | 1, 2, 4, 8 or 16 bars. As it comes, 4 |
+| BEATS | Beats to the bar, 2 to 8. As it comes, 4 |
+| SWING, and the jack under it | Even to three to one. As it comes, even |
+| RUN, and the jack under it | A press starts or stops it; a gate at the jack runs it while high |
+| RESET, and the jack under it | The head of a bar and a phrase, on the click |
+| TAP | Sets TEMPO |
+| CLOCK | The click, in place of Tíd's own |
+| IN L, IN R | The sound LEAN listens to |
+| CLICK | A pulse on each beat of the click |
+| BAR, BEAT, 8TH, TRIPLET, 16TH | The player's pulses |
+| RESET (out) | A 1 ms trigger when it is reset or sets out |
+| TEMPO (out) | The player's tempo against the click's, 1 V a doubling, to 5 V either way |
+| OFF | Where the last beat fell: 5 V half a beat late, -5 V half a beat early |
+
+The jacks for FOLLOW, WANDER, LOOSE and SWING take 0 to 10 V across the knob, and those for FEEL and LEAN 5 V either way, added to the knob. The gate and trigger jacks are high from 1 V and low again at 0.1 V. A jack that is already high when its cable goes in is not a pulse; its next rise is. Pulses are 10 V and 1 ms long; "Pulse length" in the menu makes them 5 ms, or half the step, which makes gates of them: BEAT high for half of each beat, BAR for half of each bar.
+
+**To know.**
+
+- Tíd moves clocks, not notes. A sequencer clocked from it is moved whole; it cannot make the snare late and the hat early. Two of them on one click are two players and can.
+- With FOLLOW low the player parts from the click and may not come back: that is what the knob is for, and CLICK is there to hold the rest of the patch. A player more than half a beat from the click takes the nearest beat of the click as its own, so its bar line can end up a beat from where the click's would be. RESET puts it back.
+- Following a patched clock, it knows no tempo until two pulses have come. Until then it gives the beat on the pulse and nothing between.
+- A patched clock that itself swings or stutters is a click that is hard to follow, and the player will show it.
+- When TEMPO moves, the click moves at once and the player catches it up over a few beats. A deaf player does not hear it move.
+
+A patch keeps RUN and the menu's choices. It does not keep where the player had got to: a patch opens at the head of a bar.
+
 ## Layout
 
 | Path | Contents |
@@ -1349,7 +1420,9 @@ The gate and trigger jacks are high from 1 V and low again at 0.1 V. A jack that
 | `src/Woh.cpp` | The Wóh module: panel, screen and jacks |
 | `src/belhring/` | Belhring's engine: place notation, the methods and their calls, the ringer and its record of rows, and the band that strikes (`Ring`). No Rack dependencies; unit-tested in `test/test_belhring.cpp` |
 | `src/Belhring.cpp` | The Belhring module: panel, screen and jacks |
-| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg`, `res/Swearm.svg`, `res/Stilk.svg`, `res/Draen.svg`, `res/Folm.svg`, `res/FolmExpander.svg`, `res/Bede.svg`, `res/Wanian.svg`, `res/Stefn.svg`, `res/Stede.svg`, `res/Brosnian.svg`, `res/Eft.svg`, `res/Scraef.svg`, `res/Weder.svg`, `res/Aethm.svg`, `res/Windhearpe.svg`, `res/Woh.svg`, `res/Belhring.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
+| `src/tid/` | Tíd's engine: the click, its own or timed from pulses, the player that follows it, and the laying out of pulses inside a beat (`Player`). No Rack dependencies; unit-tested in `test/test_tid.cpp` |
+| `src/Tid.cpp` | The Tíd module: panel, screen and jacks |
+| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg`, `res/Swearm.svg`, `res/Stilk.svg`, `res/Draen.svg`, `res/Folm.svg`, `res/FolmExpander.svg`, `res/Bede.svg`, `res/Wanian.svg`, `res/Stefn.svg`, `res/Stede.svg`, `res/Brosnian.svg`, `res/Eft.svg`, `res/Scraef.svg`, `res/Weder.svg`, `res/Aethm.svg`, `res/Windhearpe.svg`, `res/Woh.svg`, `res/Belhring.svg`, `res/Tid.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
 | `res/bevegelser-tree.png` | The linoprint behind Bevegelser's lanes (by Jonathan Davies), prepared and drawn the same way |
 | `res/endebyrdnes-landscape.png` | The linoprint behind Endebyrdnes's grid (by Jonathan Davies), prepared and drawn the same way |
 | `res/hearm-bird.png` | The linoprint behind Hearm's panel (by Jonathan Davies), prepared and drawn the same way |

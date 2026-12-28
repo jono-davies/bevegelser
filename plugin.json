@@ -313,6 +313,16 @@
         "Clock modulator",
         "Polyphonic"
       ]
+    },
+    {
+      "slug": "Tid",
+      "name": "Tíd",
+      "description": "Human clock: a steady click and a player who hears it and plays along, ahead of the beat or behind it, wandering and coming back, rushing when the mix is loud and easing at the end of a phrase. The click and the player both come out, with bar, beat, eighth, triplet and sixteenth pulses, and the player's tempo and distance from the click as voltages",
+      "manualUrl": "https://raskeld.com/modules/tid.html",
+      "tags": [
+        "Clock generator",
+        "Clock modulator"
+      ]
     }
   ]
 }
