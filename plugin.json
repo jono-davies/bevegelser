@@ -334,6 +334,17 @@
         "Resonator",
         "Physical modeling"
       ]
+    },
+    {
+      "slug": "Ryne",
+      "name": "Ryne",
+      "description": "Canon register: a sequencer of rhythm and pitch from one shift-register loop of 7 to 255 steps, with four voices that each listen to it every so many clocks and hold what they hear. At half the pace a voice plays the same line at half speed and hits only when the first does; at other paces a shorter loop that is kin to it, another loop, or the loop backwards. Each voice has a gate and a pitch, with lag, density and octave; nothing is by chance",
+      "manualUrl": "https://raskeld.com/modules/ryne.html",
+      "tags": [
+        "Sequencer",
+        "Clock modulator",
+        "Polyphonic"
+      ]
     }
   ]
 }

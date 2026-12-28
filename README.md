@@ -1419,6 +1419,70 @@ Between the two ends it does some of each. A lossy bridge shortens the ring, mor
 
 The jacks under SPREAD, NEAR, RING, TIE, BRIDGE and CLIMB take 0 to 10 V across the knob, added to it. The trigger and gate jacks are high from 1 V and low again at 0.1 V; a jack that is already high when its cable goes in is not a blow. The sound outputs bend above 6 V and do not pass 10 V. Nothing in Wrixl is left to chance: the same blows and the same sound give the same ring. Each filter is one pure tone, so a note is two of them and the whole bank twelve; the richness is in how they move against each other, and in what is fed to them.
 
+## Ryne: canon register
+
+Ryne is a sequencer of rhythm and pitch made from one loop, with four voices that each listen to that loop at their own pace. The loop is the kind a shift register makes when its feedback takes it through every state it has, and such a loop has a property: read every second step, it is the same loop. So a voice that listens on every second clock, and holds what it hears, plays the first voice's line at half speed, and it hits only at moments when the first voice hits too. A voice that listens on every third clock plays a shorter loop that is kin to the first. One loop gives a canon whose voices lock. Nothing in it is left to chance, and it makes no sound itself.
+
+Patch a clock to CLOCK, and the GATE and PITCH of each voice to something that plays notes or drums. As it comes the loop is 63 steps; the first voice reads it, the second and third have the same line at a half and a quarter of the speed, each an octave under the one before, and the fourth has a loop of 21.
+
+**The loop.** **LENGTH** is 7, 15, 31, 63, 127 or 255 steps. **FORM** chooses which loop of that length: there are 2 of 7 and of 15, 6 of 31 and of 63, 18 of 127 and 16 of 255, fifty in all. **START** is the place in the loop that RESET goes to. Each pulse at **CLOCK** is a step. Before the first clock every output is at 0 V; the first clock after **RESET**, the button or a trigger at its jack, plays START's place. A gate at **BACK** makes each clock a step backwards while it is high, and every voice plays again what it played on the way there.
+
+**Hits and notes.** At each place in the loop there is a hit or there is not, and there is a note. Both are made from the loop and its kin at that place, which is what lets a voice at half the pace keep the same melody and the same rhythm, not only the same ones and noughts.
+
+The note is one of eight. The eight are the notes of **SCALE** going up from **ROOT**, on into the next octave where the scale has fewer than eight: major, minor, major and minor pentatonic, Dorian, whole tone, or fifths and octaves. **V/OCT** is added to ROOT. A polyphonic cable at **NOTES** gives the notes itself in place of ROOT and SCALE, the lowest first, and with fewer than eight channels they come round again an octave higher; V/OCT and OCT are still added. The last SCALE is eight even steps of voltage, 0 to 8.75 V, with nothing added, for when a voice is to move something other than a pitch.
+
+**The four voices** are alike. Each listens to the loop every so many clocks, holds what it hears for that long, and has a **GATE** and a **PITCH**.
+
+- **DIVIDE**, 1 to 16, is how many clocks it holds each step.
+- **LAG**, 0 to 16, makes it listen to what the loop played that many of its own steps ago, so two voices at the same DIVIDE with different LAGs are a round.
+- **DENSITY** is how many of its steps are hits, in eighths. At 4 it is the loop itself, a hit on about half the steps. Below that hits are taken away, to about one step in eight or ten on the longer loops (a short loop keeps more: 3 of 7, 4 of 15); above it they are added, to every step at 8. Each thinner rhythm is inside the fuller: turning DENSITY down removes hits and moves none. Two voices at the same DENSITY keep the canon.
+- **OCT** puts its pitch an octave down, as it is, or an octave up.
+
+PITCH is the note of the voice's last hit. It does not move on a step that is no hit, nor at RESET, and it is at 0 V until the voice first hits.
+
+**What DIVIDE makes of a voice** depends on LENGTH. The screen says which it is for each voice, and so does the knob when the mouse is over it.
+
+| LENGTH | The same line, slower | A shorter kin | Another loop of that length | The loop backwards | One note held |
+|---|---|---|---|---|---|
+| 7 | 2, 4, 8, 9, 11, 15, 16 | none | none | 3, 5, 6, 10, 12, 13 | 7, 14 |
+| 15 | 2, 4, 8, 16 | 3, 6, 9, 12 (a loop of 5); 5, 10 (of 3) | none | 7, 11, 13, 14 | 15 |
+| 31 | 2, 4, 8, 16 | none | 3, 5, 6, 7, 9 to 14 | 15 | none |
+| 63 | 2, 4, 8, 16 | 3, 6, 12, 15 (of 21); 7, 14 (of 9); 9 (of 7) | 5, 10, 11, 13 | none | none |
+| 127 | 2, 4, 8, 16 | none | all the rest | none | none |
+| 255 | 2, 4, 8, 16 | 3, 6, 9, 12 (of 85); 5, 10 (of 51); 15 (of 17) | 7, 11, 13, 14 | none | none |
+
+A voice that has the same line slower, with no LAG, hits only on clocks where a voice at DIVIDE 1 with no LAG and the same DENSITY hits, and sounds the same note there in its own octave. A shorter kin whose DIVIDE divides the length comes round with the loop: at 63, the voice at 3 plays 21 steps of three clocks, 63 clocks in all. A voice whose DIVIDE does not divide the length takes that many loops to come round: at 63, the voice at 2 takes 126 clocks. From a few STARTs a short kin is a single note: the loop of 7 in the 63 from START 0 and six other places, and the loop of 3 in the 15 from three.
+
+**END** gives a trigger each time the loop comes round. **MEET** is high on a clock where all four voices are on a hit: the accents of the canon. **DIFFER** is high on a clock where one of the first two voices is on a hit and the other is not. With the first two voices both at DIVIDE 1 and DENSITY 4, and a LAG on the second, DIFFER is the same rhythm again at a third distance: another voice of the round.
+
+**Gates.** "Gate length" in the menu is a trigger of 1 ms, half the step, or the whole step, where hits in a row run together into one long gate. As it comes it is half the step. MEET and DIFFER follow it, with one clock as their step. Until two clocks have come Ryne cannot know how long a step is, and gates are 5 ms.
+
+**The screen** has a row for each voice, time running from left to right with a line at now. Each step is a block as long as the voice holds it and as high as its note, lit where it is a hit, and red where it is the hit sounding now. A voice at half speed shows as the first voice's shape at twice the width. Beside each row is what that voice is, and under them the length, the form, the place in the loop and the notes.
+
+| Control | What it does |
+|---|---|
+| LENGTH, and its jack | 7, 15, 31, 63, 127 or 255 steps. As it comes, 63 |
+| FORM, and its jack | Which loop of that length. As it comes, the first |
+| START, and its jack | The place RESET goes to. A voltage at the jack moves the place as it plays. As it comes, step 0 |
+| ROOT, and V/OCT under it | The lowest of the eight notes, C1 to C6. As it comes, C3 |
+| SCALE, and NOTES under it | Seven scales, or eight even steps of voltage. A polyphonic cable at NOTES gives the notes in place of ROOT and SCALE. As it comes, minor pentatonic |
+| RESET, and the jack under it | Back to START: the next clock plays it |
+| CLOCK | A step of the loop for each pulse |
+| BACK | A gate: steps backwards while it is high |
+| DIVIDE, four | Clocks to a step, 1 to 16. As it comes, 1, 2, 4 and 3 |
+| LAG, four | Steps behind, 0 to 16. As it comes, none |
+| DENSITY, four | Hits, in eighths. As it comes, 4: the loop itself |
+| OCT, four | An octave down, as it is, an octave up. As it comes, up, as it is, down, as it is |
+| GATE, four | High for each hit |
+| PITCH, four | The note of the last hit, 1 V/oct |
+| END | A 1 ms trigger when the loop comes round |
+| MEET | All four voices on a hit |
+| DIFFER | One of the first two voices on a hit and the other not |
+
+The jack under LENGTH takes 0 to 10 V across the six lengths, the one under FORM 0 to 10 V across the forms, and the one under START 10 V once round the loop, each added to its knob. A change to LENGTH, FORM, START, LAG or DENSITY is taken up by each voice at its next step; ROOT, SCALE and OCT move a held pitch at once. The clock, trigger and gate jacks are high from 1 V and low again at 0.1 V; a jack that is already high when its cable goes in is not a pulse. Gates are 10 V.
+
+The lengths are what the arithmetic allows, and none of them fits a bar of four: against a pattern of 16 steps, a loop of 63 slips a step each time round. A trigger at RESET from a bar clock cuts a loop to fit, at the cost of its end. The loops cannot be written into. Short loops have few notes in them: three different in a loop of 7, four in 15 and seven in 31.
+
 ## Layout
 
 | Path | Contents |
@@ -1484,7 +1548,9 @@ The jacks under SPREAD, NEAR, RING, TIE, BRIDGE and CLIMB take 0 to 10 V across 
 | `src/Tid.cpp` | The Tíd module: panel, screen and jacks |
 | `src/wrixl/` | Wrixl's engine: twelve resonant filters in six pairs, the bridge they share and what it gives back (`Bank`). No Rack dependencies; unit-tested in `test/test_wrixl.cpp` |
 | `src/Wrixl.cpp` | The Wrixl module: panel, screen and jacks |
-| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg`, `res/Swearm.svg`, `res/Stilk.svg`, `res/Draen.svg`, `res/Folm.svg`, `res/FolmExpander.svg`, `res/Bede.svg`, `res/Wanian.svg`, `res/Stefn.svg`, `res/Stede.svg`, `res/Brosnian.svg`, `res/Eft.svg`, `res/Scraef.svg`, `res/Weder.svg`, `res/Aethm.svg`, `res/Windhearpe.svg`, `res/Woh.svg`, `res/Belhring.svg`, `res/Tid.svg`, `res/Wrixl.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
+| `src/ryne/` | Ryne's engine: the shift-register loops, the notes and hits made from them, and the four voices that listen (`Canon`). No Rack dependencies; unit-tested in `test/test_ryne.cpp` |
+| `src/Ryne.cpp` | The Ryne module: panel, screen and jacks |
+| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg`, `res/Swearm.svg`, `res/Stilk.svg`, `res/Draen.svg`, `res/Folm.svg`, `res/FolmExpander.svg`, `res/Bede.svg`, `res/Wanian.svg`, `res/Stefn.svg`, `res/Stede.svg`, `res/Brosnian.svg`, `res/Eft.svg`, `res/Scraef.svg`, `res/Weder.svg`, `res/Aethm.svg`, `res/Windhearpe.svg`, `res/Woh.svg`, `res/Belhring.svg`, `res/Tid.svg`, `res/Wrixl.svg`, `res/Ryne.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
 | `res/bevegelser-tree.png` | The linoprint behind Bevegelser's lanes (by Jonathan Davies), prepared and drawn the same way |
 | `res/endebyrdnes-landscape.png` | The linoprint behind Endebyrdnes's grid (by Jonathan Davies), prepared and drawn the same way |
 | `res/hearm-bird.png` | The linoprint behind Hearm's panel (by Jonathan Davies), prepared and drawn the same way |

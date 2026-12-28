@@ -32,4 +32,5 @@ void init(Plugin* p) {
 	p->addModel(modelBelhring);
 	p->addModel(modelTid);
 	p->addModel(modelWrixl);
+	p->addModel(modelRyne);
 }

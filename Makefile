@@ -42,6 +42,7 @@ SOURCES += $(wildcard src/woh/*.cpp)
 SOURCES += $(wildcard src/belhring/*.cpp)
 SOURCES += $(wildcard src/tid/*.cpp)
 SOURCES += $(wildcard src/wrixl/*.cpp)
+SOURCES += $(wildcard src/ryne/*.cpp)
 
 DISTRIBUTABLES += res
 DISTRIBUTABLES += $(wildcard LICENSE*)

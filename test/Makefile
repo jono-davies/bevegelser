@@ -8,7 +8,7 @@ BUILD := build
 ENGINE_SRC := ../src/core/Compiled.cpp ../src/core/Engine.cpp
 ENGINE_HDR := $(wildcard ../src/core/*.hpp) check.hpp
 
-all: engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk draen folm bede wanian stefn stede brosnian eft scraef weder aethm windhearpe woh belhring tid wrixl
+all: engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk draen folm bede wanian stefn stede brosnian eft scraef weder aethm windhearpe woh belhring tid wrixl ryne
 
 engine: $(BUILD)/test_engine
 	./$(BUILD)/test_engine
@@ -229,7 +229,17 @@ $(BUILD)/test_wrixl: test_wrixl.cpp $(WRIXL_SRC) $(WRIXL_HDR) check.hpp
 	@mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) -o $@ test_wrixl.cpp $(WRIXL_SRC)
 
-.PHONY: all engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk draen folm bede wanian stefn stede brosnian eft scraef weder aethm windhearpe woh belhring tid wrixl clean
+RYNE_SRC = ../src/ryne/Canon.cpp
+RYNE_HDR = ../src/ryne/Canon.hpp
+
+ryne: $(BUILD)/test_ryne
+	./$(BUILD)/test_ryne
+
+$(BUILD)/test_ryne: test_ryne.cpp $(RYNE_SRC) $(RYNE_HDR) check.hpp
+	@mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) -o $@ test_ryne.cpp $(RYNE_SRC)
+
+.PHONY: all engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk draen folm bede wanian stefn stede brosnian eft scraef weder aethm windhearpe woh belhring tid wrixl ryne clean
 
 stilk: $(BUILD)/test_stilk
 	./$(BUILD)/test_stilk
