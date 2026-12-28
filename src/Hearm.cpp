@@ -107,6 +107,7 @@ struct Hearm : Module {
 	// The sequencer. Its clock, run and reset are read as Endebyrdnes reads them.
 	Sequencer seq;
 	Swing swing;
+	Ratchets ratchets;        // the hits still to come of steps that sound more than once
 	endeb::ClockScaler scaler;
 	enum RunMode { RUN_AUTO, RUN_TRIGGER, RUN_GATE, RUN_START };
 	int runMode = RUN_AUTO;
@@ -246,7 +247,8 @@ struct Hearm : Module {
 		for (int k = 0; k < NUM_VOICES; k++) {
 			std::string name = voiceName(k);
 			for (int i = 0; i < NUM_STEPS; i++)
-				configButton(STEP_PARAM + NUM_STEPS * k + i, string::f("%s, step %d", name.c_str(), i + 1));
+				configButton(STEP_PARAM + NUM_STEPS * k + i, string::f("%s, step %d", name.c_str(), i + 1))->description =
+					"Right-click for a ratchet: how many times the step sounds";
 			configInput(MUTE_INPUT + k, name + " mute: while high, the sequencer's steps for it are left out (its TRIG jack and HIT button still play)");
 		}
 		configInput(CLOCK_INPUT, "Clock: each pulse plays the next step of the pattern");
@@ -276,6 +278,7 @@ struct Hearm : Module {
 		bandRight.reset();
 		seq = Sequencer();
 		swing.reset();
+		ratchets.reset();
 		scaler = endeb::ClockScaler();
 		runMode = RUN_AUTO;
 		for (int k = 0; k < NUM_VOICES; k++) {
@@ -355,6 +358,19 @@ struct Hearm : Module {
 			json_array_append_new(patterns, lanes);
 		}
 		json_object_set_new(root, "patterns", patterns);
+		// each lane's ratchets as a number, three bits a step: how many times it sounds, less one
+		json_t* ratchetsJ = json_array();
+		for (int p = 0; p < NUM_PATTERNS; p++) {
+			json_t* lanes = json_array();
+			for (int k = 0; k < NUM_VOICES; k++) {
+				int bits = 0;
+				for (int i = 0; i < NUM_STEPS; i++)
+					bits |= (seq.hits[p][k][i] - 1) << (3 * i);
+				json_array_append_new(lanes, json_integer(bits));
+			}
+			json_array_append_new(ratchetsJ, lanes);
+		}
+		json_object_set_new(root, "ratchets", ratchetsJ);
 		json_object_set_new(root, "pattern", json_integer(seq.pattern));
 		json_object_set_new(root, "waitForEnd", json_boolean(seq.waitForEnd));
 		json_object_set_new(root, "runMode", json_integer(runMode));
@@ -387,6 +403,18 @@ struct Hearm : Module {
 				int bits = (int) json_integer_value(v);
 				for (int i = 0; i < NUM_STEPS; i++)
 					seq.on[p][k][i] = (bits >> i) & 1;
+			}
+		}
+		json_t* ratchetsJ = json_object_get(root, "ratchets");
+		for (int p = 0; p < NUM_PATTERNS && json_is_array(ratchetsJ); p++) {
+			json_t* lanes = json_array_get(ratchetsJ, p);
+			for (int k = 0; k < NUM_VOICES; k++) {
+				json_t* v = json_array_get(lanes, k);
+				if (!json_is_integer(v))
+					continue;
+				int bits = (int) json_integer_value(v);
+				for (int i = 0; i < NUM_STEPS; i++)
+					seq.hits[p][k][i] = (unsigned char) (((bits >> (3 * i)) & 7) + 1);
 			}
 		}
 		json_t* v;
@@ -522,6 +550,7 @@ struct Hearm : Module {
 			seq.restart();
 			scaler.reset();
 			swing.drop();
+			ratchets.reset();
 			for (int k = 0; k < NUM_VOICES; k++)
 				loops[k].restart();
 			if (recent)
@@ -530,10 +559,14 @@ struct Hearm : Module {
 		// Swing: the second step of each pair is held back a share of the time between
 		// the clock's steps, and played when that time has passed.
 		const int stepBefore = seq.step, countBefore = seq.count;
-		unsigned plays = 0u;
+		// Ratchets: the later hits of a step that sounds more than once come due here.
+		unsigned plays = ratchets.process(args.sampleTime);
 		bool due = swing.process(args.sampleTime);
-		if (!running)
+		if (!running) {
 			swing.drop();
+			ratchets.reset();
+			plays = 0u;
+		}
 		else if (due)
 			plays |= seq.clock();
 		if (step) {
@@ -546,8 +579,14 @@ struct Hearm : Module {
 				plays |= seq.clock();
 		}
 		wasRunning = running;
-		if (seq.count != countBefore)
+		if (seq.count != countBefore) {
 			sincePlayed = 0.f;
+			// Each lane whose step this was: its hits after the first are spread through
+			// the step's own time, and whatever was left of its last step is dropped.
+			for (int k = 0; k < NUM_VOICES; k++)
+				if (seq.struck[k] >= 0)
+					ratchets.start(k, seq.struck[k], stepSeconds(swing.period, seq.divide[k], seq.step % 2 == 1, params[SWING_PARAM].getValue()));
+		}
 		else if (sincePlayed < 100.f)
 			sincePlayed += args.sampleTime;
 		// REC: a hit played by hand goes on the step it is nearest, as the swing shares the time out.
@@ -736,6 +775,22 @@ struct PatternButton : VCVLightBezel<TAStepLight<>> {
 			text += string::f(" (%d)", to + 1);
 		menu->addChild(new MenuSeparator);
 		menu->addChild(createMenuItem(text, "", [=]() { m->seq.copy(from, m->seq.nextEmpty(from)); }, to < 0 || m->seq.isEmpty(from)));
+	}
+};
+
+// A step's button. Right-clicking it offers a ratchet: how many times the step sounds.
+struct StepButton : VCVLightBezel<TAStepLight<>> {
+	void appendContextMenu(Menu* menu) override {
+		Hearm* m = dynamic_cast<Hearm*>(module);
+		if (!m)
+			return;
+		const int b = paramId - Hearm::STEP_PARAM, k = b / NUM_STEPS, i = b % NUM_STEPS;
+		menu->addChild(new MenuSeparator);
+		menu->addChild(createMenuLabel("Ratchet: the step sounds"));
+		for (int n = 1; n <= Sequencer::MOST_HITS; n++)
+			menu->addChild(createCheckMenuItem(n == 1 ? "Once" : (n == 2 ? "Twice" : string::f("%d times", n)), "",
+				[=]() { return m->seq.hitsAt(k, i) == n; },
+				[=]() { m->seq.setHits(k, i, n); }));
 	}
 };
 
@@ -970,6 +1025,22 @@ struct HearmLabels : TransparentWidget {
 		}
 		nvgFillColor(vg, bone);
 		nvgText(vg, LANE_NAME_X, ROW_IO + 0.5f, "MUTE", NULL);
+		// A step that sounds more than once has that many pips over its button, in
+		// rows of four: bone while the step is set, dim while it is off and only keeping its number.
+		for (int k = 0; module && k < NUM_VOICES; k++)
+			for (int i = 0; i < NUM_STEPS; i++) {
+				const int n = module->seq.hitsAt(k, i);
+				if (n < 2)
+					continue;
+				nvgBeginPath(vg);
+				for (int j = 0; j < n; j++) {
+					const int inRow = j < 4 ? std::min(n, 4) : n - 4;
+					const float left = STEP_X + STEP_DX * i - 0.5f * (3.5f * inRow - 1.f);
+					nvgRect(vg, left + 3.5f * (j % 4), KNOB_Y[k + 1] - (j < 4 ? 15.f : 18.5f), 2.5f, 2.5f);
+				}
+				nvgFillColor(vg, module->seq.on[module->seq.shown()][k][i] ? bone : nvgRGB(0x4a, 0x47, 0x40));
+				nvgFill(vg);
+			}
 
 		// ---- the voices
 		nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_BASELINE);
@@ -1142,7 +1213,7 @@ struct HearmWidget : ModuleWidget {
 		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(SEQ_TOP[2], KNOB_Y[0]), module, Hearm::SWING_PARAM));
 		for (int k = 0; k < NUM_VOICES; k++) {
 			for (int i = 0; i < NUM_STEPS; i++)
-				addParam(createLightParamCentered<VCVLightBezel<TAStepLight<>>>(
+				addParam(createLightParamCentered<StepButton>(
 					Vec(STEP_X + STEP_DX * i, KNOB_Y[k + 1]), module, Hearm::STEP_PARAM + NUM_STEPS * k + i,
 					Hearm::STEP_LIGHT + 2 * (NUM_STEPS * k + i)));
 			addInput(createInputCentered<PJ301MPort>(Vec(SEQ_SLOT[k], ROW_IO), module, Hearm::MUTE_INPUT + k));
@@ -1180,6 +1251,11 @@ struct HearmWidget : ModuleWidget {
 			[=]() { return (size_t) m->seq.shown(); },
 			[=](size_t i) { m->seq.copy(m->seq.shown(), (int) i); }));
 		menu->addChild(createMenuItem("Clear this pattern", "", [=]() { m->seq.clear(m->seq.shown()); }));
+		menu->addChild(createMenuItem("Take the ratchets off this pattern", "", [=]() {
+			for (int k = 0; k < NUM_VOICES; k++)
+				for (int i = 0; i < NUM_STEPS; i++)
+					m->seq.hits[m->seq.shown()][k][i] = 1;
+		}));
 		// Each voice's own choices, which are also on its lane's name, its RUST knob and its IN jack.
 		menu->addChild(new MenuSeparator);
 		for (int k = 0; k < NUM_VOICES; k++)
@@ -2354,6 +2430,85 @@ struct HearmWidget : ModuleWidget {
 			m->inputs[Hearm::TRIG_INPUT + k].channels = 0;
 			m->paramQuantities[Hearm::LEVEL_PARAM + k]->reset();
 			m->paramQuantities[Hearm::DRIVE_PARAM + k]->reset();
+		}
+		// ---- ratchets. A clock of 6000 samples; the kick's triggers are counted at its TRIG output.
+		silence();
+		{
+			m->params[Hearm::RUN_PARAM].setValue(1.f);
+			m->inputs[Hearm::CLOCK_INPUT].channels = 1;
+			m->outputs[Hearm::TRIG_OUTPUT + KICK].channels = 1;
+			std::vector<int> at;
+			int sample = 0;
+			bool was = false;
+			// `clocks` clocks from where it stands, noting where each of the kick's triggers begins.
+			auto play = [&](int clocks) {
+				for (int n = 0; n < clocks * 6000; n++, sample++) {
+					m->inputs[Hearm::CLOCK_INPUT].setVoltage(n % 6000 < 48 ? 10.f : 0.f);
+					m->process(args);
+					args.frame++;
+					bool high = m->outputs[Hearm::TRIG_OUTPUT + KICK].getVoltage() > 5.f;
+					if (high && !was)
+						at.push_back(sample);
+					was = high;
+				}
+			};
+			m->seq.setHits(KICK, 2, 4);
+			check(m->seq.on[0][KICK][2], "ratchet: choosing a number for a step sets it");
+			play(8);
+			bool even = at.size() == 4;
+			for (size_t i = 0; even && i < 4; i++)
+				even = std::abs(at[i] - (2 * 6000 + (int) i * 1500)) <= 3;
+			check(even, string::f("ratchet: a step set to four sounds four times, evenly through its step (%d triggers)", (int) at.size()));
+			// muted part way through
+			at.clear();
+			sample = 0;
+			play(2);
+			m->inputs[Hearm::MUTE_INPUT + KICK].channels = 1;
+			for (int n = 0; n < 6000; n++, sample++) {
+				m->inputs[Hearm::CLOCK_INPUT].setVoltage(n < 48 ? 10.f : 0.f);
+				m->inputs[Hearm::MUTE_INPUT + KICK].setVoltage(n >= 2000 ? 10.f : 0.f);
+				m->process(args);
+				args.frame++;
+				bool high = m->outputs[Hearm::TRIG_OUTPUT + KICK].getVoltage() > 5.f;
+				if (high && !was)
+					at.push_back(sample);
+				was = high;
+			}
+			check(at.size() == 2, string::f("ratchet: a mute part way through a step leaves the rest out (%d triggers)", (int) at.size()));
+			m->inputs[Hearm::MUTE_INPUT + KICK].setVoltage(0.f);
+			m->inputs[Hearm::MUTE_INPUT + KICK].channels = 0;
+			play(5);
+			// stopped part way through
+			at.clear();
+			sample = 0;
+			play(2);
+			for (int n = 0; n < 6000; n++, sample++) {
+				m->inputs[Hearm::CLOCK_INPUT].setVoltage(n < 48 ? 10.f : 0.f);
+				if (n == 2000)
+					m->params[Hearm::RUN_PARAM].setValue(0.f);
+				m->process(args);
+				args.frame++;
+				bool high = m->outputs[Hearm::TRIG_OUTPUT + KICK].getVoltage() > 5.f;
+				if (high && !was)
+					at.push_back(sample);
+				was = high;
+			}
+			check(at.size() == 2, string::f("ratchet: stopping the sequencer part way through leaves the rest out (%d triggers)", (int) at.size()));
+			m->params[Hearm::RUN_PARAM].setValue(1.f);
+			// saved and brought back
+			m->seq.setHits(HAT, 7, 8);
+			m->seq.setHits(SNARE, 0, 3);
+			m->seq.toggle(SNARE, 0);
+			json_t* saved = m->dataToJson();
+			m->onReset();
+			check(m->seq.hits[0][HAT][7] == 1, "ratchet: a reset module's steps sound once");
+			m->dataFromJson(saved);
+			json_decref(saved);
+			check(m->seq.hits[0][KICK][2] == 4 && m->seq.hits[0][HAT][7] == 8 && m->seq.hits[0][SNARE][0] == 3 && !m->seq.on[0][SNARE][0] && m->seq.on[0][HAT][7],
+			      "ratchet: the numbers are saved with the patch, a step that is off keeping its own");
+			m->inputs[Hearm::CLOCK_INPUT].setVoltage(0.f);
+			m->inputs[Hearm::CLOCK_INPUT].channels = 0;
+			m->outputs[Hearm::TRIG_OUTPUT + KICK].channels = 0;
 		}
 		silence();
 		std::fprintf(log, "SELFTEST DONE: %d checks, %d failed\n", checks, failures);

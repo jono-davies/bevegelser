@@ -742,16 +742,20 @@ void Sequencer::clear(int p) {
 	if (p < 0 || p >= NUM_PATTERNS)
 		return;
 	for (int k = 0; k < NUM_VOICES; k++)
-		for (int i = 0; i < NUM_STEPS; i++)
+		for (int i = 0; i < NUM_STEPS; i++) {
 			on[p][k][i] = false;
+			hits[p][k][i] = 1;
+		}
 }
 
 void Sequencer::copy(int from, int to) {
 	if (from < 0 || from >= NUM_PATTERNS || to < 0 || to >= NUM_PATTERNS || from == to)
 		return;
 	for (int k = 0; k < NUM_VOICES; k++)
-		for (int i = 0; i < NUM_STEPS; i++)
+		for (int i = 0; i < NUM_STEPS; i++) {
 			on[to][k][i] = on[from][k][i];
+			hits[to][k][i] = hits[from][k][i];
+		}
 }
 
 bool Sequencer::isEmpty(int p) const {
@@ -781,12 +785,28 @@ void Sequencer::toggle(int lane, int s) {
 	on[shown()][lane][s] = !on[shown()][lane][s];
 }
 
+void Sequencer::setHits(int lane, int s, int n) {
+	if (lane < 0 || lane >= NUM_VOICES || s < 0 || s >= NUM_STEPS)
+		return;
+	n = n < 1 ? 1 : (n > MOST_HITS ? MOST_HITS : n);
+	hits[shown()][lane][s] = (unsigned char) n;
+	if (n > 1)
+		on[shown()][lane][s] = true;
+}
+
+int Sequencer::hitsAt(int lane, int s) const {
+	if (lane < 0 || lane >= NUM_VOICES || s < 0 || s >= NUM_STEPS)
+		return 1;
+	return hits[shown()][lane][s];
+}
+
 void Sequencer::restart() {
 	step = -1;
 	count = -1;
 	for (int k = 0; k < NUM_VOICES; k++) {
 		laneStep[k] = -1;
 		skipNext[k] = false;
+		struck[k] = -1;
 	}
 	pattern = 0;
 	queued = -1; // and nothing is left waiting its turn
@@ -870,15 +890,65 @@ unsigned Sequencer::clock() {
 	}
 	unsigned plays = 0;
 	for (int k = 0; k < NUM_VOICES; k++) {
+		struck[k] = -1;
 		if (count % divide[k])
 			continue; // not this lane's clock
 		laneStep[k] = (count / divide[k]) % length[k];
 		const bool heard = skipNext[k]; // played by hand a moment ago
 		skipNext[k] = false;
-		if (on[pattern][k][laneStep[k]] && !heard)
+		struck[k] = 0;
+		if (on[pattern][k][laneStep[k]] && !heard) {
 			plays |= 1u << k;
+			struck[k] = hits[pattern][k][laneStep[k]];
+		}
 	}
 	return plays;
+}
+
+float stepSeconds(float period, int divide, bool second, float amount) {
+	if (period <= 0.f)
+		return 0.f;
+	divide = divide < 1 ? 1 : divide;
+	const float late = 0.5f * clamp01(amount) * period; // how far a second step is held back
+	const bool nextSecond = (divide % 2) ? !second : second;
+	return divide * period + (nextSecond ? late : 0.f) - (second ? late : 0.f);
+}
+
+void Ratchets::reset() {
+	for (int k = 0; k < NUM_VOICES; k++) {
+		left[k] = 0;
+		wait[k] = gap[k] = 0.f;
+	}
+}
+
+void Ratchets::start(int lane, int hits, float seconds) {
+	if (lane < 0 || lane >= NUM_VOICES)
+		return;
+	left[lane] = 0;
+	if (hits < 2 || seconds <= 0.f)
+		return;
+	const int room = (int) (seconds / LEAST_GAP);
+	if (hits > room)
+		hits = room;
+	if (hits < 2)
+		return;
+	left[lane] = hits - 1;
+	gap[lane] = wait[lane] = seconds / hits;
+}
+
+unsigned Ratchets::process(float dt) {
+	unsigned due = 0;
+	for (int k = 0; k < NUM_VOICES; k++) {
+		if (left[k] <= 0)
+			continue;
+		wait[k] -= dt;
+		if (wait[k] > 0.f)
+			continue;
+		due |= 1u << k;
+		left[k]--;
+		wait[k] += gap[k];
+	}
+	return due;
 }
 
 float swingPercent(float amount) { return 50.f + 25.f * clamp01(amount); }

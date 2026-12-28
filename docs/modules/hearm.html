@@ -182,7 +182,7 @@
 </tr>
 </tbody></table>
 <h2 id="the-sequencer">The sequencer</h2>
-<p>On the left of the panel: four patterns of eight steps, with a lane of eight buttons for each voice. Press a button to set a step, and again to take it off. A set step is lit; the step playing is red.</p>
+<p>On the left of the panel: four patterns of eight steps, with a lane of eight buttons for each voice. Press a button to set a step, and again to take it off. A set step is lit; the step playing is red. Right-click a button to give the step a ratchet (see below).</p>
 <table class="controls">
 <thead><tr>
 <th>Control</th>
@@ -266,6 +266,14 @@
 <td data-label="What it does">Every step, or every second, third or fourth. A kick lane taking every fourth step makes its eight steps a pattern four times as long, under hats that go round four times</td>
 </tr>
 </tbody></table>
+<p>A step can sound more than once: a ratchet. Right-click a step's button and choose how many times it sounds, from once to eight times. Choosing more than once sets the step. The hits fall evenly through the step's own time, the first where the step would have been, so a step set to four is four hits a quarter of a step apart and the next step comes in time after them. The number is shown as pips over the button, in rows of four.</p>
+<ul>
+<li>Every hit of a ratchet is a hit like any other. It takes the next step of the voice's random loop, so RANDOM can push each one differently and SKIP can leave some out; MISFIRE can spoil it; it draws on the sag's supply; on the kick it ducks the other voices; and each sends its pulse at TRIG. ACC is read at each, so an envelope there gives a roll its shape.</li>
+<li>With SWING, the step that is held back is shorter and the one before it longer, and each fits its hits into the time it has.</li>
+<li>In a lane that takes every second, third or fourth step, a step lasts that many of the clock's, and its hits are spread through all of it.</li>
+<li>A step keeps its number while it is off, with its pips dim, and has it again when it is set. Clearing a pattern puts every step back to once, copying a pattern takes the numbers along, and the module's menu has Take the ratchets off this pattern. REC and Rack's Randomize set steps and leave the numbers as they are.</li>
+<li>A MUTE, a stop or a RESET part way through a step leaves the rest of its hits out. The spacing comes from the time between the clock's last two steps, so the very first step after the clock starts sounds once. Hits are never closer than 2 ms: at a pace where they would be, fewer are played.</li>
+</ul>
 <p>A lane with either set has its settings written under its name in red (1-5 for a length of five, /2 for every second step), and each lane's red light shows its own place. RESET brings every lane back to its first step. Such a lane keeps its own place whichever pattern is playing, so in a chain it reads its next step from the pattern the chain has reached. REC puts a hit on the lane's own nearest step.</p>
 <p>The voices' TRIG jacks work alongside the sequencer, so triggers from elsewhere can be added to a pattern or used instead of it. Sequenced hits go through the random loops, SKIP and ACC like any other hit. The patterns, and each lane's length and division, are saved with the patch.</p>
 <nav class="pager" aria-label="Other modules">

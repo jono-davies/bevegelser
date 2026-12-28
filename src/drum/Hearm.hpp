@@ -305,6 +305,14 @@ struct Sequencer {
 	int divide[NUM_VOICES];         // 1 to MOST_DIVIDE
 	int laneStep[NUM_VOICES];       // the step each lane last took; -1 before its first
 	bool skipNext[NUM_VOICES];      // a hit played by hand, and heard, was put on the lane's next step
+	// Ratchets: a set step can sound more than once. A step keeps its number
+	// while it is off, and has it again when it is set.
+	static const int MOST_HITS = 8;
+	unsigned char hits[NUM_PATTERNS][NUM_VOICES][NUM_STEPS]; // 1 to MOST_HITS
+	// After clock(): how many times each lane's step is to sound. 0 if the
+	// step is not set, or was played by hand a moment ago; -1 if the clock was
+	// not one of the lane's.
+	int struck[NUM_VOICES];
 
 	Sequencer() {
 		clearAll();
@@ -313,8 +321,12 @@ struct Sequencer {
 			divide[k] = 1;
 			laneStep[k] = -1;
 			skipNext[k] = false;
+			struck[k] = -1;
 		}
 	}
+	// How many times a step of the pattern on show sounds. More than once sets the step.
+	void setHits(int lane, int s, int n);
+	int hitsAt(int lane, int s) const;
 	void setLength(int lane, int steps);
 	void setDivide(int lane, int by);
 	// The pattern the next clock will play.
@@ -350,6 +362,30 @@ float swingPercent(float amount); // where the second step of a pair falls, as d
 // follows. `period` is the clock's even step; `first` says the step just
 // played is the first of its pair, so the swung one follows it.
 bool nearerNext(float since, float period, bool first, float amount);
+
+// Ratchets: a step that sounds more than once has its hits spread evenly
+// through its own time, the first on the step.
+//
+// How long a lane's step lasts: from when it plays to when the lane's next
+// one does. `period` is the clock's even step, `divide` how many of them the
+// lane's step takes, `second` whether it was the held-back one of its pair.
+// A swung step starts late and so is short, and the one before it is long.
+float stepSeconds(float period, int divide, bool second, float amount);
+
+struct Ratchets {
+	static constexpr float LEAST_GAP = 0.002f; // hits are never closer than this: fewer are played
+	int left[NUM_VOICES];   // hits still to come in each lane's step
+	float wait[NUM_VOICES]; // seconds until the next
+	float gap[NUM_VOICES];  // seconds between them
+	Ratchets() { reset(); }
+	void reset();
+	// A lane's step has come, and sounds `hits` times in `seconds`: the first
+	// now, which is the sequencer's, and the rest from here. Anything left of
+	// the lane's last step is dropped, so 0 or 1 hits only clears it.
+	void start(int lane, int hits, float seconds);
+	// Every sample: bit k is set when a hit of lane k is due.
+	unsigned process(float dt);
+};
 
 struct Swing {
 	float since = 0.f;      // seconds since the clock's last step

@@ -2043,6 +2043,162 @@ static void loudness() {
 	}
 }
 
+// ---------------------------------------------------------------- ratchets
+
+// Plays a pattern for `clocks` clocks of `period` samples with swing `amount`,
+// as the module does it, and returns the sample of every hit of `lane`.
+static std::vector<int> ratcheted(Sequencer& q, int lane, float amount, int period, int clocks) {
+	Swing w;
+	Ratchets r;
+	std::vector<int> at;
+	const float dt = 1.f / 48000.f;
+	for (int n = 0; n < clocks * period; n++) {
+		unsigned plays = r.process(dt);
+		const int before = q.count;
+		if (w.process(dt))
+			plays |= q.clock();
+		if (n % period == 0) {
+			if (w.flush())
+				plays |= q.clock();
+			w.mark();
+			if (!w.hold((q.step + 1) % 2 == 1, amount))
+				plays |= q.clock();
+		}
+		if (q.count != before)
+			for (int k = 0; k < NUM_VOICES; k++)
+				if (q.struck[k] >= 0)
+					r.start(k, q.struck[k], stepSeconds(w.period, q.divide[k], q.step % 2 == 1, amount));
+		if ((plays >> lane) & 1u)
+			at.push_back(n);
+	}
+	return at;
+}
+
+static void testRatchets() {
+	// A step's number: one until set, kept while the step is off, copied and cleared with its pattern.
+	{
+		Sequencer q;
+		bool allOne = true;
+		for (int p = 0; p < NUM_PATTERNS; p++)
+			for (int k = 0; k < NUM_VOICES; k++)
+				for (int i = 0; i < NUM_STEPS; i++)
+					allOne = allOne && q.hits[p][k][i] == 1;
+		check(allOne, "ratchet: every step of a new sequencer sounds once");
+		q.setHits(KICK, 2, 3);
+		check(q.on[0][KICK][2] && q.hitsAt(KICK, 2) == 3, "ratchet: a number over one sets the step");
+		q.toggle(KICK, 2);
+		check(!q.on[0][KICK][2] && q.hitsAt(KICK, 2) == 3, "ratchet: a step taken off keeps its number");
+		q.toggle(KICK, 2);
+		check(q.on[0][KICK][2] && q.hitsAt(KICK, 2) == 3, "ratchet: and has it again when set");
+		q.setHits(SNARE, 1, 1);
+		check(!q.on[0][SNARE][1], "ratchet: a number of one does not set a step");
+		q.setHits(HAT, 0, 99);
+		q.setHits(HAT, 1, -4);
+		check(q.hitsAt(HAT, 0) == Sequencer::MOST_HITS && q.hitsAt(HAT, 1) == 1, "ratchet: the number is held between one and eight");
+		q.copy(0, 2);
+		check(q.hits[2][KICK][2] == 3 && q.on[2][KICK][2], "ratchet: a copied pattern takes the numbers with it");
+		q.clear(0);
+		check(q.hits[0][KICK][2] == 1 && q.hits[2][KICK][2] == 3, "ratchet: a cleared pattern's steps sound once again");
+		q.choose(2);
+		q.clock();
+		q.clock();
+		q.clock();
+		check(q.struck[KICK] == 3 && q.struck[SNARE] == 0, "ratchet: the clock says how many times each lane's step sounds");
+		q.setDivide(SNARE, 2);
+		q.clock();
+		check(q.struck[SNARE] == -1 && q.struck[KICK] == 0, "ratchet: and which lanes the clock was not for");
+	}
+	// How long a step lasts.
+	{
+		check(stepSeconds(0.f, 1, false, 0.f) == 0.f, "ratchet: with the clock's pace unknown a step has no length");
+		check(std::fabs(stepSeconds(0.1f, 1, false, 0.f) - 0.1f) < 1e-6f, "ratchet: an even step lasts the clock's step");
+		check(std::fabs(stepSeconds(0.1f, 1, false, 1.f) - 0.15f) < 1e-6f, "ratchet: the step before a swung one is long");
+		check(std::fabs(stepSeconds(0.1f, 1, true, 1.f) - 0.05f) < 1e-6f, "ratchet: a swung step is short");
+		check(std::fabs(stepSeconds(0.1f, 2, true, 1.f) - 0.2f) < 1e-6f, "ratchet: a lane taking every second step has steps twice as long, swung or not");
+		check(std::fabs(stepSeconds(0.1f, 3, false, 0.6f) - 0.33f) < 1e-6f, "ratchet: a lane taking every third step goes from an even step to a swung one");
+	}
+	// Played: the hits of a step fall evenly through it.
+	{
+		const int period = 6000; // an eighth of a second at 48 kHz
+		for (int hits = 2; hits <= Sequencer::MOST_HITS; hits++) {
+			Sequencer q;
+			q.setHits(KICK, 2, hits);
+			q.toggle(KICK, 4);
+			std::vector<int> at = ratcheted(q, KICK, 0.f, period, 8);
+			bool ok = (int) at.size() == hits + 1 && at[0] == 2 * period && at.back() == 4 * period;
+			float worst = 0.f;
+			for (int i = 0; ok && i < hits; i++)
+				worst = std::max(worst, std::fabs(at[i] - (2 * period + i * (float) period / hits)));
+			check(ok && worst <= 1.5f, string_f("ratchet: %d hits fall evenly through the step (within %.1f samples)", hits, worst));
+		}
+	}
+	// Until two clocks have come there is no pace to space them by.
+	{
+		Sequencer q;
+		q.setHits(KICK, 0, 4);
+		q.setHits(KICK, 1, 4);
+		std::vector<int> at = ratcheted(q, KICK, 0.f, 6000, 2);
+		check(at.size() == 5 && at[0] == 0 && at[1] == 6000 && at[2] == 7500, "ratchet: the very first step sounds once, and the second in full");
+	}
+	// Swing: a swung step's hits are closer, and the one before it wider, and none runs over.
+	{
+		const int period = 6000;
+		Sequencer q;
+		q.setHits(HAT, 2, 4);
+		q.setHits(HAT, 3, 4);
+		q.toggle(HAT, 4);
+		std::vector<int> at = ratcheted(q, HAT, 1.f, period, 8);
+		// step 2 at 12000, step 3 held to 21000, step 4 at 24000
+		bool ok = at.size() == 9 && at[0] == 12000 && at[4] == 21000 && at[8] == 24000;
+		check(ok, "ratchet: with swing, each step still starts where the swing puts it");
+		if (ok) {
+			check(std::abs((at[1] - at[0]) - 2250) <= 2 && std::abs((at[3] - at[2]) - 2250) <= 2, "ratchet: the long step before a swung one spreads its hits through all of it");
+			check(std::abs((at[5] - at[4]) - 750) <= 2 && std::abs((at[7] - at[6]) - 750) <= 2, "ratchet: a swung step fits its hits into what is left");
+		}
+	}
+	// A lane of its own length and division ratchets through its own, longer step.
+	{
+		const int period = 6000;
+		Sequencer q;
+		q.setDivide(SNARE, 2);
+		q.setHits(SNARE, 1, 4);
+		std::vector<int> at = ratcheted(q, SNARE, 0.f, period, 8);
+		bool ok = at.size() == 4 && at[0] == 2 * period;
+		for (int i = 0; ok && i < 4; i++)
+			ok = std::abs(at[i] - (2 * period + i * 3000)) <= 2;
+		check(ok, "ratchet: a lane taking every second step spreads four hits over two of the clock's steps");
+	}
+	// What is left of a step is dropped when the lane's next one comes, and when asked.
+	{
+		Ratchets r;
+		r.start(KICK, 4, 0.1f);
+		check(r.left[KICK] == 3, "ratchet: four hits leave three to come");
+		r.start(KICK, 0, 0.1f);
+		check(r.left[KICK] == 0, "ratchet: the lane's next step drops what was left");
+		r.start(KICK, 8, 0.1f);
+		r.start(SNARE, 2, 0.1f);
+		r.reset();
+		bool none = true;
+		for (int n = 0; n < 9600; n++)
+			none = none && r.process(1.f / 48000.f) == 0u;
+		check(none, "ratchet: after a reset none is left to play");
+		r.start(HAT, 8, 0.008f);
+		check(r.left[HAT] == 3, "ratchet: hits are never closer than two milliseconds: fewer are played");
+		r.start(HAT, 8, 0.003f);
+		check(r.left[HAT] == 0, "ratchet: and a step too short for two sounds once");
+		r.start(METAL, 3, 0.03f);
+		int count = 0, lanes = 0;
+		for (int n = 0; n < 4800; n++) {
+			unsigned due = r.process(1.f / 48000.f);
+			if (due) {
+				count++;
+				lanes |= due;
+			}
+		}
+		check(count == 2 && lanes == (1 << METAL), "ratchet: each lane's hits are its own");
+	}
+}
+
 int main(int argc, char** argv) {
 	testNamesAndRanges();
 	testEveryVoice();
@@ -2070,6 +2226,7 @@ int main(int argc, char** argv) {
 	testEffects();
 	testLanes();
 	testRecord();
+	testRatchets();
 	if (argc > 1 && std::strcmp(argv[1], "-v") == 0)
 		loudness();
 	std::printf("%d checks, %d failed\n", checks, failures);

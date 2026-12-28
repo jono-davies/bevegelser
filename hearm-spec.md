@@ -296,6 +296,44 @@ Checked:
 Not checked: by ear, any of it; with cables under Rack's live engine; the
 menus by hand; Windows and Linux builds.
 
+## Ratchets (2026-12-28)
+
+Asked for by the user after the list was closed: "Can we make a change to
+hearm to allow ratchets per step?" Built the same day.
+
+- **A number for each step**, one to eight: how many times it sounds. It
+  is set by right-clicking the step's button, as Endebyrdnes sets its
+  ratchets from a note's menu. Choosing more than one sets the step.
+- **Where the hits fall.** Evenly through the step's own time, the first
+  on the step. The time is from when the step plays to when the lane's
+  next one does: the clock's step, longer before a swung step and shorter
+  for one, and two, three or four of the clock's for a lane that takes
+  every second, third or fourth. It is reckoned from the time between the
+  clock's last two steps, which the swing already measures, so the very
+  first step sounds once.
+- **Each is a hit like any other**: it goes the way the sequencer's hits
+  go, through the mute, the random loop and SKIP, MISFIRE, the sag, the
+  duck and the TRIG output. So a ratchet moves the random loop on by as
+  many steps as it has hits. No shape of its own (rising or falling):
+  ACC is read at each hit.
+- **Kept while off.** A step taken off keeps its number, shown as dim
+  pips, and has it again when set. Clearing puts it back to one; copying
+  takes it along; REC and Randomize leave it.
+- **Dropped** by the lane's next step, a stop, a RESET; a mute is read at
+  each hit. Never closer than 2 ms: fewer are played.
+- **On the panel**: pips over the button, in rows of four. Nothing else
+  moved, and the module is no wider.
+- **Saved** as `ratchets` in the patch: a number for each lane of each
+  pattern, three bits a step. A patch from before has every step at one.
+
+In the engine: `Sequencer::hits` and `struck`, `stepSeconds()` and
+`Ratchets` in `src/drum/Hearm.hpp`. `test_hearm`: 658 checks, none
+failed. In Rack: 172, none failed. By numbers; I cannot listen.
+
+Not done, and not asked for: a chance for a ratchet, a ratchet on only
+some passes (Endebyrdnes has both), a quicker way to set one than the
+menu, and the number under a voltage.
+
 ## Not in Hearm
 
 **The send effect.** A delay with a pitch shifter in its feedback, so each
