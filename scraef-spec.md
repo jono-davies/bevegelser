@@ -45,9 +45,7 @@ So the first-listed answer to each question was taken: the name Scræf and
 the subtitle SPRING TANK; all of it in the first version; a jack to strike
 each spring and an output for each; GIVE listening to the springs' own
 motion, with no MIX IN jack; MIX at rest all tank; and TENSION's jack at
-1 V/oct. The seventh question, the patent, was put to the user in the
-draft and is theirs; what I read of it since, and what I did about it, is
-under **What is its own, and what was looked at**.
+1 V/oct.
 
 How it is done, every control and every number is mine.
 
@@ -116,8 +114,7 @@ Where it differs from the draft:
   out from FEED and DECAY; it is not a reading of the sound.
 - **The outputs** have a soft limit from 6 V to 10 V. A spring taken out
   with SPRINGS fades in 20 ms and is emptied.
-- **One wave in each spring.** No second series of chirps above the top;
-  see the patent, below.
+- **One wave in each spring.** No second series of chirps above the top.
 
 What was checked, by numbers and not by ear: `test/test_scraef.cpp`, 169
 checks, none failing, covers the knobs' laws; a burst coming back at each
@@ -405,21 +402,6 @@ Välimäki, Parker and Abel and by Bilbao and Parker. I have read about
 those and not their code, and the spring above is my own arrangement of
 the same idea, begun from Eft's chirp.
 
-There is also a United States patent, US 8,391,504 B1 (Abel and Berners,
-Universal Audio; filed 2007, granted 2013, shown by Google Patents as
-active until November 2031). I could not get the text of its claims: the
-one page that opened was cut short and two other copies refused. What I
-have are two machine summaries of the claims, which agree and which I have
-not checked against the text: 26 claims, of which 1, 16 and 21 stand
-alone, and each of those three is about modelling **more than one kind of
-wave** in a spring (torsional and longitudinal or transverse, say), each
-with its own dispersive delay. This module has one wave in each spring,
-and I have kept it that way on purpose: no second series of chirps was
-added above the top. That is a reading of summaries by someone who is not
-a lawyer, not an opinion on whether the patent bears on this module. The
-patent itself:
-https://patentimages.storage.googleapis.com/55/cc/31/0a31c6aa7f27c1/US8391504.pdf
-
 So, plainly: a spring reverb is not new, a three-spring one is not new,
 striking one is not new, and tension under a voltage is not new. What I
 think is this module's own:
@@ -469,5 +451,4 @@ it does and what was checked are under **As built**.
    moving: how loud a blow is beside a sound, where CASE sits as it comes,
    how much the top bends with TENSION, GRIP's times, and how far FEED has
    to go before the tank holds itself up.
-2. **The patent** is the user's to weigh. What I read and did is above.
-3. **The name** was not checked in a dictionary this session.
+2. **The name** was not checked in a dictionary this session.
