@@ -345,6 +345,18 @@
         "Clock modulator",
         "Polyphonic"
       ]
+    },
+    {
+      "slug": "Grund",
+      "name": "Grund",
+      "description": "Kick-locked bass: a bass voice in two layers. A clean sine sub that nothing is done to, under a top of two saws with drive and a filter, whose lows are cut by the note so that its dirt and beating stay out of the bottom. A KICK input ducks the voice, puts its wave at the same place at every kick, and can make it fall to its note as the kick's tail. With FLOOR, EVEN and IMPLY for the lowest notes and small speakers, a slide, an accent, and the duck as a voltage",
+      "manualUrl": "https://raskeld.com/modules/grund.html",
+      "tags": [
+        "Synth voice",
+        "Oscillator",
+        "Dynamics",
+        "Distortion"
+      ]
     }
   ]
 }

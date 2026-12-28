@@ -33,3 +33,4 @@ extern Model* modelBelhring;
 extern Model* modelTid;
 extern Model* modelWrixl;
 extern Model* modelRyne;
+extern Model* modelGrund;

@@ -1483,6 +1483,94 @@ The jack under LENGTH takes 0 to 10 V across the six lengths, the one under FORM
 
 The lengths are what the arithmetic allows, and none of them fits a bar of four: against a pattern of 16 steps, a loop of 63 slips a step each time round. A trigger at RESET from a bar clock cuts a loop to fit, at the cost of its end. The loops cannot be written into. Short loops have few notes in them: three different in a loop of 7, four in 15 and seven in 31.
 
+## Grund: kick-locked bass
+
+Grund is a bass voice in two layers that knows where the kick is. Underneath is a clean sine, the sub, that nothing in the module does anything to but set its loudness. Over it is the top: two saws, a drive and a filter, with its lows cut away by the note being played, so that whatever is done to the top, the sub is the only thing at the bottom. A KICK input tells the voice when the kick lands: it gets out of the way, starts its wave at the same place every time, and comes back.
+
+Patch a pitch to V/OCT and a gate to GATE, and L and R to a mixer. For the kick, patch the trigger that fires the kick drum, or the kick's own sound, to KICK. It plays one note at a time.
+
+**The sub** is a sine at the note, the same in the left and the right. **SUB** is its level: 5 V high at full.
+
+**The top** is made from the same count of phase as the sub, so the two cannot drift apart.
+
+- **WAVE** goes from a saw to a square.
+- **REESE** sets a second saw sharp of the note, by up to half a semitone. The first stays in step with the sub. The two beat. Both are in both sides, the first louder in the left and the second in the right, so the beat is heard on one speaker and moves across two. At nothing the second falls into step with the first.
+- **SPLIT** is where the top begins, as a multiple of the note: from one and a half times it to four times. Under that the top is cut away, steeply, and the cut follows the note as it moves. The cut is made twice, before the drive and again after everything. At a setting of twice the note, with DRIVE and REESE at full, what the top leaves at the note itself is 66 dB under the sub; at one and a half times, 51 dB. So the top's beating and dirt are heard in the top and not in the bottom: with REESE at full the level at the note does not move at all.
+- **DRIVE** overdrives the top, by up to 32 dB, and **KIND** is the circuit: warm, hard, or fold.
+- **CUTOFF**, **RES** and **ENV** are a low-pass filter on the top, after the drive. The cutoff follows the note. The filter has an envelope of its own, started by each new note: it rises in **F.ATT** and falls to nothing in **F.DEC**, whether the gate is held or not. ENV is how far it opens the filter, up to six octaves.
+- **TOP** is the top's level.
+
+**For the lowest notes.**
+
+- **IMPLY** moves the sub's weight from the note into its second and third harmonics, which stay in step with it. At nothing the sub is the pure note. At full there is nothing at the note at all, and the ear hears the note from the two above it: a bass that a small speaker can play. Half way, half of each. Not everybody hears an implied note alike, and the speaker must still be able to play twice the note.
+- **FLOOR** is the lowest the sub will go, 20 to 80 Hz. A note under the floor has its sub an octave up, while the top goes on down; a note under half the floor, two octaves up. Over the three semitones above the floor the two octaves are crossfaded, so a line that crosses the floor has no jump in loudness. On speakers that go all the way down, the octave can be heard to change.
+- **EVEN** leans the sub's level against the ear, which hears less of a note the lower it is. At nothing every note is the same voltage. At full a note of 30 Hz is 9 dB over one of 160 Hz: half of that up at the bottom, where the sub then reaches 8.4 V, and half down at the top.
+
+**The kick.** KICK takes a trigger or the kick's own sound. Either is a kick when it rises past 1 V, and not again until it has fallen under half a volt, which after a trigger takes 30 ms; so the sound of one kick, however long its tail, is one kick. At each kick:
+
+- **DUCK** is how far the voice drops, from not at all to silence. It drops in 2 ms.
+- **RETURN** is how long it takes to come back, 20 ms to 1 s. A kick that comes while it is still on its way back takes it down from where it was.
+- **PHASE** is where in its wave the sub is put at the kick, and the top with it, 0 to 360 degrees. So the sub meets every kick at the same place in its wave, and every kick with the bass under it has the same weight. Without this the two add on one bar and cancel on the next: with a kick of 50 Hz over a bass at 55 Hz, the height of the two together wanders by 6 dB from kick to kick. **LOCK** turns it off.
+- **FALL** and **TIME**: at the kick the pitch starts above the note, by up to four octaves, and falls to it in 10 to 300 ms. With DUCK down and FALL up the voice is the kick's tail, or a kick and a bass in one.
+
+PHASE is set by ear, or with a scope: a trigger says when the kick is, not what its wave is. Turn it with kick and bass both playing until the two are at their fullest. Lined up, they are louder together than apart, by up to 6 dB at the peak, and want the headroom. What is lined up is the moment of the kick; after it, a bass at one pitch and a kick's tail at another go their own ways.
+
+Under a duck the wave's move to PHASE cannot be heard. With DUCK at nothing the old wave and the new are crossfaded over 4 ms: a dip, not a click.
+
+With nothing at KICK none of this happens: nothing ducks, the wave is not moved, and FALL does nothing.
+
+**ROOM** is the duck as a voltage: 10 V while the low end is free, down to 0 V at the bottom of a full duck, and back at RETURN's pace. It is for anything else that should make room for the kick.
+
+**Notes.** **OCTAVE** says what 0 V at V/OCT is: C1, C2 or C3. **TUNE** is a semitone at a time, an octave either way, and **FINE** a semitone either way.
+
+- A new gate starts a note: the envelopes start, and the wave starts from its beginning, so every note has the same attack. If a kick comes with it, PHASE decides.
+- Pitch is read while the gate is high. A note that is dying away keeps its pitch, whatever V/OCT goes on to do.
+- A pitch that changes while the gate is held is a slide: it glides in **GLIDE**'s time, up to half a second, and the wave is not restarted. A pitch that arrives within 2 ms of its gate is taken at once.
+- A gate at **SLIDE** makes the next note a slide whatever GATE does: it glides from the last note's pitch and the wave is not restarted.
+- **ACCENT**, 0 to 10 V, is read as a note starts: how hard it is played. A note at 0 V is 12 dB under one at 10 V, opens the filter less far, and meets the drive half as hard. With nothing plugged in every note is at full.
+- **A**, **D**, **S**, **R** are the envelope of the loudness of both layers. It goes out at ENV.
+
+**The screen** has two pictures. On the left, the kick's moment: a third of a second of the sub from a kick on, at the note being played. It shows the wave starting where PHASE puts it, the duck biting into it and RETURN letting it back, and FALL as the wave bunched up at the start; turning PHASE slides the wave against the line, which turns red at each kick. On the right, the split: the note's harmonics as bars up to the sixteenth, the sub's in bone and the top's in ash before the drive, with a red line where SPLIT cuts. Under them are the note and its pitch, where the sub is if FLOOR has moved it, and whether the low end is free or ducked.
+
+| Control | What it does |
+|---|---|
+| TUNE, FINE | An octave either way by semitones; a semitone either way |
+| GLIDE | How long a slide takes, none to 500 ms. As it comes, 60 ms |
+| OCTAVE | 0 V is C1, C2 or C3. As it comes, C2 |
+| SUB | The sub's level. As it comes, full |
+| IMPLY, and its jack | The note, to its second and third harmonics alone. As it comes, the note |
+| FLOOR | The lowest the sub will go, 20 to 80 Hz. As it comes, 30 Hz |
+| EVEN | Low notes leaned up and high ones down, to 9 dB. As it comes, none |
+| WAVE | Saw to square |
+| REESE, and its jack | The second saw, 0 to 50 cents sharp. As it comes, 12 |
+| SPLIT | Where the top begins, 1.5 to 4 times the note. As it comes, twice |
+| TOP | The top's level. As it comes, half |
+| DRIVE, and its jack | Clean to 32 dB over. As it comes, a third |
+| KIND | Warm, hard or fold |
+| CUTOFF, and its jack | The top's filter, from three octaves under the note's eighth harmonic to six over. As it comes, at the eighth harmonic |
+| RES | None to the edge of ringing |
+| ENV, F.ATT, F.DEC | How far the filter's envelope opens it, to six octaves; its rise, 1 to 500 ms; its fall, 5 ms to 5 s. As it comes, three octaves, 1 ms and 250 ms |
+| DUCK, and its jack | How far a kick drops the voice. As it comes, three quarters |
+| RETURN | 20 ms to 1 s. As it comes, 150 ms |
+| PHASE, and its jack | Where the wave is put at a kick, 0 to 360 degrees |
+| LOCK | Whether a kick moves the wave. As it comes, on |
+| FALL, TIME | How far above the note the pitch starts at a kick, to four octaves, and how long it takes to fall, 10 to 300 ms. As it comes, none |
+| A, D, S, R | 1 ms to 2 s; 5 ms to 5 s; a level; 5 ms to 5 s. As it comes, 2 ms, 300 ms, three quarters and 150 ms |
+| V/OCT, GATE | Pitch at 1 V/oct, and a note for as long as the gate is high |
+| SLIDE | A gate: the next note slides |
+| ACCENT | 0 to 10 V: how hard a note is played |
+| KICK | A trigger, or the kick's sound |
+| L, R | The voice. L alone is the whole of it in mono |
+| SUB | The sub alone. A cable here takes it out of L and R, which are then the top alone |
+| ROOM | 10 V while free, falling at each kick |
+| ENV | The loudness envelope, 0 to 10 V |
+
+The jacks under IMPLY, DRIVE, REESE and DUCK add to their knobs, 10 V being the whole knob; the one under CUTOFF is 1 V/oct; the one under PHASE takes 10 V once round the wave. The gate jacks are high from 1 V and low again at 0.1 V. In the menu, "Duck the sub only" lets the top play through the kick, and "Start the wave at each note" can be turned off, so that the wave runs on from note to note.
+
+As it comes, a held C2 has the sub 3.75 V high and the top about 1.2 V. L and R are held within 12 V, which takes EVEN at full, a low note and both levels at full to reach. The whole voice is twelve samples behind its inputs, a quarter of a millisecond at 48 kHz: the top is made at four times the sample rate to keep the drive clean, and the sub waits for it so that the two stay in step.
+
+Everything Grund does can be patched from parts: two oscillators with sync, two filters that follow pitch either side of a distortion, an envelope for the duck and several VCAs. It would be some fifteen modules, and the cut would not follow the note as exactly.
+
 ## Layout
 
 | Path | Contents |
@@ -1550,7 +1638,9 @@ The lengths are what the arithmetic allows, and none of them fits a bar of four:
 | `src/Wrixl.cpp` | The Wrixl module: panel, screen and jacks |
 | `src/ryne/` | Ryne's engine: the shift-register loops, the notes and hits made from them, and the four voices that listen (`Canon`). No Rack dependencies; unit-tested in `test/test_ryne.cpp` |
 | `src/Ryne.cpp` | The Ryne module: panel, screen and jacks |
-| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg`, `res/Swearm.svg`, `res/Stilk.svg`, `res/Draen.svg`, `res/Folm.svg`, `res/FolmExpander.svg`, `res/Bede.svg`, `res/Wanian.svg`, `res/Stefn.svg`, `res/Stede.svg`, `res/Brosnian.svg`, `res/Eft.svg`, `res/Scraef.svg`, `res/Weder.svg`, `res/Aethm.svg`, `res/Windhearpe.svg`, `res/Woh.svg`, `res/Belhring.svg`, `res/Tid.svg`, `res/Wrixl.svg`, `res/Ryne.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
+| `src/grund/` | Grund's engine: the sub, the top with its cut, drive and filter, the kick's duck and the wave's restart (`Voice`). No Rack dependencies; unit-tested in `test/test_grund.cpp` |
+| `src/Grund.cpp` | The Grund module: panel, screen and jacks |
+| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg`, `res/Swearm.svg`, `res/Stilk.svg`, `res/Draen.svg`, `res/Folm.svg`, `res/FolmExpander.svg`, `res/Bede.svg`, `res/Wanian.svg`, `res/Stefn.svg`, `res/Stede.svg`, `res/Brosnian.svg`, `res/Eft.svg`, `res/Scraef.svg`, `res/Weder.svg`, `res/Aethm.svg`, `res/Windhearpe.svg`, `res/Woh.svg`, `res/Belhring.svg`, `res/Tid.svg`, `res/Wrixl.svg`, `res/Ryne.svg`, `res/Grund.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
 | `res/bevegelser-tree.png` | The linoprint behind Bevegelser's lanes (by Jonathan Davies), prepared and drawn the same way |
 | `res/endebyrdnes-landscape.png` | The linoprint behind Endebyrdnes's grid (by Jonathan Davies), prepared and drawn the same way |
 | `res/hearm-bird.png` | The linoprint behind Hearm's panel (by Jonathan Davies), prepared and drawn the same way |
