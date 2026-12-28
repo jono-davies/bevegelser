@@ -700,6 +700,57 @@ TEST(sag_duck_overload) {
 
 // ---------------------------------------------------------------- scenes
 
+TEST(master_vca) {
+	// A voltage over the master fader: it takes the same share off both sides, to the sample, and shuts it at nothing.
+	Rig open, half, shut;
+	for (Rig* r : {&open, &half, &shut}) {
+		r->use(0, true);
+		r->c.strip[0].level = 0.75f;
+		r->c.desk.master = 0.9f;
+	}
+	half.c.desk.masterOpen = 0.5f;
+	shut.c.desk.masterOpen = 0.f;
+	bool halved = true, silent = true;
+	double loudest = 0.0;
+	for (int i = 0; i < 4800; i++) {
+		for (Rig* r : {&open, &half, &shut}) {
+			r->frame.in[0][0] = sine(300.0, i);
+			r->frame.in[0][1] = sine(700.0, i);
+			r->step();
+		}
+		for (int side = 0; side < 2; side++) {
+			halved = halved && std::fabs(half.frame.out[side] - 0.5f * open.frame.out[side]) < 1e-6f;
+			silent = silent && shut.frame.out[side] == 0.f;
+			loudest = std::max(loudest, (double) std::fabs(open.frame.out[side]));
+		}
+	}
+	check(loudest > 1.0 && halved, f("half open is half of what the fader gives, on both sides (the mix as loud as %.2f V)", loudest));
+	check(silent, "shut is silence");
+	// Out of range it is held to nothing and to all.
+	Rig over, under;
+	for (Rig* r : {&over, &under}) {
+		r->use(0, true);
+		r->c.strip[0].level = 0.75f;
+		r->c.desk.master = 0.9f;
+	}
+	over.c.desk.masterOpen = 3.f;
+	under.c.desk.masterOpen = -2.f;
+	Rig again;
+	again.use(0, true);
+	again.c.strip[0].level = 0.75f;
+	again.c.desk.master = 0.9f;
+	bool whole = true, none = true;
+	for (int i = 0; i < 2400; i++) {
+		for (Rig* r : {&over, &under, &again}) {
+			r->frame.in[0][0] = r->frame.in[0][1] = sine(300.0, i);
+			r->step();
+		}
+		whole = whole && over.frame.out[0] == again.frame.out[0];
+		none = none && under.frame.out[0] == 0.f;
+	}
+	check(whole && none, "more than all is all, and less than nothing is nothing");
+}
+
 TEST(stems) {
 	// For a recorder: each strip and return as it goes into the mix. With no
 	// OVERLOAD they add up to the mix, whatever else the desk is doing; and
@@ -733,6 +784,7 @@ TEST(stems) {
 				d.wear = random(), d.bleed = random(), d.sag = random();
 				d.returnA = random(), d.returnB = random();
 				d.duck = 0.9f, d.overload = 0.f, d.master = 0.3f + 0.6f * random();
+				d.masterOpen = (i / 4000) % 3 == 1 ? 0.5f : 1.f; // and a voltage over the master, some of the time
 				d.key = 0;
 				if (r == &rig)
 					state = keep; // the same again for the other
@@ -970,6 +1022,7 @@ int main() {
 	RUN(heat_and_dirt);
 	RUN(bleed);
 	RUN(sag_duck_overload);
+	RUN(master_vca);
 	RUN(stems);
 	RUN(scenes);
 	RUN(repeatable);

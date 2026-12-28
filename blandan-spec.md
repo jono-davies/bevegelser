@@ -119,7 +119,7 @@ nothing clicks; having got there they are exactly there.
 | Condition | WEAR with a CV input, BLEED, SAG with its meter (see below) |
 | Sends | SEND A and SEND B, left and right, as outputs; RETURN A and RETURN B, left and right (left alone goes to both sides), each with a LEVEL and a CV jack for it: a VCA over the knob, 0 V shut and 10 V all the knob gives, read every sample |
 | Scenes | SCENE (1 to 8, its number shown in red), STORE, GLIDE, and a CV input |
-| Master | DUCK, OVERLOAD, MASTER (a fader), meters for left and right, OUT L and R |
+| Master | DUCK, OVERLOAD, MASTER (a fader) with a CV jack for it (a VCA over the fader, as the returns have: 0 V shut, 10 V all the fader gives, read every sample; added 2026-12-28 at the user's asking), meters for left and right, OUT L and R |
 
 The module's menu has what DUCK follows, and whether each send is taken
 before or after the fader.

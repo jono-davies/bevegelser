@@ -68,6 +68,7 @@ struct DeskControls {
 	float returnA = 1.f, returnB = 1.f;
 	float duck = 0.f, overload = 0.f;
 	float master = 0.75f;
+	float masterOpen = 1.f; // a VCA over the master fader, 0 to 1
 	int key = -1;      // the strip DUCK dips the others under, or none
 	bool preA = false, preB = false; // a send taken before the fader
 };

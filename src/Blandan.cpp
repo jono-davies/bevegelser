@@ -24,6 +24,7 @@ struct Blandan : Module {
 	enum InputId {
 		WEAR_INPUT = STRIPS * STRIP_INPUTS, RETURN_A_L_INPUT, RETURN_A_R_INPUT, RETURN_B_L_INPUT, RETURN_B_R_INPUT, SCENE_INPUT,
 		RETURN_A_CV_INPUT, RETURN_B_CV_INPUT, // added later, so at the end: patches made before keep their cables
+		MASTER_CV_INPUT,
 		INPUTS_LEN
 	};
 	enum OutputId { SEND_A_L_OUTPUT, SEND_A_R_OUTPUT, SEND_B_L_OUTPUT, SEND_B_R_OUTPUT, LEFT_OUTPUT, RIGHT_OUTPUT, OUTPUTS_LEN };
@@ -134,6 +135,7 @@ struct Blandan : Module {
 		configInput(SCENE_INPUT, "Scene CV (1 V a scene; between two, a mix between them)");
 		configInput(RETURN_A_CV_INPUT, "Return A level CV (0 to 10 V; 0 V shuts it)");
 		configInput(RETURN_B_CV_INPUT, "Return B level CV (0 to 10 V; 0 V shuts it)");
+		configInput(MASTER_CV_INPUT, "Master level CV (0 to 10 V; 0 V shuts it)");
 		configOutput(SEND_A_L_OUTPUT, "Send A left");
 		configOutput(SEND_A_R_OUTPUT, "Send A right");
 		configOutput(SEND_B_L_OUTPUT, "Send B left");
@@ -248,6 +250,11 @@ struct Blandan : Module {
 			Input& vca = inputs[RETURN_A_CV_INPUT + which];
 			float open = vca.isConnected() ? clamp(vca.getVoltage() * 0.1f, 0.f, 1.f) : 1.f;
 			(which ? controls.desk.returnB : controls.desk.returnA) = params[RETURN_A_PARAM + which].getValue() * open;
+		}
+		{
+			// The master's, the same: a VCA over the fader.
+			Input& vca = inputs[MASTER_CV_INPUT];
+			controls.desk.masterOpen = vca.isConnected() ? clamp(vca.getVoltage() * 0.1f, 0.f, 1.f) : 1.f;
 		}
 
 		// A Stilk on either side is handed every strip, each return and the mix.
@@ -406,8 +413,9 @@ const float Y_FADER = 299.f, Y_PAN = 257.f, Y_MUTE = 300.f, Y_SOLO = 330.f;
 // The desk, right of the strips.
 const float DESK[4] = {1550.f, 1586.f, 1622.f, 1658.f};
 const float Y_COND = 60.f, Y_SENDS = 117.f, Y_RETURNS = 160.f, Y_RETURN_LEVEL = 196.f, Y_SCENE = 242.f;
-const float Y_DUCK = 300.f; // DUCK and OVERLOAD, side by side, over the logo
-const float LOGO_X = 1568.f, LOGO_Y = 343.f;
+const float Y_DUCK = 300.f; // DUCK and OVERLOAD, side by side, over the logo and the master's CV
+const float LOGO_X = 1553.f, LOGO_Y = 343.f, LOGO_WIDE = 36.f;
+const float MASTER_CV_X = 1591.f, Y_MASTER_CV = 343.f;
 const float PRINT_STRENGTH = 0.11f; // how visible the print behind the strips is, 0 to 1
 const float MASTER_X = 1623.f, Y_MASTER = 318.f;
 const float METER_X = 1638.f, METER_TOP = 280.f, METER_BOTTOM = 356.f;
@@ -548,7 +556,7 @@ struct BlandanLabels : TransparentWidget {
 			int iw = 0, ih = 0;
 			nvgImageSize(vg, logo->handle, &iw, &ih);
 			if (iw > 0 && ih > 0) {
-				const float w = 44.f, h = w * ih / iw;
+				const float w = LOGO_WIDE, h = w * ih / iw;
 				const float x = LOGO_X - w / 2.f, y = LOGO_Y - h / 2.f;
 				nvgBeginPath(vg);
 				nvgRect(vg, x, y, w, h);
@@ -628,6 +636,9 @@ struct BlandanLabels : TransparentWidget {
 		nvgText(vg, DESK[3] + 0.6f, Y_SCENE - 19.f, "CV", NULL);
 		nvgText(vg, DESK[1] + 0.6f, Y_RETURN_LEVEL - 17.f, "CV", NULL);
 		nvgText(vg, DESK[3] + 0.6f, Y_RETURN_LEVEL - 17.f, "CV", NULL);
+		nvgFontSize(vg, 5.4f);
+		nvgTextLetterSpacing(vg, 0.7f);
+		nvgText(vg, MASTER_CV_X + 0.35f, Y_MASTER_CV - 16.5f, "MASTER CV", NULL);
 
 		// The outputs, on their bone plates.
 		nvgFillColor(vg, ink);
@@ -754,6 +765,7 @@ struct BlandanWidget : ModuleWidget {
 		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(DESK[0], Y_DUCK), module, Blandan::DUCK_PARAM));
 		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(DESK[1], Y_DUCK), module, Blandan::OVERLOAD_PARAM));
 		addParam(createParamCentered<MasterFader>(Vec(MASTER_X, Y_MASTER), module, Blandan::MASTER_PARAM));
+		addInput(createInputCentered<PJ301MPort>(Vec(MASTER_CV_X, Y_MASTER_CV), module, Blandan::MASTER_CV_INPUT));
 		addOutput(createOutputCentered<PJ301MPort>(Vec(OUT_X, Y_OUT_L), module, Blandan::LEFT_OUTPUT));
 		addOutput(createOutputCentered<PJ301MPort>(Vec(OUT_X, Y_OUT_R), module, Blandan::RIGHT_OUTPUT));
 	}
@@ -1018,6 +1030,22 @@ struct BlandanWidget : ModuleWidget {
 		set(Blandan::MASTER_PARAM, 1.f);
 		run(600);
 		check(std::fabs(out(L) - 8.f) < 1e-3f, string::f("the master at the top is +6 dB (%.3f V)", out(L)));
+		// The master's level CV: a VCA over the fader.
+		plug(Blandan::MASTER_CV_INPUT, 5.f);
+		run(600);
+		check(std::fabs(out(L) - 4.f) < 1e-3f, string::f("5 V at the master's CV is half of what the fader gives (%.3f V)", out(L)));
+		plug(Blandan::MASTER_CV_INPUT, 0.f);
+		run(600);
+		check(out(L) == 0.f && out(R) == 0.f, string::f("0 V shuts the master (%.3f V)", out(L)));
+		plug(Blandan::MASTER_CV_INPUT, -4.f);
+		run(600);
+		check(out(L) == 0.f, "a negative voltage is 0 V");
+		plug(Blandan::MASTER_CV_INPUT, 12.f);
+		run(600);
+		check(std::fabs(out(L) - 8.f) < 1e-3f, string::f("10 V and over is all of it (%.3f V)", out(L)));
+		unplug(Blandan::MASTER_CV_INPUT);
+		run(600);
+		check(std::fabs(out(L) - 8.f) < 1e-3f, "with the cable out, the fader alone sets the level again");
 		set(Blandan::MASTER_PARAM, 0.75f);
 		set(Blandan::SAG_PARAM, 1.f);
 		plug(in(0, Blandan::IN_L), 8.f);

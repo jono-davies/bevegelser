@@ -546,7 +546,7 @@ void Mixer::process(const Controls& c, Frame& f) {
 	else {
 		sagEnv = sagging = 0.f;
 	}
-	float m = master.tick();
+	float m = master.tick() * clamp01(d.masterOpen);
 	if (f.tap) {
 		// A strip with nothing in it still passes what BLEED leaks into it.
 		// That is its neighbour's sound, so it goes with the neighbour.

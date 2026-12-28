@@ -326,7 +326,7 @@ On the right, the desk:
 | SCENE, STORE, GLIDE, and CV | Eight stored mixes. STORE writes the desk to the scene shown; turning SCENE, or a voltage at its jack (1 V a scene), moves the faders and knobs themselves to the mix there over the GLIDE time. A voltage between two scenes gives the mix between them |
 | DUCK | Everything else dips under one strip, chosen in the module's menu |
 | OVERLOAD | The mix driven into a soft limit |
-| MASTER | The output level, with a meter for each side |
+| MASTER, and MASTER CV | The output level, with a meter for each side. The CV jack works as a VCA over the fader: 0 V shuts the mix, 10 V lets through all the fader gives, and with no cable the fader alone sets it |
 
 While any strip's WOW is up, every strip is held back by the same 6 ms so that they stay in step. The module's menu also sets each send to be taken before or after the fader.
 
