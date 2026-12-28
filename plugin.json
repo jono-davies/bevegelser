@@ -357,6 +357,17 @@
         "Dynamics",
         "Distortion"
       ]
+    },
+    {
+      "slug": "Salm",
+      "name": "Salm",
+      "description": "Psalm precentor: taught a tune a line at a time, it gives each line out and has four parts sing it back slowly, each at its own pace and with its own ornaments, after the way psalms are sung in Gaelic. It makes pitches and gates for a choir of four parts, not sound. With an opening where the parts join one at a time, octaves, a vowel for each note, and triggers at the end of each line and the start of each verse",
+      "manualUrl": "https://raskeld.com/modules/salm.html",
+      "tags": [
+        "Sequencer",
+        "Random",
+        "Utility"
+      ]
     }
   ]
 }

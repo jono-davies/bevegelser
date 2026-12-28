@@ -8,7 +8,7 @@ BUILD := build
 ENGINE_SRC := ../src/core/Compiled.cpp ../src/core/Engine.cpp
 ENGINE_HDR := $(wildcard ../src/core/*.hpp) check.hpp
 
-all: engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk draen folm bede wanian stefn stede brosnian eft scraef weder aethm windhearpe woh belhring tid wrixl ryne grund
+all: engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk draen folm bede wanian stefn stede brosnian eft scraef weder aethm windhearpe woh belhring tid wrixl ryne grund salm
 
 engine: $(BUILD)/test_engine
 	./$(BUILD)/test_engine
@@ -249,7 +249,17 @@ $(BUILD)/test_grund: test_grund.cpp $(GRUND_SRC) $(GRUND_HDR) check.hpp
 	@mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) -o $@ test_grund.cpp $(GRUND_SRC)
 
-.PHONY: all engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk draen folm bede wanian stefn stede brosnian eft scraef weder aethm windhearpe woh belhring tid wrixl ryne grund clean
+SALM_SRC = ../src/salm/Lining.cpp
+SALM_HDR = ../src/salm/Lining.hpp
+
+salm: $(BUILD)/test_salm
+	./$(BUILD)/test_salm
+
+$(BUILD)/test_salm: test_salm.cpp $(SALM_SRC) $(SALM_HDR) check.hpp
+	@mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) -o $@ test_salm.cpp $(SALM_SRC)
+
+.PHONY: all engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk draen folm bede wanian stefn stede brosnian eft scraef weder aethm windhearpe woh belhring tid wrixl ryne grund salm clean
 
 stilk: $(BUILD)/test_stilk
 	./$(BUILD)/test_stilk

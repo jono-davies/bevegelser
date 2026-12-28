@@ -1579,6 +1579,89 @@ As it comes, a held C2 has the sub 3.75 V high and the top about 1.2 V. L and R 
 
 Everything Grund does can be patched from parts: two oscillators with sync, two filters that follow pitch either side of a distortion, an envelope for the duck and several VCAs. It would be some fifteen modules, and the cut would not follow the note as exactly.
 
+## Salm: psalm precentor
+
+Salm is taught a tune a line at a time, and then leads four parts through it the way a psalm is led where it is lined out: one voice gives a line out, and the rest sing it back, far slower, each at a pace of their own and each gracing it in their own way, until they all meet on the line's last note. It makes pitches and gates for a choir. It makes no sound.
+
+The singing it is after is the Gaelic psalm singing of the Presbyterian churches of the Highlands and the Western Isles, Lewis above all. There a precentor chants each line and the congregation answers it slowly and freely, nobody quite together, every singer adding passing notes and grace notes of their own, so that one plain tune becomes a wide, moving sound. Salm is not a recording of that and was not measured from one. Its ornaments and the way its parts gather are its own reckoning of a living practice, with knobs so that it can be set by someone who knows the singing.
+
+Patch each PART's V/OCT and GATE to one part of a choir that takes a pitch and a gate for each of four parts, and press SING. As it comes it has a tune, French, from the Scottish Psalter of 1615. PRECENTOR's V/OCT and GATE are the voice that gives out: patch them to a voice of their own, or leave them out and hear only the answers.
+
+With Æðm as the choir: PART 1 to 4 into its four parts' V/OCT and GATE, and VOWEL into its VOWEL jack with its VOWEL knob at HUM. Its singers slide between notes while a gate stays up, which is what a part's long gate wants, and a gate's height is how hard they sing, which is what Salm's gates carry. Raise Æðm's SCATTER, and give it more singers to a part, for a fuller congregation.
+
+**A tune** is up to eight lines of up to thirty-two notes.
+
+- Turn **LEARN** on and play the tune in at V/OCT and GATE, a line at a time. Each rise of the gate is a note, and so is a pitch that moves while the gate is held. A line ends at a trigger at END, or when nothing has been played for **REST**'s time. Turn LEARN off when the tune is in.
+- The notes are kept as they were played: their pitches, how long each lasted, and how long each was held. Nothing is put on a grid or a scale. What is played in goes on to PRECENTOR while it is taught.
+- The first note played with LEARN newly on forgets the tune that was there. Turning LEARN on and off again, with nothing played, forgets nothing.
+- The tune is kept with the patch. The menu has French, and **Clear the tune**.
+
+French's keynote is at 0 V. It was put in at half a second a note, with the last note of each line a second.
+
+**Singing.** **SING**, the button or a gate at its jack, sings the tune verse after verse. For each line:
+
+- The precentor **gives it out** at PRECENTOR, as it was taught: the same notes, at the same pace, each gate as long as it was held.
+- The four parts **answer**. Each sings the whole line, **STRETCH** times as slow as it was taught, on one long gate.
+- **JOIN** is where they come in against him. At nothing, six tenths of a second after he has finished. In the middle, as he finishes. Turned up, under his last notes, as far back as the start of his last three, or six tenths of the line if that is less.
+- They **gather** on the line's last note. Once the last of them has reached it, it is held for **HOLD**, and then the gates fall, not quite together.
+- Eight tenths of a second later the next line is given out. **PRESS** brings that sooner. At full he gives out the next line as soon as all four are on the last note, over the top of it while they hold it.
+
+However the knobs are set, a part's gate is down for at least four tenths of a second between lines, so that singers who need to breathe can.
+
+**Each part is someone.** The four have characters, drawn when the module is made and kept with the patch: a pace, how soon they come in, how much they care for each ornament, and how loud they are. **NEW** draws four new ones.
+
+- **DRIFT** is how far apart their paces are. The slow one is the slow one in every line. At full the slowest takes about twice as long as the quickest to reach a line's last note, and waits there for nobody: the others wait for it. A part's notes also vary among themselves, so no two are in step for long. At nothing all four keep one pace and come in together.
+- **GRACE** is how much they add. There are four ornaments. A **pass**: on the way from one note to the next, the notes between. A **cut**: a short note from above at the start of a note. A **turn**: in the middle of a long note, to the note beside it and back. A **lean**: onto a note from the one below it, or arriving at it early. At nothing the parts sing the line plain. At full there is an ornament to most notes.
+- Every note they add is one of the tune's own. A tune of five notes is graced with those five. A note the tune has only once is passed over, so that an accidental in one line does not turn up everywhere.
+- Every note of the line is always sung, in order, whatever is added.
+- No line is sung the same way twice: what each part adds, and where, is drawn afresh each time, by its character.
+
+**The opening.** In the first verse the first two lines are not given out. The precentor starts the tune alone, at the slow pace, and the parts join him one at a time through the first line, each coming in where the tune has got to. The second line they sing with him from its start. From the third line on, and in every verse after, each line is given out. The menu turns the opening off, and then every line is given out from the first.
+
+**Answering what is played.** With LEARN and SING both off, a line played in at V/OCT and GATE goes on to PRECENTOR as it is played, and when it ends the four parts answer it, once. It is not kept. So a keyboard, or a sequencer, can be the precentor.
+
+**LOW** puts no part, part 1, or parts 1 and 2 an octave under the rest.
+
+**A gate's height** is how hard a part is singing. It comes in at a little over half and is at its height a second and a half on. Each part has a height of its own, between 8.5 and 10 V.
+
+**VOWEL.** Each note of the tune is given one of five vowels when it is taught, as a syllable would give it one. VOWEL is the vowel of the note the parts are on, 2, 4, 6, 8 or 10 V, changing as they move through the line. It follows one part in the middle of the four, and the precentor until two parts are in.
+
+**LINE** is high while any part is singing. **DONE** is a trigger when a line is over, as the gates begin to fall. **VERSE** is a trigger when the tune begins again.
+
+Turning SING off lets the line in hand be sung to its end, and stops there. A trigger at **RESET** drops every gate at once and, if SING is on, begins the tune again from its first line, opening and all.
+
+There is no clock. Nothing here is in time with anything: the pace is the pace the tune was played in at, and STRETCH.
+
+STRETCH, DRIFT, GRACE, JOIN, PRESS and HOLD are read as each line begins, and hold for that line.
+
+**The screen** shows the line being sung as steps, one for each note. The four parts are four marks moving along it at their own paces, a low part hollow; a mark sits above or below its step while that part is on an ornament. The precentor's mark is red. Under it are what is happening (waiting, learning, giving out, singing, gathered) and which line of which verse.
+
+| Control | What it does |
+|---|---|
+| STRETCH, and its jack | How much slower than taught the parts sing, 1 to 8 times. As it comes, 3 |
+| DRIFT, and its jack | How far apart the parts' paces are, none to 40% either way. As it comes, 12% |
+| GRACE, and its jack | How much each part adds. As it comes, a third |
+| JOIN | Where the parts come in: after he has finished, as he finishes, under his last notes. As it comes, as he finishes |
+| PRESS | How soon the next line is given out. As it comes, 0.8 s after the line is over |
+| HOLD | How long the last note is held once all are on it, a quarter of a second to 6 s. As it comes, 1.5 s |
+| REST | The silence that ends a line being played in, 0.2 to 4 s. As it comes, 0.8 s |
+| LEARN | What is played in is kept as the tune |
+| SING, and its jack | Sings the tune, verse after verse |
+| NEW | Four new characters |
+| LOW | No part, one or two an octave under. As it comes, two |
+| V/OCT, GATE | The tune, or a line to be answered |
+| END | A trigger ends the line being played in |
+| RESET | A trigger: back to the first line of the first verse |
+| PRECENTOR V/OCT, GATE | The line given out, and what is played in |
+| PART 1 to 4 V/OCT, GATE | The four parts. A gate's height is how hard the part sings |
+| VOWEL | The vowel of the note being sung, 2 to 10 V in five steps |
+| LINE | High while the parts sing |
+| DONE, VERSE | Triggers: a line is over; the tune begins |
+
+The CV jacks add to their knobs, and 10 V is the whole of a knob.
+
+Salm has no words. A psalm's line has its syllables, and here the vowels are dealt to the notes by chance when the tune is taught. And it has four parts, where a congregation has as many paces as people: the choir it drives has to make the many out of the four.
+
 ## Layout
 
 | Path | Contents |
@@ -1648,7 +1731,9 @@ Everything Grund does can be patched from parts: two oscillators with sync, two 
 | `src/Ryne.cpp` | The Ryne module: panel, screen and jacks |
 | `src/grund/` | Grund's engine: the sub, the top with its cut, drive and filter, the kick's duck and the wave's restart (`Voice`). No Rack dependencies; unit-tested in `test/test_grund.cpp` |
 | `src/Grund.cpp` | The Grund module: panel, screen and jacks |
-| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg`, `res/Swearm.svg`, `res/Stilk.svg`, `res/Draen.svg`, `res/Folm.svg`, `res/FolmExpander.svg`, `res/Bede.svg`, `res/Wanian.svg`, `res/Stefn.svg`, `res/Stede.svg`, `res/Brosnian.svg`, `res/Eft.svg`, `res/Scraef.svg`, `res/Weder.svg`, `res/Aethm.svg`, `res/Windhearpe.svg`, `res/Woh.svg`, `res/Belhring.svg`, `res/Tid.svg`, `res/Wrixl.svg`, `res/Ryne.svg`, `res/Grund.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
+| `src/salm/` | Salm's engine: the ear that keeps a tune, the tune's own scale, each part's plan for a line with its ornaments, and the giving out and gathering (`Lining`). No Rack dependencies; unit-tested in `test/test_salm.cpp` |
+| `src/Salm.cpp` | The Salm module: panel, screen and jacks |
+| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg`, `res/Swearm.svg`, `res/Stilk.svg`, `res/Draen.svg`, `res/Folm.svg`, `res/FolmExpander.svg`, `res/Bede.svg`, `res/Wanian.svg`, `res/Stefn.svg`, `res/Stede.svg`, `res/Brosnian.svg`, `res/Eft.svg`, `res/Scraef.svg`, `res/Weder.svg`, `res/Aethm.svg`, `res/Windhearpe.svg`, `res/Woh.svg`, `res/Belhring.svg`, `res/Tid.svg`, `res/Wrixl.svg`, `res/Ryne.svg`, `res/Grund.svg`, `res/Salm.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
 | `res/bevegelser-tree.png` | The linoprint behind Bevegelser's lanes (by Jonathan Davies), prepared and drawn the same way |
 | `res/endebyrdnes-landscape.png` | The linoprint behind Endebyrdnes's grid (by Jonathan Davies), prepared and drawn the same way |
 | `res/hearm-bird.png` | The linoprint behind Hearm's panel (by Jonathan Davies), prepared and drawn the same way |
