@@ -302,6 +302,17 @@
         "Digital",
         "Delay"
       ]
+    },
+    {
+      "slug": "Belhring",
+      "name": "Belhring",
+      "description": "Change ringer: a sequencer that rings four to eight bells in rows by the English ringers' methods, a blow to each clock pulse and no dice. Bobs and singles are called at buttons and jacks, the row can be changed by hand, a gate says whether the ringing is true, and each bell has a trigger of its own",
+      "manualUrl": "https://raskeld.com/modules/belhring.html",
+      "tags": [
+        "Sequencer",
+        "Clock modulator",
+        "Polyphonic"
+      ]
     }
   ]
 }

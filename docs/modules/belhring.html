@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Belhring: change ringer · Raskeld Modular</title>
+<meta name="description" content="Belhring is a sequencer that rings changes, as English church bells are rung.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body id="top">
+<header class="site">
+<a class="brand" href="../index.html">Raskeld</a>
+<nav>
+<a href="../index.html#music">Music</a>
+<a href="index.html">Modules</a>
+<a href="https://github.com/jono-davies/bevegelser">GitHub</a>
+</nav>
+</header>
+<main>
+<p class="crumb"><a href="index.html">Modules</a></p>
+<h1>Belhring</h1>
+<p class="tagline">change ringer</p>
+<figure class="panel mid"><div class="scroll" tabindex="0"><img src="../img/belhring.png" alt="The Belhring panel" width="1350" height="1140"></div><figcaption>Scroll sideways for the rest of the panel.</figcaption></figure>
+<p>Belhring is a sequencer that rings changes, as English church bells are rung. Four to eight bells are struck one after another in a row, and from each row to the next the bells change places by a ringers' method, so the order keeps moving and does not come back to where it began until the method brings it round. Nothing in what it rings is by chance. It gives pitch and gates and makes no sound itself.</p>
+<p>What can be done to it is what a conductor does to a band: say go and stand, call a bob or a single, and with the method stopped call two bells to change over. Each of those is a button and a jack. A gate says whether what has been rung is true, the place of one bell in the row is a voltage, and every bell has a trigger of its own.</p>
+<p>Patch V/OCT and GATE to a voice. As it comes, six bells stand in rounds, C major down from A to C, four blows a second. Turn METHOD to Plain Bob Minor and press GO.</p>
+<p><strong>Rows and changes.</strong> The bells are numbered from the highest, the treble, to the lowest, the tenor. A <strong>row</strong> is every bell struck once. <strong>Rounds</strong> is the row from treble to tenor, a falling scale. From one row to the next a bell keeps its place or changes over with the bell beside it, never more, so the scale comes apart a little at a time. A <strong>method</strong> is a rule for those changes, a lead of them long, rung lead after lead until the bells <strong>come round</strong> to rounds again. That is its <strong>plain course</strong>: twelve rows for Plain Hunt on six, sixty for Plain Bob Minor. The ringing is <strong>true</strong> if no row has been rung twice. There are 24 rows on four bells, 120 on five, 720 on six, 5,040 on seven and 40,320 on eight, and ringers call all of them, each once, the <strong>extent</strong>.</p>
+<p><strong>A pulse is a blow.</strong> Each pulse at CLOCK strikes the next bell in the row. With no cable there it keeps its own time at <strong>PACE</strong>, 30 to 1,200 blows a minute. <strong>BELLS</strong> is how many, four to eight; turning it puts them back in rounds. At four blows a second a row of six takes a second and a half, and the 720 rows of the extent take eighteen minutes.</p>
+<p><strong>The notes.</strong> <strong>TUNE</strong> is the tenor's note, C1 to C5 in semitones, and <strong>SCALE</strong> the scale the bells go up from it: major, minor, the two pentatonics, Dorian, whole tone, or fifths and octaves. Eight bells in a major scale are an octave, as a ring of bells is. A polyphonic cable at <strong>RING</strong> gives the bells its own notes in place of TUNE and SCALE, the first channel the treble's, so a chord from elsewhere can be the ring; with fewer notes than bells they come round again an octave down. <strong>V/OCT</strong> is added to every bell.</p>
+<p><strong>The method.</strong> <strong>METHOD</strong> chooses among the methods for that many bells, each with an equal share of the knob, and the screen names it. A new method is taken up at the next lead end, where ringers change from one method to another. The jack takes 0 to 10 V across the knob, added to it.</p>
+<table class="controls">
+<thead><tr>
+<th>Bells</th>
+<th>Methods, and the rows in each one's plain course</th>
+</tr></thead>
+<tbody>
+<tr>
+<th scope="row" data-label="Bells">4</th>
+<td data-label="Methods, and the rows in each one&#x27;s plain course">Plain Hunt (8), Plain Bob Minimus (24, which is the extent)</td>
+</tr>
+<tr>
+<th scope="row" data-label="Bells">5</th>
+<td data-label="Methods, and the rows in each one&#x27;s plain course">Plain Hunt (10), Plain Bob Doubles (40), Grandsire Doubles (30), Stedman Doubles (60)</td>
+</tr>
+<tr>
+<th scope="row" data-label="Bells">6</th>
+<td data-label="Methods, and the rows in each one&#x27;s plain course">Plain Hunt (12), Plain Bob Minor (60), Little Bob Minor (40), St Clement's College Bob Minor (60), Kent Treble Bob Minor (120), Oxford Treble Bob Minor (120), Cambridge Surprise Minor (120)</td>
+</tr>
+<tr>
+<th scope="row" data-label="Bells">7</th>
+<td data-label="Methods, and the rows in each one&#x27;s plain course">Plain Hunt (14), Plain Bob Triples (84), Grandsire Triples (70), Stedman Triples (84)</td>
+</tr>
+<tr>
+<th scope="row" data-label="Bells">8</th>
+<td data-label="Methods, and the rows in each one&#x27;s plain course">Plain Hunt (16), Plain Bob Major (112), Little Bob Major (56), Double Norwich Court Bob Major (112), Kent Treble Bob Major (224), Cambridge, Yorkshire and Bristol Surprise Major (224 each)</td>
+</tr>
+</tbody></table>
+<p><strong>COVER</strong> keeps the tenor last in every row while the bells above it ring the method, as ringers do with methods for five and seven. So six bells with COVER ring the Doubles methods, eight the Triples, and four ring Plain Hunt on three.</p>
+<p><strong>GO</strong> is a button and a gate jack. While it is on the method is rung. While it is off the band stands: it rings the row it is in over and over, as ringers ring rounds before the conductor says go. Pressed in the middle of a method it stops there, and pressed again the method goes on from where it was. A change is only ever begun at the stroke it belongs to, so after GO the band may ring one more row as it was. <strong>RESET</strong> puts the bells back in rounds at the head of a lead with nothing rung.</p>
+<p><strong>The conductor.</strong> A plain course is short. To go further a conductor calls a <strong>bob</strong> or a <strong>single</strong>, which puts another change in place of the method's own at one point and sends the bells out in a new order. <strong>BOB</strong> and <strong>SINGLE</strong> are buttons with trigger jacks. A call waits, its light blinking, and is made at the next place the method takes one; while it is being made the light is steady. One call is made at a time, and a later call takes the place of one still waiting. A method that has no such call lets it go.</p>
+<table class="controls wide">
+<thead><tr>
+<th>Method</th>
+<th>Where a call is made</th>
+<th>Bob</th>
+<th>Single</th>
+</tr></thead>
+<tbody>
+<tr>
+<th scope="row" data-label="Method">Plain Bob, Little Bob, St Clement's, Kent, Oxford, Cambridge, Yorkshire, Bristol, on six or eight</th>
+<td data-label="Where a call is made">The lead end</td>
+<td data-label="Bob"><code>14</code></td>
+<td data-label="Single"><code>1234</code></td>
+</tr>
+<tr>
+<th scope="row" data-label="Method">Plain Bob Doubles</th>
+<td data-label="Where a call is made">The lead end</td>
+<td data-label="Bob"><code>145</code></td>
+<td data-label="Single"><code>123</code></td>
+</tr>
+<tr>
+<th scope="row" data-label="Method">Plain Bob Triples</th>
+<td data-label="Where a call is made">The lead end</td>
+<td data-label="Bob"><code>147</code></td>
+<td data-label="Single"><code>12347</code></td>
+</tr>
+<tr>
+<th scope="row" data-label="Method">Double Norwich Court Bob Major</th>
+<td data-label="Where a call is made">The lead end</td>
+<td data-label="Bob"><code>16</code></td>
+<td data-label="Single"><code>1678</code></td>
+</tr>
+<tr>
+<th scope="row" data-label="Method">Grandsire Doubles and Triples</th>
+<td data-label="Where a call is made">The last two changes of the lead</td>
+<td data-label="Bob"><code>3.1</code></td>
+<td data-label="Single"><code>3.123</code></td>
+</tr>
+<tr>
+<th scope="row" data-label="Method">Stedman Triples</th>
+<td data-label="Where a call is made">Between the sixes, where sevenths are made</td>
+<td data-label="Bob"><code>5</code></td>
+<td data-label="Single"><code>567</code></td>
+</tr>
+<tr>
+<th scope="row" data-label="Method">Stedman Doubles</th>
+<td data-label="Where a call is made">The middle change of a six</td>
+<td data-label="Bob">none</td>
+<td data-label="Single"><code>345</code> in a slow six, <code>145</code> in a quick one</td>
+</tr>
+<tr>
+<th scope="row" data-label="Method">Plain Hunt, Plain Bob Minimus</th>
+<td data-label="Where a call is made">None</td>
+<td data-label="Bob"></td>
+<td data-label="Single"></td>
+</tr>
+</tbody></table>
+<p><strong>A calling</strong> can be typed in the module's menu: <code>p</code> for plain, <code>b</code> for a bob and <code>s</code> for a single, one letter for each place a call can be made, rung round and round. With a calling typed the buttons still work, and a press takes the place of that letter. These reach the extent, every row once:</p>
+<ul>
+<li>Grandsire Doubles, <code>pbpbps</code>: 120 rows.</li>
+<li>Plain Bob Doubles, <code>pppb</code>: 120 rows.</li>
+<li>Stedman Doubles, <code>sppppppppp</code>: 120 rows.</li>
+<li>Plain Bob Minor, <code>ppppbppsbb</code>: 720 rows.</li>
+</ul>
+<p><strong>A method of your own</strong> can be typed in the menu too, as ringers write one, in place notation: <code>x</code> or <code>-</code> where every pair changes over, figures for the places that are made while the rest change, a dot between two changes of figures, and a comma where each side is to be read forwards and then back. Plain Bob Minor is <code>x16x16x16,12</code>, and Grandsire Doubles <code>3,1.5.1.5.1</code>. Places at the two ends may be left out. Its bob and its single are the changes each puts at the end of the lead. When what is typed reads as a method for the bells there are, it is the last place on METHOD, and the menu says how long its lead is; when it does not, it is not offered.</p>
+<p><strong>Call changes.</strong> With GO off, <strong>SWAP</strong> changes the row by hand: the two bells in the pair of places <strong>PLACE</strong> picks change over at the next handstroke. PLACE is a knob and a jack, 0 to 10 V across the pairs, added to the knob. So a sequencer at PLACE and triggers at SWAP write a row by voltage, and GO then rings the method from that row. With GO on, SWAP does nothing.</p>
+<p><strong>Truth.</strong> Belhring remembers every row it has rung since it set out. <strong>TRUE</strong> is a gate, high until a row is rung a second time, and the light beside it burns red from then. When the bells come back to the row they set out from, <strong>ROUNDS</strong> gives a trigger, the count starts again and TRUE is high. That row is rounds, unless call changes made another. It rings what it is told, false or not: Plain Bob Minor called bob, single, bob, single rings a row twice at its forty-eighth.</p>
+<p><strong>The band.</strong> <strong>GAP</strong> open leaves one blow's rest after every two rows, as ringers do before each handstroke: thirteen pulses to two rows of six, seventeen to two of eight. Closed, row follows row and a row of eight is eight pulses. <strong>STRIKE</strong> is how unevenly the band strikes. At nothing every blow is on its pulse. Turned up, each blow is late by up to half a blow at the top, partly by a habit each ringer has at each stroke and partly by chance; so that some can fall early, all are held back. No blow is lost and none changes its place in the row. This is the only chance in the module.</p>
+<p><strong>What comes out.</strong> <strong>V/OCT</strong> is the note of the bell being struck and <strong>GATE</strong> its blow, for as much of the blow as the GATE knob says: a millisecond at nothing, and at the top the gate does not fall between blows. <strong>1</strong> to <strong>8</strong> are a trigger for each bell when it strikes, with a light by each. Every bell strikes once in each row and no two together, so drums or voices patched there each sound once a row in an order that keeps changing. <strong>ROW</strong> is a trigger as each row begins and <strong>LEAD</strong> one at each lead head. <strong>HAND</strong> is a gate, high through handstroke rows and low through backstroke. <strong>PATH</strong> is the place of one bell in the row, 0 V at the front to 10 V at the back, stepped once a row; <strong>WATCH</strong> picks the bell. For the treble in Plain Hunt it is a staircase up and down; in a method it is that with the dodges and the places in it.</p>
+<p><strong>The screen</strong> shows the rows as they are rung, written in figures, the row being rung at the bottom with the blow just struck brightest. A line runs through the treble from row to row, and a red one through the watched bell: the two lines a ringer draws to learn a method. Beside them are the method's name, the lead and the change it has reached, the rows rung against the extent, TRUE or FALSE, the call that is waiting or being made, and which stroke it is.</p>
+<table class="controls">
+<thead><tr>
+<th>Control</th>
+<th>What it does</th>
+</tr></thead>
+<tbody>
+<tr>
+<th scope="row" data-label="Control">BELLS</th>
+<td data-label="What it does">How many bells, 4 to 8. As it comes, 6</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">METHOD, and its jack</th>
+<td data-label="What it does">The method, taken up at the next lead end. As it comes, Plain Hunt</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">PACE</th>
+<td data-label="What it does">Blows a minute with no cable at CLOCK, 30 to 1,200. As it comes, 240</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">TUNE</th>
+<td data-label="What it does">The tenor's note. As it comes, C3</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">SCALE</th>
+<td data-label="What it does">The scale the bells go up. As it comes, major</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">GATE</th>
+<td data-label="What it does">How much of a blow the gate is high. As it comes, half</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">STRIKE</th>
+<td data-label="What it does">How unevenly the band strikes. As it comes, not at all</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">WATCH</th>
+<td data-label="What it does">The bell whose place is at PATH. As it comes, the treble</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">GO, and the jack under it</th>
+<td data-label="What it does">The method is rung. A press turns it on or off; a gate holds it on while high</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">BOB, SINGLE, and the jack under each</th>
+<td data-label="What it does">Calls one</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">SWAP, and the jack under it</th>
+<td data-label="What it does">With GO off, the pair PLACE picks change over</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">PLACE, and the jack under it</th>
+<td data-label="What it does">Which pair: places 1 and 2 up to the last two</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">COVER</th>
+<td data-label="What it does">The tenor stays last and the rest ring the method</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">GAP</th>
+<td data-label="What it does">Open: a blow's rest after every two rows</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">CLOCK</th>
+<td data-label="What it does">Each pulse is a blow</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">RESET</th>
+<td data-label="What it does">A trigger, and the bells are in rounds</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">V/OCT (jack)</th>
+<td data-label="What it does">Added to every bell's note</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">RING</th>
+<td data-label="What it does">A polyphonic cable of the bells' own notes</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">V/OCT, GATE</th>
+<td data-label="What it does">The bell being struck</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">1 to 8</th>
+<td data-label="What it does">A 1 ms trigger when that bell is struck</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">ROW, LEAD, ROUNDS</th>
+<td data-label="What it does">1 ms triggers: each row, each lead head, and when it comes round</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">HAND</th>
+<td data-label="What it does">A gate through handstroke rows</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">TRUE</th>
+<td data-label="What it does">A gate until a row is rung twice</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">PATH</th>
+<td data-label="What it does">The watched bell's place, 0 to 10 V</td>
+</tr>
+</tbody></table>
+<p>The gate and trigger jacks are high from 1 V and low again at 0.1 V. A jack that is already high when its cable goes in is not a pulse; its next rise is. Until two pulses of a clock have come the module cannot know how long a blow is, so the first gates are 5 ms and STRIKE waits.</p>
+<p><strong>In the menu.</strong> "Stand when it comes round" turns GO off as the bells come round, so a touch is rung once and the band stands in rounds. A patch keeps GO, the typed method, the calling and this choice. It does not keep where the ringing had reached: a patch opens in rounds.</p>
+<p><strong>Patched to other things.</strong> The eight bell jacks to eight drums make a pattern in which every drum sounds once a bar and the order never settles. A slow voice on V/OCT with GATE at the top is one line wandering through a chord given at RING. PATH to a filter follows one bell from the front to the back. LEAD to a sequencer's clock moves something else on once a lead, and ROUNDS can reset a whole patch when the touch is done. TRUE into a logic gate or a mute stops everything the moment the ringing goes false. A slow random voltage at METHOD changes method at lead ends only, so it is always in step.</p>
+<nav class="pager" aria-label="Other modules">
+<a class="prev" href="woh.html"><span>Before</span> Wóh</a>
+<span></span>
+</nav>
+</main>
+<footer class="site">
+<p>Copyright © 2026 Jonathan Davies (Raskeld Modular). <a href="index.html#licence">Licence</a>.</p>
+<p>These pages are made from the <a href="https://github.com/jono-davies/bevegelser/blob/main/README.md">README</a> on <a href="https://github.com/jono-davies/bevegelser">GitHub</a>.</p>
+</footer>
+</body>
+</html>
