@@ -39,7 +39,7 @@ Example song: `A Intro ×1 (8 bars) → B Verse ×2 (8) → C Chorus ×1 (8) →
 - **Internal resolution**: positions are stored as integer ticks at 96 per quarter note. Edit grid snaps to bar, beat or 1/16 (menu).
 - **Between pulses**: measure the period of the last clock interval and advance a fractional phase each sample so ramps are smooth. Never run past the next expected pulse; hold there until it arrives. On each pulse, snap to the exact tick.
 - **Before the second pulse** there is no period: hold at tick 0 and treat ramps as stepped until a period is known.
-- **RUN**: gate or toggle (menu). When stopped, clock pulses are ignored and outputs hold (menu option: go to rest values).
+- **RUN**: gate or toggle (menu). When stopped, clock pulses are ignored and every output is at 0 V (menu option: hold). Changed 2026-12-28 at the user's asking: before, outputs held unless the menu said otherwise, and the menu's other way went to rest values, which were not always 0 V. Not running now also means run with a clock that has stopped ticking. END still fires as the song stops. Patches saved before the change open at 0 V whatever they had chosen.
 - **RESET**: position to song start, cue cleared. Ignore clock pulses for 1 ms after reset (Rack convention). Events at tick 0 fire on the first clock after reset.
 - **No clock patched**: run from an internal tempo (20–300 BPM, set in the menu, default 120) so the module works standalone.
 
@@ -198,7 +198,7 @@ Clock resolution · time signature · edit grid · internal tempo · run input m
 
 ## 9. Behaviour details
 
-- **Before the first clock** (after a reset, or after moving the playhead while stopped): CV lanes already show their value at the playhead; gate lanes stay low and nothing fires until the first clock.
+- **Before the first clock** (after a reset, or after moving the playhead while stopped): while the clock is ticking, or with "Outputs when stopped" at Hold, CV lanes already show their value at the playhead; gate lanes stay low and nothing fires until the first clock. Stopped, or with the clock stopped, every output is at 0 V.
 - **Part edges**: a gate or burst in a part never runs past the end of that play-through. A ramp may; it carries on until a later event in the lane takes over.
 - **Repeat every N bars** applies to start-anchored events only.
 - **Jump or loop**: after any position change, gate lanes take their state at the new position at once; triggers whose start equals the new position fire; triggers that were skipped do not.

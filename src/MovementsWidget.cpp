@@ -247,9 +247,9 @@ struct MovementsWidget : ModuleWidget {
 		menu->addChild(createIndexSubmenuItem("Cued section starts", {"When the current part finishes", "At the next bar", "Immediately"},
 			[=]() { return (size_t) module->settings.cueBoundary; },
 			[=](size_t i) { module->settings.cueBoundary = (CueBoundary) i; module->settingsChanged(); }));
-		menu->addChild(createIndexSubmenuItem("Outputs when stopped", {"Hold", "Go to 0 V"},
-			[=]() { return (size_t) (module->settings.restWhenStopped ? 1 : 0); },
-			[=](size_t i) { module->settings.restWhenStopped = i == 1; module->settingsChanged(); }));
+		menu->addChild(createIndexSubmenuItem("Outputs when stopped", {"0 V", "Hold"},
+			[=]() { return (size_t) (module->settings.holdWhenStopped ? 1 : 0); },
+			[=](size_t i) { module->settings.holdWhenStopped = i == 1; module->settingsChanged(); }));
 		menu->addChild(createIndexSubmenuItem("Trigger length", {"1 ms", "5 ms", "10 ms"},
 			[=]() { return (size_t) (module->settings.triggerSeconds < 0.003f ? 0 : (module->settings.triggerSeconds < 0.008f ? 1 : 2)); },
 			[=](size_t i) {

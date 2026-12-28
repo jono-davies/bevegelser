@@ -752,14 +752,63 @@ TEST(reset_and_stop) {
 	r.run(2);
 	CHECK_EQ(r.e.position(), 2 * 24);
 
-	// Rest-when-stopped option.
-	r.e.settings.restWhenStopped = true;
+	// Stopped, every jack is at 0 V; with the menu's Hold they stay where they were.
 	r.run(5 * 16);
 	CHECK(r.out.lane[3] > 5.f);
 	r.e.setRunning(false);
 	r.idle(10);
+	for (int i = 0; i < NUM_LANES; i++)
+		CHECK_EQ(r.out.lane[i], 0);
+	CHECK_EQ(r.out.index, 0);
+	CHECK_EQ(r.out.phase, 0);
+	CHECK_EQ(r.out.bar, 0);
+	r.e.settings.holdWhenStopped = true;
+	r.idle(10);
+	CHECK(r.out.lane[3] > 5.f);
+	r.e.settings.holdWhenStopped = false;
+	r.idle(10);
 	CHECK_EQ(r.out.lane[3], 0);
-	CHECK_NEAR(r.out.lane[0], 0.0, 1e-6);
+}
+
+// Not running, every jack is at 0 V: stopped, and run with a clock that is not ticking.
+TEST(stopped_is_zero_volts) {
+	Rig r(makeDemoSong());
+	r.e.locate(8 * BAR); // where lane 2 is at 5 V
+	r.e.setRunning(true);
+	r.idle(48000); // run, and no clock has ever come
+	for (int i = 0; i < NUM_LANES; i++)
+		CHECK_EQ(r.out.lane[i], 0);
+	CHECK_EQ(r.out.index, 0);
+	r.run(1); // the first pulse: it plays
+	CHECK_NEAR(r.out.lane[1], 5.0, 1e-3);
+	r.run(8);
+	// A reset while the clock ticks is not a stop: the first value is there until the next pulse plays it.
+	r.idle(100);
+	r.e.reset();
+	r.idle(100);
+	CHECK(r.e.isRunning());
+	CHECK_NEAR(r.out.lane[0], r.e.getSong()->lanes[0].min + r.e.getSong()->cvAt(0, 0.0, NULL, 0) * (r.e.getSong()->lanes[0].max - r.e.getSong()->lanes[0].min), 1e-3);
+	// The clock stops after a reset: once it is known to have stopped, 0 V.
+	r.idle(48000);
+	for (int i = 0; i < NUM_LANES; i++)
+		CHECK_EQ(r.out.lane[i], 0);
+	// The clock stops in the middle of the song, and comes back.
+	r.first = true;
+	r.run(20);
+	CHECK(r.out.lane[1] != 0.f);
+	r.idle(48000);
+	for (int i = 0; i < NUM_LANES; i++)
+		CHECK_EQ(r.out.lane[i], 0);
+	r.first = true;
+	r.run(2);
+	CHECK(r.out.lane[1] != 0.f);
+	// Stopped by hand in the middle of the song.
+	r.run(20);
+	r.e.setRunning(false);
+	r.idle(10);
+	for (int i = 0; i < NUM_LANES; i++)
+		CHECK_EQ(r.out.lane[i], 0);
+	CHECK_EQ(r.out.phase, 0);
 }
 
 // A: 1 bar, B: 1 bar, C: 1 bar, each with a trigger on its first tick (lanes 4, 5, 6).
@@ -902,7 +951,10 @@ TEST(locate) {
 	Rig r(makeDemoSong());
 	r.e.locate(8 * BAR); // verse
 	r.idle(10);
-	CHECK_NEAR(r.out.lane[1], 5.0, 1e-3); // CV shows the value there straight away
+	CHECK_EQ(r.out.lane[1], 0); // stopped, every jack is at 0 V
+	r.e.settings.holdWhenStopped = true;
+	r.idle(10);
+	CHECK_NEAR(r.out.lane[1], 5.0, 1e-3); // held, the CV shows the value there straight away
 	CHECK_NEAR(r.out.lane[2], 0.0, 1e-6); // gates wait for the first clock
 	r.e.setRunning(true);
 	r.run(1);
@@ -1663,6 +1715,7 @@ int main() {
 	RUN(demo_song_plays_through);
 	RUN(clock_interpolation);
 	RUN(reset_and_stop);
+	RUN(stopped_is_zero_volts);
 	RUN(loop_section);
 	RUN(cue);
 	RUN(end_modes);

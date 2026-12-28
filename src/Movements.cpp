@@ -342,7 +342,7 @@ json_t* Movements::dataToJson() {
 
 	json_t* s = json_object();
 	json_object_set_new(s, "cueBoundary", json_integer((int) settings.cueBoundary));
-	json_object_set_new(s, "restWhenStopped", json_boolean(settings.restWhenStopped));
+	json_object_set_new(s, "holdWhenStopped", json_boolean(settings.holdWhenStopped));
 	json_object_set_new(s, "triggerSeconds", json_real(settings.triggerSeconds));
 	json_object_set_new(s, "retriggerGates", json_boolean(settings.retriggerGates));
 	json_object_set_new(s, "partTrigOnChangeOnly", json_boolean(settings.partTrigOnChangeOnly));
@@ -373,8 +373,9 @@ void Movements::dataFromJson(json_t* rootJ) {
 		json_t* j;
 		if ((j = json_object_get(s, "cueBoundary")) && json_is_integer(j))
 			settings.cueBoundary = (CueBoundary) clamp((int) json_integer_value(j), 0, 2);
-		if ((j = json_object_get(s, "restWhenStopped")))
-			settings.restWhenStopped = json_is_true(j);
+		// (Patches from before 0 V was how it comes carry "restWhenStopped", which is no longer read.)
+		if ((j = json_object_get(s, "holdWhenStopped")))
+			settings.holdWhenStopped = json_is_true(j);
 		if ((j = json_object_get(s, "triggerSeconds")) && json_is_number(j))
 			settings.triggerSeconds = clamp((float) json_number_value(j), 1e-4f, 0.1f);
 		if ((j = json_object_get(s, "retriggerGates")))

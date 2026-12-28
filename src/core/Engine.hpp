@@ -16,7 +16,7 @@ enum class CueBoundary {
 
 struct EngineSettings {
 	CueBoundary cueBoundary = CueBoundary::SectionEnd;
-	bool restWhenStopped = false;    // outputs go to rest / 0 V while stopped
+	bool holdWhenStopped = false;    // outputs keep their last values while stopped; as it comes, every jack is at 0 V
 	float triggerSeconds = 1e-3f;
 	bool retriggerGates = false;     // 1 ms gap when a gate starts while the lane is already high
 	bool partTrigOnChangeOnly = false; // PART fires on section changes only, not on repeats

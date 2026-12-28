@@ -394,7 +394,8 @@ void Engine::process(float dt, bool clockConnected, bool clockEdge, EngineOutput
 	}
 
 	// --- Lane outputs ---
-	bool silent = settings.restWhenStopped && !running;
+	// Not running: stopped, or run with a clock that is not ticking.
+	bool silent = !settings.holdWhenStopped && (!running || (clockConnected && clockStalled()));
 	for (int i = 0; i < activeLanes; i++) {
 		const CompiledLane& l = s.lanes[i];
 		if (l.kind == LaneKind::CV) {
@@ -477,6 +478,16 @@ void Engine::process(float dt, bool clockConnected, bool clockEdge, EngineOutput
 	if (endTimer > 0.f) {
 		endTimer -= dt;
 		out.end = 10.f;
+	}
+	if (silent) {
+		// Every jack at 0 V, whatever a lane's range or rest is. A slewed lane starts from its value, not from here.
+		// END alone is let through: the song stops as it fires.
+		for (int i = 0; i < NUM_LANES; i++) {
+			out.lane[i] = 0.f;
+			out.laneTrig[i] = false;
+			slewInit[i] = false;
+		}
+		out.bar = out.part = out.index = out.phase = 0.f;
 	}
 }
 

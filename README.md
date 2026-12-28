@@ -78,6 +78,8 @@ Sections never share settings. "Copy settings from" in the section menu copies w
 
 Lane lights show the lane's level in white and flash red on a trigger.
 
+While it is not running every output is at 0 V: stopped, or run with a clock that has stopped ticking. END alone still fires as the song stops. "Outputs when stopped" in the module menu can have them hold where they were instead.
+
 ## Expander: more lanes
 
 Bevegelser Expander adds eight more lanes. Place it so it touches the right-hand side of Bevegelser and it links by itself (the LINK light comes on); a second and third expander can follow, for 32 lanes in all.
