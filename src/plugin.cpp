@@ -35,4 +35,5 @@ void init(Plugin* p) {
 	p->addModel(modelRyne);
 	p->addModel(modelGrund);
 	p->addModel(modelSalm);
+	p->addModel(modelPiob);
 }

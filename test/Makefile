@@ -8,7 +8,7 @@ BUILD := build
 ENGINE_SRC := ../src/core/Compiled.cpp ../src/core/Engine.cpp
 ENGINE_HDR := $(wildcard ../src/core/*.hpp) check.hpp
 
-all: engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk draen folm bede wanian stefn stede brosnian eft scraef weder aethm windhearpe woh belhring tid wrixl ryne grund salm
+all: engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk draen folm bede wanian stefn stede brosnian eft scraef weder aethm windhearpe woh belhring tid wrixl ryne grund salm piob
 
 engine: $(BUILD)/test_engine
 	./$(BUILD)/test_engine
@@ -259,7 +259,17 @@ $(BUILD)/test_salm: test_salm.cpp $(SALM_SRC) $(SALM_HDR) check.hpp
 	@mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) -o $@ test_salm.cpp $(SALM_SRC)
 
-.PHONY: all engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk draen folm bede wanian stefn stede brosnian eft scraef weder aethm windhearpe woh belhring tid wrixl ryne grund salm clean
+PIOB_SRC = ../src/piob/Pipes.cpp
+PIOB_HDR = ../src/piob/Pipes.hpp
+
+piob: $(BUILD)/test_piob
+	./$(BUILD)/test_piob
+
+$(BUILD)/test_piob: test_piob.cpp $(PIOB_SRC) $(PIOB_HDR) check.hpp
+	@mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) -o $@ test_piob.cpp $(PIOB_SRC)
+
+.PHONY: all engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk draen folm bede wanian stefn stede brosnian eft scraef weder aethm windhearpe woh belhring tid wrixl ryne grund salm piob clean
 
 stilk: $(BUILD)/test_stilk
 	./$(BUILD)/test_stilk

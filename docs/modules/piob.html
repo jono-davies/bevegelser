@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pìob: highland pipes · Raskeld Modular</title>
+<meta name="description" content="Pìob is a voice after the Highland pipes: a chanter of nine notes, three drones under it, and one bag of air that feeds all four reeds.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body id="top">
+<header class="site">
+<a class="brand" href="../index.html">Raskeld</a>
+<nav>
+<a href="../index.html#music">Music</a>
+<a href="index.html">Modules</a>
+<a href="https://github.com/jono-davies/bevegelser">GitHub</a>
+</nav>
+</header>
+<main>
+<p class="crumb"><a href="index.html">Modules</a></p>
+<h1>Pìob</h1>
+<p class="tagline">highland pipes</p>
+<figure class="panel mid"><div class="scroll" tabindex="0"><img src="../img/piob.png" alt="The Pìob panel" width="1350" height="1140"></div><figcaption>Scroll sideways for the rest of the panel.</figcaption></figure>
+<p>Pìob is a voice after the Highland pipes: a chanter of nine notes, three drones under it, and one bag of air that feeds all four reeds.</p>
+<p>Three things about the pipes make them what they are, and the module is built on them. The chanter cannot stop: while there is air it sounds, so a gate's fall is nothing and there are no rests. It has one loudness: nothing can be played harder or softer. So the only way to part one note from the next, or to lean on a note, is <strong>gracing</strong>: very short notes of other pitches, flicked in between. And the bag is the tuning: all four reeds are blown by the one pressure and each answers it differently, so a piper who cannot hold it steady is out of tune with their own drones.</p>
+<p>Patch a V/OCT and a gate in, and press PLAY. The drones come in first, flat, and climb to their note; the chanter joins them a second or so after.</p>
+<p><strong>The chanter</strong> has nine notes: low G, low A, B, C, D, E, F, high G and high A. They are written from the G above middle C to the A an octave and a tone over it, and the pipes' C and F are sharp, as they are on the instrument.</p>
+<ul>
+<li><strong>V/OCT</strong> is read as the written note, with 0 V at middle C, so low A is the A above it, at 0.75 V. Whatever comes in goes to the nearest of the nine, and a note outside the chanter's range is brought into it by octaves. A note half way between two goes to the upper. With no cable, the chanter rests on low A.</li>
+<li>A rise at <strong>GATE</strong> is a new note. So is a pitch that moves while the gate is held. With no cable at GATE, every change of pitch is a note. A gate's fall is nothing: the note goes on.</li>
+<li>Notes change in a millisecond or two, as a finger opens a hole. Nothing slides.</li>
+</ul>
+<p><strong>Gracing.</strong> The module chooses the gracing, by rule, from the note left, the note come to, and whether the note is <strong>accented</strong>. <strong>GRACE</strong> is how much of it there is:</p>
+<table class="controls">
+<thead><tr>
+<th>GRACE</th>
+<th>What parts the notes</th>
+</tr></thead>
+<tbody>
+<tr>
+<th scope="row" data-label="GRACE">Nothing</th>
+<td data-label="What parts the notes">No gracing. A note played again is one long note</td>
+</tr>
+<tr>
+<th scope="row" data-label="GRACE">Up to a fifth</th>
+<td data-label="What parts the notes">A gracenote on each accented note and a strike between a note and itself. Other notes change plainly</td>
+</tr>
+<tr>
+<th scope="row" data-label="GRACE">To two fifths</th>
+<td data-label="What parts the notes">A gracenote to every note</td>
+</tr>
+<tr>
+<th scope="row" data-label="GRACE">To seven tenths</th>
+<td data-label="What parts the notes">Doublings on accented notes, a gracenote to the rest</td>
+</tr>
+<tr>
+<th scope="row" data-label="GRACE">To 85%</th>
+<td data-label="What parts the notes">The heavy movements on accented notes: a throw onto D, a birl onto low A, grips and taorluaths taking turns with doublings on the notes between</td>
+</tr>
+<tr>
+<th scope="row" data-label="GRACE">Above</th>
+<td data-label="What parts the notes">And a doubling on every note that is not accented</td>
+</tr>
+</tbody></table>
+<ul>
+<li>With a cable at <strong>ACCENT</strong>, a note is accented if the jack is high as the note begins. With none, a note struck by a gate that had been down is accented, and a note made by moving the pitch under a held gate is not. So a line played with gaps between its gates is accented throughout, and a line played legato only where a gate rises.</li>
+<li><strong>CUT</strong> is how long a gracenote is, 25 to 85 ms. As it comes it is 44 ms.</li>
+<li><strong>HAND</strong> is how clean the fingers are. At full every gracenote is exactly CUT long. Turned down, their lengths vary, and now and then a false note sounds for an instant between two notes, as when fingers do not move as one. At nothing that is at about half the changes.</li>
+<li>Gracing begins when the note does.</li>
+</ul>
+<p>The ornaments, and what each is made of:</p>
+<table class="controls">
+<thead><tr>
+<th>Ornament</th>
+<th>The notes, before the note itself is settled on</th>
+</tr></thead>
+<tbody>
+<tr>
+<th scope="row" data-label="Ornament">Gracenote</th>
+<td data-label="The notes, before the note itself is settled on">One note, above both the note left and the note come to. High G on an accented note. Otherwise D, or E where D would not be above, and so on up. Where nothing is above, a strike</td>
+</tr>
+<tr>
+<th scope="row" data-label="Ornament">Strike</th>
+<td data-label="The notes, before the note itself is settled on">A touch down to a lower note: to low G from low A, B, C and D, to low A from E, and to the note below from F, high G and high A</td>
+</tr>
+<tr>
+<th scope="row" data-label="Ornament">Doubling</th>
+<td data-label="The notes, before the note itself is settled on">A high G gracenote, the note, the gracenote above it (D, for the notes under D), and the note. On high G: high A, high G, F. On high A: high A, high G</td>
+</tr>
+<tr>
+<th scope="row" data-label="Ornament">Half doubling</th>
+<td data-label="The notes, before the note itself is settled on">A doubling with no G gracenote, when the note left is high G or high A, where it would not be heard</td>
+</tr>
+<tr>
+<th scope="row" data-label="Ornament">Throw, onto D</th>
+<td data-label="The notes, before the note itself is settled on">Low G, a D gracenote, C, and D</td>
+</tr>
+<tr>
+<th scope="row" data-label="Ornament">Grip, onto E or F</th>
+<td data-label="The notes, before the note itself is settled on">Low G, a D gracenote, low G. From D the gracenote is a B</td>
+</tr>
+<tr>
+<th scope="row" data-label="Ornament">Taorluath, onto B, C or D</th>
+<td data-label="The notes, before the note itself is settled on">A grip, and an E gracenote</td>
+</tr>
+<tr>
+<th scope="row" data-label="Ornament">Birl, onto low A</th>
+<td data-label="The notes, before the note itself is settled on">Low A, low G, low A, low G, and low A</td>
+</tr>
+</tbody></table>
+<p>The little D gracenote inside a throw, a grip or a taorluath is six tenths of CUT.</p>
+<p><strong>The scale.</strong> The pipes are tuned against their drones, not in equal temperament. <strong>SCALE</strong> has three places:</p>
+<table class="controls wide">
+<thead><tr>
+<th></th>
+<th>Low G</th>
+<th>B</th>
+<th>C</th>
+<th>D</th>
+<th>E</th>
+<th>F</th>
+<th>High G</th>
+<th>High A</th>
+</tr></thead>
+<tbody>
+<tr>
+<th scope="row" data-label="">NOW</th>
+<td data-label="Low G">7/8</td>
+<td data-label="B">9/8</td>
+<td data-label="C">5/4</td>
+<td data-label="D">4/3</td>
+<td data-label="E">3/2</td>
+<td data-label="F">5/3</td>
+<td data-label="High G">7/4</td>
+<td data-label="High A">2, 15 cents flat</td>
+</tr>
+<tr>
+<th scope="row" data-label="">OLD</th>
+<td data-label="Low G">8/9</td>
+<td data-label="B">9/8</td>
+<td data-label="C">5/4</td>
+<td data-label="D">27/20</td>
+<td data-label="E">3/2</td>
+<td data-label="F">5/3</td>
+<td data-label="High G">9/5</td>
+<td data-label="High A">2, 15 cents flat</td>
+</tr>
+<tr>
+<th scope="row" data-label="">EQUAL</th>
+<td data-label="Low G">−200 cents</td>
+<td data-label="B">200</td>
+<td data-label="C">400</td>
+<td data-label="D">500</td>
+<td data-label="E">700</td>
+<td data-label="F">900</td>
+<td data-label="High G">1000</td>
+<td data-label="High A">1200</td>
+</tr>
+</tbody></table>
+<p>NOW and OLD are each note's frequency over low A's, and EQUAL is in cents from it. NOW's high G is the seventh harmonic of the drones.</p>
+<p><strong>TUNE</strong> moves the whole instrument by semitones, an octave either way, and <strong>FINE</strong> by a semitone either way. As it comes low A is at 440 Hz, so that it sits with the rest of a patch. Pipes are higher than that: the menu sets low A to 459 Hz, where it was in the 1950s, and to 476 Hz, about where it is now.</p>
+<p><strong>REED</strong> takes the chanter from a mild reed to a hard one, and <strong>BRIGHT</strong> moves its resonances down or up. Neither changes its loudness. <strong>CHANTER</strong> is its level.</p>
+<p><strong>The bag.</strong> <strong>PLAY</strong>, the button or a gate at its jack, is the piper blowing.</p>
+<ul>
+<li><strong>Striking in</strong>: the drones sound about a third of a second after PLAY, under their note and rising. The chanter comes in at about a second and a quarter.</li>
+<li><strong>Cutting off</strong>: with PLAY off the chanter stops within a fifth of a second. The drones go on for half a second more, sagging.</li>
+<li>The pressure has a <strong>mark</strong>, where the piper means to hold it. On the mark the tenors are an octave under low A and the bass two, dead on.</li>
+<li>Off the mark each reed moves by its own amount. A tenth under it, the chanter is 6 cents flat and the drones are sharp: the tenors by a cent and a half, and not by the same amount as each other, and the bass by 3. Over it, the other way.</li>
+<li><strong>STEADY</strong> is the piper's arm. At full the pressure stays on the mark. Turned down it swells as the piper blows and sinks as they breathe, about fourteen times a minute, and wanders besides. At nothing it goes a quarter of the mark either way, the chanter with it by 16 cents, and now and then it chokes, or the bass drone shuts off.</li>
+<li><strong>Choke</strong>: under three quarters of the mark the chanter's reed stops. The drones go on. The <strong>CHOKE</strong> output is high while there is air and no chanter, which is also so while striking in.</li>
+<li><strong>Overblown</strong>: a quarter over the mark the bass drone shuts off, and a little over that the tenors. The chanter goes on, sharp. They come back when the pressure is let down.</li>
+<li><strong>PRESSURE</strong>, the input, is added to the bag: 5 V is the whole of the mark, so −1.5 V chokes the chanter, and 5 V with PLAY off blows the pipes by itself. The <strong>PRESSURE</strong> output is the pressure, with the mark at 8 V.</li>
+</ul>
+<p><strong>WARM</strong>: a chanter climbs in pitch as it is played and the drones do not, so pipes go out of tune with themselves. With WARM up the chanter climbs, by up to 30 cents at full, nearly all of it in the first five minutes of playing, and falls back while it is silent. As it comes WARM is at nothing.</p>
+<p><strong>LOW A</strong> is the chanter's low A as it stands, at 1 V/oct, with TUNE, the warming and the pressure in it, for tuning anything else to the pipes as they drift. While the chanter is silent it says where low A will be on the mark.</p>
+<p><strong>The drones</strong> are two tenors an octave under low A and a bass two octaves under. They follow TUNE and FINE and nothing else.</p>
+<ul>
+<li><strong>TENOR 1</strong>, <strong>TENOR 2</strong> and <strong>BASS</strong>, the upper row, are their tuning slides, 50 cents either way. Two tenors a few cents apart beat against each other: 10 cents is about five beats in four seconds.</li>
+<li><strong>TENORS</strong> and <strong>BASS</strong>, the lower row, are their levels.</li>
+<li><strong>DRONE</strong> is their tone, from hollow, with the odd harmonics leading, to a buzz.</li>
+</ul>
+<p><strong>Outputs.</strong> With a cable at L alone, L is the whole instrument. With one at R too, the chanter and the bass are in the middle and a tenor is to each side. <strong>CHANTER</strong> and <strong>DRONES</strong> are each alone, in mono, and a cable there takes nothing out of L and R. <strong>NOTE</strong> is a trigger at each note of the tune, and <strong>CUT</strong> at each gracenote.</p>
+<p><strong>The screen</strong> has three parts. On the left, the bag: the pressure, with a line at the mark, one under it where the chanter chokes and one over it where the bass shuts off. In the middle, the last four seconds of the tune on nine lines, low G at the bottom: the notes in white, the gracing in red, with the note the chanter is on and the last ornament named under them. On the right, low A in Hz, and where each drone is against the chanter, 50 cents either way: white when it is in tune, red when it is not.</p>
+<table class="controls">
+<thead><tr>
+<th>Control</th>
+<th>What it does</th>
+</tr></thead>
+<tbody>
+<tr>
+<th scope="row" data-label="Control">TUNE, FINE</th>
+<td data-label="What it does">The pitch of everything. As it comes, low A at 440 Hz</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">SCALE</th>
+<td data-label="What it does">NOW, OLD or EQUAL. As it comes, NOW</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">WARM</th>
+<td data-label="What it does">How far the chanter climbs as it is played. As it comes, not at all</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">REED, BRIGHT</th>
+<td data-label="What it does">The chanter's tone. As they come, in the middle</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">CHANTER</th>
+<td data-label="What it does">The chanter's level. As it comes, full</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">GRACE, and its jack</th>
+<td data-label="What it does">How much gracing. As it comes, a third: a gracenote to every note</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">CUT</th>
+<td data-label="What it does">A gracenote's length, 25 to 85 ms. As it comes, 44 ms</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">HAND</th>
+<td data-label="What it does">How clean the fingers are. As it comes, full</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">STEADY</th>
+<td data-label="What it does">How well the pressure is held. As it comes, full</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">PLAY, and its jack</th>
+<td data-label="What it does">The piper blows</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">TENOR 1, TENOR 2, BASS (upper row)</th>
+<td data-label="What it does">The drones' tuning slides. As they come, dead on</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">TENORS, BASS (lower row)</th>
+<td data-label="What it does">The drones' levels. As they come, a little over half</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">DRONE</th>
+<td data-label="What it does">The drones' tone. As it comes, in the middle</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">V/OCT, GATE</th>
+<td data-label="What it does">The tune</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">ACCENT</th>
+<td data-label="What it does">High as a note begins: that note is accented</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">PRESS, the input</th>
+<td data-label="What it does">Added to the bag's pressure, 5 V the whole of the mark</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">L, R</th>
+<td data-label="What it does">The instrument, in mono at L alone</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">CHANTER, DRONES</th>
+<td data-label="What it does">Each alone</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">LOW A</th>
+<td data-label="What it does">Low A as it stands, 1 V/oct</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">PRESS, the output</th>
+<td data-label="What it does">The pressure, 8 V at the mark</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">CHOKE</th>
+<td data-label="What it does">High while there is air and the chanter is silent</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">NOTE, CUT</th>
+<td data-label="What it does">A trigger at each note, and at each gracenote</td>
+</tr>
+</tbody></table>
+<p>The GRACE jack adds to its knob, and 10 V is the whole of it.</p>
+<p>What a piper will find wrong with it: the gracing is chosen by a rule from the notes, where a piper chooses it by the tune and its tradition, and it starts on the beat, where a grip or a taorluath is played ahead of it. Strikes, throws, birls and the doublings on the top notes are made as the table says, and there is more than one way to play each. There is no crunluath. The tone of the chanter and the drones, how far each reed moves with pressure, that the drones move against the chanter, and the warming's rate are set by reasoning and not from measurements of an instrument.</p>
+<nav class="pager" aria-label="Other modules">
+<a class="prev" href="salm.html"><span>Before</span> Salm</a>
+<span></span>
+</nav>
+</main>
+<footer class="site">
+<p>Copyright © 2026 Jonathan Davies (Raskeld Modular). <a href="index.html#licence">Licence</a>.</p>
+<p>These pages are made from the <a href="https://github.com/jono-davies/bevegelser/blob/main/README.md">README</a> on <a href="https://github.com/jono-davies/bevegelser">GitHub</a>.</p>
+</footer>
+</body>
+</html>

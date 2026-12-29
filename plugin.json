@@ -368,6 +368,18 @@
         "Random",
         "Utility"
       ]
+    },
+    {
+      "slug": "Piob",
+      "name": "Pìob",
+      "description": "Highland pipes: a chanter of nine notes that cannot stop and has one loudness, so that its notes are parted by gracing, chosen by rule from single gracenotes to doublings, throws, grips, taorluaths and birls. Three drones with tuning slides. One bag feeds all four reeds, so that its pressure is the tuning: unsteady, it pulls chanter and drones apart, and under its line the chanter chokes. In the pipes' own scale, tuned against the drones, or in equal temperament. With the pressure, the keynote as it drifts, and a trigger for each note and each gracenote as outputs",
+      "manualUrl": "https://raskeld.com/modules/piob.html",
+      "tags": [
+        "Synth voice",
+        "Drone",
+        "Physical modeling",
+        "Quantizer"
+      ]
     }
   ]
 }

@@ -1662,6 +1662,119 @@ The CV jacks add to their knobs, and 10 V is the whole of a knob.
 
 Salm has no words. A psalm's line has its syllables, and here the vowels are dealt to the notes by chance when the tune is taught. And it has four parts, where a congregation has as many paces as people: the choir it drives has to make the many out of the four.
 
+## Pìob: highland pipes
+
+Pìob is a voice after the Highland pipes: a chanter of nine notes, three drones under it, and one bag of air that feeds all four reeds.
+
+Three things about the pipes make them what they are, and the module is built on them. The chanter cannot stop: while there is air it sounds, so a gate's fall is nothing and there are no rests. It has one loudness: nothing can be played harder or softer. So the only way to part one note from the next, or to lean on a note, is **gracing**: very short notes of other pitches, flicked in between. And the bag is the tuning: all four reeds are blown by the one pressure and each answers it differently, so a piper who cannot hold it steady is out of tune with their own drones.
+
+Patch a V/OCT and a gate in, and press PLAY. The drones come in first, flat, and climb to their note; the chanter joins them a second or so after.
+
+**The chanter** has nine notes: low G, low A, B, C, D, E, F, high G and high A. They are written from the G above middle C to the A an octave and a tone over it, and the pipes' C and F are sharp, as they are on the instrument.
+
+- **V/OCT** is read as the written note, with 0 V at middle C, so low A is the A above it, at 0.75 V. Whatever comes in goes to the nearest of the nine, and a note outside the chanter's range is brought into it by octaves. A note half way between two goes to the upper. With no cable, the chanter rests on low A.
+- A rise at **GATE** is a new note. So is a pitch that moves while the gate is held. With no cable at GATE, every change of pitch is a note. A gate's fall is nothing: the note goes on.
+- Notes change in a millisecond or two, as a finger opens a hole. Nothing slides.
+
+**Gracing.** The module chooses the gracing, by rule, from the note left, the note come to, and whether the note is **accented**. **GRACE** is how much of it there is:
+
+| GRACE | What parts the notes |
+|---|---|
+| Nothing | No gracing. A note played again is one long note |
+| Up to a fifth | A gracenote on each accented note and a strike between a note and itself. Other notes change plainly |
+| To two fifths | A gracenote to every note |
+| To seven tenths | Doublings on accented notes, a gracenote to the rest |
+| To 85% | The heavy movements on accented notes: a throw onto D, a birl onto low A, grips and taorluaths taking turns with doublings on the notes between |
+| Above | And a doubling on every note that is not accented |
+
+- With a cable at **ACCENT**, a note is accented if the jack is high as the note begins. With none, a note struck by a gate that had been down is accented, and a note made by moving the pitch under a held gate is not. So a line played with gaps between its gates is accented throughout, and a line played legato only where a gate rises.
+- **CUT** is how long a gracenote is, 25 to 85 ms. As it comes it is 44 ms.
+- **HAND** is how clean the fingers are. At full every gracenote is exactly CUT long. Turned down, their lengths vary, and now and then a false note sounds for an instant between two notes, as when fingers do not move as one. At nothing that is at about half the changes.
+- Gracing begins when the note does.
+
+The ornaments, and what each is made of:
+
+| Ornament | The notes, before the note itself is settled on |
+|---|---|
+| Gracenote | One note, above both the note left and the note come to. High G on an accented note. Otherwise D, or E where D would not be above, and so on up. Where nothing is above, a strike |
+| Strike | A touch down to a lower note: to low G from low A, B, C and D, to low A from E, and to the note below from F, high G and high A |
+| Doubling | A high G gracenote, the note, the gracenote above it (D, for the notes under D), and the note. On high G: high A, high G, F. On high A: high A, high G |
+| Half doubling | A doubling with no G gracenote, when the note left is high G or high A, where it would not be heard |
+| Throw, onto D | Low G, a D gracenote, C, and D |
+| Grip, onto E or F | Low G, a D gracenote, low G. From D the gracenote is a B |
+| Taorluath, onto B, C or D | A grip, and an E gracenote |
+| Birl, onto low A | Low A, low G, low A, low G, and low A |
+
+The little D gracenote inside a throw, a grip or a taorluath is six tenths of CUT.
+
+**The scale.** The pipes are tuned against their drones, not in equal temperament. **SCALE** has three places:
+
+| | Low G | B | C | D | E | F | High G | High A |
+|---|---|---|---|---|---|---|---|---|
+| NOW | 7/8 | 9/8 | 5/4 | 4/3 | 3/2 | 5/3 | 7/4 | 2, 15 cents flat |
+| OLD | 8/9 | 9/8 | 5/4 | 27/20 | 3/2 | 5/3 | 9/5 | 2, 15 cents flat |
+| EQUAL | −200 cents | 200 | 400 | 500 | 700 | 900 | 1000 | 1200 |
+
+NOW and OLD are each note's frequency over low A's, and EQUAL is in cents from it. NOW's high G is the seventh harmonic of the drones.
+
+**TUNE** moves the whole instrument by semitones, an octave either way, and **FINE** by a semitone either way. As it comes low A is at 440 Hz, so that it sits with the rest of a patch. Pipes are higher than that: the menu sets low A to 459 Hz, where it was in the 1950s, and to 476 Hz, about where it is now.
+
+**REED** takes the chanter from a mild reed to a hard one, and **BRIGHT** moves its resonances down or up. Neither changes its loudness. **CHANTER** is its level.
+
+**The bag.** **PLAY**, the button or a gate at its jack, is the piper blowing.
+
+- **Striking in**: the drones sound about a third of a second after PLAY, under their note and rising. The chanter comes in at about a second and a quarter.
+- **Cutting off**: with PLAY off the chanter stops within a fifth of a second. The drones go on for half a second more, sagging.
+- The pressure has a **mark**, where the piper means to hold it. On the mark the tenors are an octave under low A and the bass two, dead on.
+- Off the mark each reed moves by its own amount. A tenth under it, the chanter is 6 cents flat and the drones are sharp: the tenors by a cent and a half, and not by the same amount as each other, and the bass by 3. Over it, the other way.
+- **STEADY** is the piper's arm. At full the pressure stays on the mark. Turned down it swells as the piper blows and sinks as they breathe, about fourteen times a minute, and wanders besides. At nothing it goes a quarter of the mark either way, the chanter with it by 16 cents, and now and then it chokes, or the bass drone shuts off.
+- **Choke**: under three quarters of the mark the chanter's reed stops. The drones go on. The **CHOKE** output is high while there is air and no chanter, which is also so while striking in.
+- **Overblown**: a quarter over the mark the bass drone shuts off, and a little over that the tenors. The chanter goes on, sharp. They come back when the pressure is let down.
+- **PRESSURE**, the input, is added to the bag: 5 V is the whole of the mark, so −1.5 V chokes the chanter, and 5 V with PLAY off blows the pipes by itself. The **PRESSURE** output is the pressure, with the mark at 8 V.
+
+**WARM**: a chanter climbs in pitch as it is played and the drones do not, so pipes go out of tune with themselves. With WARM up the chanter climbs, by up to 30 cents at full, nearly all of it in the first five minutes of playing, and falls back while it is silent. As it comes WARM is at nothing.
+
+**LOW A** is the chanter's low A as it stands, at 1 V/oct, with TUNE, the warming and the pressure in it, for tuning anything else to the pipes as they drift. While the chanter is silent it says where low A will be on the mark.
+
+**The drones** are two tenors an octave under low A and a bass two octaves under. They follow TUNE and FINE and nothing else.
+
+- **TENOR 1**, **TENOR 2** and **BASS**, the upper row, are their tuning slides, 50 cents either way. Two tenors a few cents apart beat against each other: 10 cents is about five beats in four seconds.
+- **TENORS** and **BASS**, the lower row, are their levels.
+- **DRONE** is their tone, from hollow, with the odd harmonics leading, to a buzz.
+
+**Outputs.** With a cable at L alone, L is the whole instrument. With one at R too, the chanter and the bass are in the middle and a tenor is to each side. **CHANTER** and **DRONES** are each alone, in mono, and a cable there takes nothing out of L and R. **NOTE** is a trigger at each note of the tune, and **CUT** at each gracenote.
+
+**The screen** has three parts. On the left, the bag: the pressure, with a line at the mark, one under it where the chanter chokes and one over it where the bass shuts off. In the middle, the last four seconds of the tune on nine lines, low G at the bottom: the notes in white, the gracing in red, with the note the chanter is on and the last ornament named under them. On the right, low A in Hz, and where each drone is against the chanter, 50 cents either way: white when it is in tune, red when it is not.
+
+| Control | What it does |
+|---|---|
+| TUNE, FINE | The pitch of everything. As it comes, low A at 440 Hz |
+| SCALE | NOW, OLD or EQUAL. As it comes, NOW |
+| WARM | How far the chanter climbs as it is played. As it comes, not at all |
+| REED, BRIGHT | The chanter's tone. As they come, in the middle |
+| CHANTER | The chanter's level. As it comes, full |
+| GRACE, and its jack | How much gracing. As it comes, a third: a gracenote to every note |
+| CUT | A gracenote's length, 25 to 85 ms. As it comes, 44 ms |
+| HAND | How clean the fingers are. As it comes, full |
+| STEADY | How well the pressure is held. As it comes, full |
+| PLAY, and its jack | The piper blows |
+| TENOR 1, TENOR 2, BASS (upper row) | The drones' tuning slides. As they come, dead on |
+| TENORS, BASS (lower row) | The drones' levels. As they come, a little over half |
+| DRONE | The drones' tone. As it comes, in the middle |
+| V/OCT, GATE | The tune |
+| ACCENT | High as a note begins: that note is accented |
+| PRESS, the input | Added to the bag's pressure, 5 V the whole of the mark |
+| L, R | The instrument, in mono at L alone |
+| CHANTER, DRONES | Each alone |
+| LOW A | Low A as it stands, 1 V/oct |
+| PRESS, the output | The pressure, 8 V at the mark |
+| CHOKE | High while there is air and the chanter is silent |
+| NOTE, CUT | A trigger at each note, and at each gracenote |
+
+The GRACE jack adds to its knob, and 10 V is the whole of it.
+
+What a piper will find wrong with it: the gracing is chosen by a rule from the notes, where a piper chooses it by the tune and its tradition, and it starts on the beat, where a grip or a taorluath is played ahead of it. Strikes, throws, birls and the doublings on the top notes are made as the table says, and there is more than one way to play each. There is no crunluath. The tone of the chanter and the drones, how far each reed moves with pressure, that the drones move against the chanter, and the warming's rate are set by reasoning and not from measurements of an instrument.
+
 ## Layout
 
 | Path | Contents |
@@ -1733,7 +1846,9 @@ Salm has no words. A psalm's line has its syllables, and here the vowels are dea
 | `src/Grund.cpp` | The Grund module: panel, screen and jacks |
 | `src/salm/` | Salm's engine: the ear that keeps a tune, the tune's own scale, each part's plan for a line with its ornaments, and the giving out and gathering (`Lining`). No Rack dependencies; unit-tested in `test/test_salm.cpp` |
 | `src/Salm.cpp` | The Salm module: panel, screen and jacks |
-| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg`, `res/Swearm.svg`, `res/Stilk.svg`, `res/Draen.svg`, `res/Folm.svg`, `res/FolmExpander.svg`, `res/Bede.svg`, `res/Wanian.svg`, `res/Stefn.svg`, `res/Stede.svg`, `res/Brosnian.svg`, `res/Eft.svg`, `res/Scraef.svg`, `res/Weder.svg`, `res/Aethm.svg`, `res/Windhearpe.svg`, `res/Woh.svg`, `res/Belhring.svg`, `res/Tid.svg`, `res/Wrixl.svg`, `res/Ryne.svg`, `res/Grund.svg`, `res/Salm.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
+| `src/piob/` | Pìob's engine: the nine notes and their scales, the rule that chooses the gracing, the bag and its pressure, and the four reeds (`Pipes`). No Rack dependencies; unit-tested in `test/test_piob.cpp` |
+| `src/Piob.cpp` | The Pìob module: panel, screen and jacks |
+| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg`, `res/Swearm.svg`, `res/Stilk.svg`, `res/Draen.svg`, `res/Folm.svg`, `res/FolmExpander.svg`, `res/Bede.svg`, `res/Wanian.svg`, `res/Stefn.svg`, `res/Stede.svg`, `res/Brosnian.svg`, `res/Eft.svg`, `res/Scraef.svg`, `res/Weder.svg`, `res/Aethm.svg`, `res/Windhearpe.svg`, `res/Woh.svg`, `res/Belhring.svg`, `res/Tid.svg`, `res/Wrixl.svg`, `res/Ryne.svg`, `res/Grund.svg`, `res/Salm.svg`, `res/Piob.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
 | `res/bevegelser-tree.png` | The linoprint behind Bevegelser's lanes (by Jonathan Davies), prepared and drawn the same way |
 | `res/endebyrdnes-landscape.png` | The linoprint behind Endebyrdnes's grid (by Jonathan Davies), prepared and drawn the same way |
 | `res/hearm-bird.png` | The linoprint behind Hearm's panel (by Jonathan Davies), prepared and drawn the same way |
