@@ -3,6 +3,7 @@
 // into a flat timeline before the audio thread plays it.
 #pragma once
 #include <cmath>
+#include <cstdint>
 #include <string>
 #include <vector>
 
