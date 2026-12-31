@@ -8,7 +8,7 @@ BUILD := build
 ENGINE_SRC := ../src/core/Compiled.cpp ../src/core/Engine.cpp
 ENGINE_HDR := $(wildcard ../src/core/*.hpp) check.hpp
 
-all: engine json guthan endebyrdnes hearm resonans blandan brecan snaed swearm stilk draen folm bede wanian stefn stede brosnian eft scraef weder aethm windhearpe woh belhring tid wrixl ryne grund salm piob
+all: engine json guthan endebyrdnes hearm hearmvoices resonans blandan brecan snaed swearm stilk draen folm bede wanian stefn stede brosnian eft scraef weder aethm windhearpe woh belhring tid wrixl ryne grund salm piob
 
 engine: $(BUILD)/test_engine
 	./$(BUILD)/test_engine
@@ -45,6 +45,13 @@ hearm: $(BUILD)/test_hearm
 $(BUILD)/test_hearm: test_hearm.cpp ../src/drum/Hearm.cpp ../src/drum/Hearm.hpp
 	@mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) -o $@ test_hearm.cpp ../src/drum/Hearm.cpp
+
+hearmvoices: $(BUILD)/test_hearmvoices
+	./$(BUILD)/test_hearmvoices
+
+$(BUILD)/test_hearmvoices: test_hearmvoices.cpp ../src/drum/HearmVoices.cpp ../src/drum/HearmVoices.hpp ../src/drum/Hearm.cpp ../src/drum/Hearm.hpp
+	@mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) -o $@ test_hearmvoices.cpp ../src/drum/HearmVoices.cpp ../src/drum/Hearm.cpp
 
 resonans: $(BUILD)/test_resonans
 	./$(BUILD)/test_resonans

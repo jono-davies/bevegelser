@@ -84,6 +84,17 @@
       ]
     },
     {
+      "slug": "HearmExpander",
+      "name": "Hearm Expander",
+      "manualUrl": "https://raskeld.com/modules/hearm.html#expander-one-more-drum-voice",
+      "description": "One more drum voice for Hearm, with a lane of its own in Hearm's sequencer and a place in its mix, its solo, its ducking and its faults. Eight voices to choose from: a struck bar, skin or plate, a scatter of grains, a mains arc, a motor, six rhythm-box sounds, a click with a bed of crackle, a blow heard from far off, and a sample of your own. Each has tune, decay, three controls of its own, an overdrive, and rust or a tape's age. Up to eight stand in a row, touching the right-hand side of Hearm; away from Hearm it is a drum voice played by a trigger",
+      "tags": [
+        "Expander",
+        "Drum",
+        "Synth voice"
+      ]
+    },
+    {
       "slug": "Resonans",
       "name": "Resonans",
       "manualUrl": "https://raskeld.com/modules/resonans.html",

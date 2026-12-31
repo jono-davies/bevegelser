@@ -1717,7 +1717,10 @@ static void testEffects() {
 			std::vector<float> c = hit(k, some, 1.5f);
 			double small = 0;
 			for (size_t i = 0; i < 9600; i++) small += (double) (a[i] - c[i]) * (a[i] - c[i]);
-			check(small < 0.05 * diff + 1e-9, voice + ", " + name + ": a little of it changes little");
+			if (e == AGE) // a tape moves the sound in time, so it is judged by its loudness and not sample against sample
+				check(near(rms(c, 0.f, 0.3f), rms(a, 0.f, 0.3f), 0.12f * rms(a, 0.f, 0.3f)), voice + ", " + name + ": a little of it changes little");
+			else
+				check(small < 0.05 * diff + 1e-9, voice + ", " + name + ": a little of it changes little");
 		}
 		// Hits match: the sweep starts again at each, and nothing is left over from the last.
 		{
@@ -1729,7 +1732,13 @@ static void testEffects() {
 			std::vector<float> first = run(v, s, 1.5f);
 			check(!v.sounding(), name + ": a kick through it is over within a second and a half");
 			v.trigger(1.f, s);
-			check(same(run(v, s, 1.5f), first), name + ": the next hit is the same as the first");
+			if (e == AGE) { // the tape has moved on, so the next hit meets its waver somewhere else
+				std::vector<float> second = run(v, s, 1.5f);
+				check(near(rms(second, 0.f, 0.3f), rms(first, 0.f, 0.3f), 0.1f * rms(first, 0.f, 0.3f)) && std::fabs(second[0]) < 0.05f,
+				      name + ": the next hit is as loud as the first, and starts from nothing");
+			}
+			else
+				check(same(run(v, s, 1.5f), first), name + ": the next hit is the same as the first");
 		}
 		// It rings on a moment after the hit is over, and then stops for good.
 		{
@@ -2199,6 +2208,160 @@ static void testRatchets() {
 	}
 }
 
+// AGE: the fifth thing RUST's knob can be.
+static void testAge() {
+	check(NUM_EFFECTS == 5 && std::string(effectName(AGE)) == "Age" && std::string(effectName(RUSTS)) == "Rust", "AGE is the fifth effect");
+	check(near(ageHz(0.f), 20000.f, 1.f) && near(ageHz(1.f), 1500.f, 1.f), "AGE's low-pass runs from 20 kHz to 1.5 kHz");
+	{
+		Damage d;
+		bool same = true;
+		for (int i = 0; i < 4800 && same; i++) {
+			float x = 0.8f * std::sin(i * 0.3f);
+			same = d.process(x, 0.f, 0.f, SR, AGE) == x;
+		}
+		check(same, "AGE at nothing leaves the sound alone");
+	}
+	// how much of a sine comes through, once it has settled
+	// (by how much of that pitch there is, so that the hiss is not counted)
+	auto through = [](float hz, float age) {
+		Damage d;
+		double re = 0, im = 0;
+		for (int i = 0; i < 48000; i++) {
+			float x = 0.3f * std::sin(6.2831853f * hz * i / SR);
+			float y = d.process(x, 0.f, age, SR, AGE);
+			if (i >= 24000 && i < 24480) { // a hundredth of a second: the waver hardly moves in it
+				re += y * std::cos(6.2831853 * hz * i / SR);
+				im += y * std::sin(6.2831853 * hz * i / SR);
+			}
+		}
+		return (float) (std::sqrt(re * re + im * im) / 240. / 0.3);
+	};
+	check(through(6000.f, 1.f) < 0.1f * through(200.f, 1.f), string_f("AGE at full takes 6 kHz 20 dB or more below 200 Hz (%.3f, %.3f)", through(6000.f, 1.f), through(200.f, 1.f)));
+	check(through(200.f, 1.f) > 0.9f && through(200.f, 1.f) < 3.f, string_f("and a quiet sound comes up against the tape's ceiling, by no more than three times (%.2f)", through(200.f, 1.f)));
+	check(through(6000.f, 0.3f) / through(200.f, 0.3f) > 3.f * through(6000.f, 1.f) / through(200.f, 1.f), "less AGE takes less of the top off");
+	check(near(through(200.f, 0.02f), 1.f, 0.03f) && near(through(6000.f, 0.02f), 1.f, 0.15f), string_f("a touch of AGE leaves the sound nearly as it was (%.3f, %.3f)", through(200.f, 0.02f), through(6000.f, 0.02f)));
+	{
+		// a loud sound meets the tape's ceiling, and the pitch wavers
+		Damage d;
+		float most = 0;
+		int ups = 0;
+		bool below = false;
+		for (int i = 0; i < 96000; i++) {
+			float y = d.process(std::sin(6.2831853f * 400.f * i / SR), 0.f, 1.f, SR, AGE);
+			most = std::max(most, std::fabs(y));
+			if (y < -0.3f) below = true;
+			if (i >= 48000 && below && y > 0.3f) { ups++; below = false; }
+		}
+		check(most <= 1.15f, string_f("AGE keeps a full-size sound near its size (%.2f)", most));
+		check(ups >= 396 && ups <= 404, "AGE's waver does not move the pitch off, only about");
+		// hiss: it is there under a sound and gone without one
+		Damage quiet;
+		float under = 0, alone = 0;
+		for (int i = 0; i < 48000; i++) {
+			float y = quiet.process(i < 24000 ? 0.5f : 0.f, 0.f, 1.f, SR, AGE);
+			if (i >= 12000 && i < 24000) under = std::max(under, std::fabs(y - 0.5f * 0.f));
+			if (i >= 44000) alone = std::max(alone, std::fabs(y));
+		}
+		check(alone < 1e-3f, string_f("AGE's hiss dies with the sound (%.5f)", alone));
+	}
+	{
+		// the hiss alone: a steady level in, and what comes out moves about it
+		Damage d;
+		float low = 1e9f, high = -1e9f;
+		for (int i = 0; i < 48000; i++) {
+			float y = d.process(0.4f, 0.f, 1.f, SR, AGE);
+			if (i >= 24000) {
+				low = std::min(low, y);
+				high = std::max(high, y);
+			}
+		}
+		check(high - low > 0.05f, string_f("AGE adds hiss under a sound (%.3f)", high - low));
+	}
+	for (int kind = 0; kind < NUM_VOICES; kind++) {
+		Settings s;
+		s.rust = 0.8f;
+		s.effect = AGE;
+		Voice v = make(kind);
+		v.trigger(1.f, s);
+		bool ok = true;
+		float most = 0;
+		int n = 0;
+		for (; n < 48000 * 8 && v.sounding(); n++) {
+			float y = v.process(s, SR);
+			ok = ok && std::isfinite(y);
+			most = std::max(most, std::fabs(y));
+		}
+		check(ok && most > 0.5f && most <= levelVolts(s.level) * 1.25f && n < 48000 * 8, string_f("%s with AGE sounds, stays near its level and ends (%.2f V)", voiceName(kind), most));
+	}
+	// the supply: a draw by share is what a voice's own hit is
+	{
+		Sag a, b;
+		a.hit(KICK, 0.7f);
+		b.draw(sagCost(KICK) * 0.7f);
+		check(a.drawn == b.drawn && a.drawn > 0.f, "a draw on the supply by share is the same as a voice's hit");
+	}
+}
+
+// A lane on its own plays what a lane of the sequencer's does.
+static void testLane() {
+	Lane fresh;
+	bool empty = true;
+	for (int p = 0; p < NUM_PATTERNS; p++) empty = empty && fresh.isEmpty(p);
+	check(empty && fresh.length == NUM_STEPS && fresh.divide == 1 && fresh.laneStep == -1, "a new lane is empty, eight steps long, taking every clock");
+	Rng r;
+	r.seed(2024u);
+	bool same = true, sameRecord = true, sameSteps = true;
+	int clocks = 0, records = 0;
+	for (int lane = 0; lane < NUM_VOICES; lane++) {
+		Sequencer q;
+		Lane one;
+		for (int n = 0; n < 30000; n++) {
+			uint32_t x = r.next();
+			const int p = q.shown(), s = (x >> 12) % NUM_STEPS;
+			switch (x % 19u) {
+				case 0: q.toggle(lane, s); one.toggle(p, s); break;
+				case 1: q.setHits(lane, s, 1 + (x >> 16) % 8); one.setHits(p, s, 1 + (x >> 16) % 8); break;
+				case 2: q.setLength(lane, (int) ((x >> 8) % 10)); one.setLength((int) ((x >> 8) % 10)); break;
+				case 3: q.setDivide(lane, (int) ((x >> 8) % 6)); one.setDivide((int) ((x >> 8) % 6)); break;
+				case 4: q.choose((x >> 8) % 4); break;
+				case 5: q.setChain((x >> 8) & 1); break;
+				case 6: q.waitForEnd = (x >> 8) & 1; break;
+				case 7: if ((x >> 8) % 16 == 0) { q.restart(); one.restart(); } break;
+				case 8: {
+					const bool later = (x >> 8) & 1;
+					const int count = q.count, pattern = q.pattern, upcoming = q.upcoming();
+					const int a = q.record(lane, later), b = one.record(count, pattern, upcoming, later);
+					sameRecord = sameRecord && a == b;
+					records++;
+					break;
+				}
+				case 9: { const int from = (x >> 8) % 4, to = (x >> 10) % 4; q.copy(from, to); one.copy(from, to); break; }
+				case 10: if ((x >> 8) % 24 == 0) { const int c = (x >> 14) % 4; q.clear(c); one.clear(c); } break;
+				default: {
+					q.clock();
+					const int struck = one.clock(q.count, q.pattern);
+					same = same && struck == q.struck[lane] && one.laneStep == q.laneStep[lane];
+					clocks++;
+				}
+			}
+			for (int pp = 0; pp < NUM_PATTERNS && sameSteps; pp++)
+				for (int i = 0; i < NUM_STEPS && sameSteps; i++)
+					sameSteps = one.on[pp][i] == q.on[pp][lane][i] && one.hits[pp][i] == q.hits[pp][lane][i];
+		}
+	}
+	check(same, string_f("a lane on its own plays what the sequencer's lane does (%d clocks)", clocks));
+	check(sameRecord, string_f("and REC puts a hit on the same step (%d hits)", records));
+	check(sameSteps, "and its steps and ratchets are the same after every change");
+	Lane l;
+	l.setHits(2, 3, 4);
+	check(l.on[2][3] && l.hitsAt(2, 3) == 4 && !l.isEmpty(2) && l.isEmpty(1), "a ratchet sets its step");
+	l.plain(2);
+	check(l.on[2][3] && l.hitsAt(2, 3) == 1, "taking the ratchets off leaves the steps");
+	check(l.clock(-1, 0) == -1 && l.clock(0, 7) == -1, "a lane given no count, or no such pattern, plays nothing");
+	l.setDivide(2);
+	check(l.clock(3, 2) == -1 && l.clock(6, 2) == 1 && l.laneStep == 3, "a lane taking every second clock is at its fourth step on the seventh");
+}
+
 int main(int argc, char** argv) {
 	testNamesAndRanges();
 	testEveryVoice();
@@ -2227,6 +2390,8 @@ int main(int argc, char** argv) {
 	testLanes();
 	testRecord();
 	testRatchets();
+	testAge();
+	testLane();
 	if (argc > 1 && std::strcmp(argv[1], "-v") == 0)
 		loudness();
 	std::printf("%d checks, %d failed\n", checks, failures);

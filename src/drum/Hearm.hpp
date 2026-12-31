@@ -24,8 +24,9 @@ const char* voiceName(int kind);
 //   metal  RATIO  second oscillator's multiple  FM     how hard it bends the first   RING  ring modulation
 const char* controlName(int kind, int control); // control 0 to 2
 
-// What the RUST knob is: rust, or one of three swept effects in its place.
-enum Effect { RUSTS, CHORUS, FLANGE, PHASE, NUM_EFFECTS };
+// What the RUST knob is: rust, or one of three swept effects in its place, or age.
+enum Effect { RUSTS, CHORUS, FLANGE, PHASE, AGE, NUM_EFFECTS };
+float ageHz(float age); // where AGE's low-pass sits: 20 kHz at nothing down to 1.5 kHz at full
 const char* effectName(int effect);
 
 struct Settings {
@@ -109,6 +110,12 @@ struct Damage {
 	float turn = 0.f, turnStep = 0.f;   // the all-pass stages' coefficient
 	float was[4] = {}, gave[4] = {};    // their last input and output
 	float fed = 0.f;                    // what is fed back
+	// AGE: a tape's ceiling, a waver in its speed, the top filtered off, and hiss.
+	float dull[2] = {};                 // the two low-pass stages
+	float drift = 0.f;                  // seconds the tape has run: where its waver has got to
+	float loud = 0.f;                   // how loud the sound is, which is what the hiss follows
+	float agedAt = -1.f, agedRate = -1.f, dullKeep = 0.f, loudUp = 0.f, loudDown = 0.f;
+	uint32_t hiss = 0x2545f491u;
 
 	void reset();
 	void restart() { sweep = 0.f; count = 0; }
@@ -237,6 +244,7 @@ struct Sag {
 	void reset() { drawn = felt = 0.f; }
 	void refill() { drawn = 0.f; }    // full again, felt over the same few milliseconds as a draw, so it does not click
 	void hit(int kind, float accent); // a voice sounds, and draws its share
+	void draw(float share);           // the same, for a voice that is not one of the four: `share` of what is left
 	// One sample: the droop, 0 (a full supply, or no `amount`) to 1.
 	float process(float amount, float sampleRate);
 };
@@ -351,6 +359,39 @@ struct Sequencer {
 	void previous() { choose((wanted() + NUM_PATTERNS - 1) % NUM_PATTERNS); }
 	// A clock: moves on a step. Bit k of the answer is set when voice k plays.
 	unsigned clock();
+};
+
+// One lane on its own, for a voice that stands outside the four: it holds its
+// own steps for each pattern and is told, at each of the sequencer's clocks,
+// how far the count has got and which pattern is playing. It then plays what
+// a lane of the sequencer's would.
+struct Lane {
+	bool on[NUM_PATTERNS][NUM_STEPS];
+	unsigned char hits[NUM_PATTERNS][NUM_STEPS]; // 1 to Sequencer::MOST_HITS
+	int length = NUM_STEPS;  // 1 to NUM_STEPS
+	int divide = 1;          // 1 to Sequencer::MOST_DIVIDE
+	int laneStep = -1;       // the step last taken; -1 before the first
+	bool skipNext = false;   // a hit played by hand, and heard, was put on the next step
+
+	Lane() { clearAll(); }
+	void clearAll();
+	void clear(int p);
+	void copy(int from, int to);
+	void plain(int p);       // every step of the pattern sounds once
+	bool isEmpty(int p) const;
+	void toggle(int p, int s);
+	void setHits(int p, int s, int n);
+	int hitsAt(int p, int s) const;
+	void setLength(int steps);
+	void setDivide(int by);
+	void restart() { laneStep = -1; skipNext = false; }
+	// The sequencer has moved on: `count` is its count of clocks and `pattern`
+	// the one it is playing. How many times the lane's step sounds: 0 if the
+	// step is not set, or was played by hand a moment ago; -1 if the clock was
+	// not one of the lane's.
+	int clock(int count, int pattern);
+	// REC, as Sequencer::record(): `upcoming` is the pattern the next clock will play.
+	int record(int count, int pattern, int upcoming, bool later);
 };
 
 // Swing holds back every second step of the sequencer. It times the clock's

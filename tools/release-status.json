@@ -31,11 +31,12 @@
     "Hearm": [
       "The fourth column of each voice: FM, CUTOFF, CLICK and HOLD.",
       "The CHOKE and IN jacks, and the RND output.",
-      "RUST's knob as a chorus, a flanger or a phaser.",
+      "RUST's knob as a chorus, a flanger, a phaser or a worn tape (AGE).",
       "REC, which keeps hits played by hand.",
       "A length and a division for each lane of the sequencer.",
       "Ratchets: a step that sounds more than once.",
-      "The panel is 69 HP wide with these; the release's is 59."
+      "The panel is 69 HP wide with these; the release's is 59.",
+      "Hearm Expander, which adds a drum voice of a choice of eight with a lane of its own. Up to eight stand beside Hearm."
     ],
     "Blandan": [
       "The MASTER CV jack."
@@ -49,6 +50,7 @@
   },
   "sections_not_in_release": [
     "Expander: eight patterns",
-    "Expander: a jack for each note"
+    "Expander: a jack for each note",
+    "Expander: one more drum voice"
   ]
 }

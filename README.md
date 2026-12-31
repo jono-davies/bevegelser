@@ -204,7 +204,7 @@ Every voice also has:
 | TUNE | Two octaves either way. On the hat, tuning down makes the noise coarse and pitched |
 | DECAY | How long the hit rings, from a tick to several seconds |
 | DRIVE | A lopsided overdrive after the envelope, so the tail cleans up as it dies away |
-| RUST | Holds the sound to a low sample rate (32 kHz down to about 350 Hz) and a few bits (14 down to 5), with nothing smoothing the steps. Right-click the knob to make it a chorus, a flanger or a phaser instead (see below) |
+| RUST | Holds the sound to a low sample rate (32 kHz down to about 350 Hz) and a few bits (14 down to 5), with nothing smoothing the steps. Right-click the knob to make it a chorus, a flanger, a phaser or a worn tape instead (see below) |
 | LEVEL | The voice's loudness, in the mix and at its own output |
 | PAN | Where the voice sits in the stereo mix. A new module has them spread a little, as a kit is seen from the front: kick in the middle, snare just right of it, hat to the right, metal to the left |
 | SOLO | With any solo on, only the soloed voices are heard, at the mix and at their own outputs. The others keep playing underneath, so they come back mid-hit |
@@ -232,7 +232,9 @@ The fourth column of a voice's knobs is what bends it, filters it and holds it. 
 
 What is held is the voice after its attack. The kick's pitch has dropped and it stays at the bottom: a sine or square at the pitch TUNE says, so with a keyboard's pitch at its TUNE jack and its gate at TRIG it is a bass voice. The snare's noise goes on after its drum body has rung once. The hat stays open and closes when let go. The metal's two pairs go on ringing against each other. A held voice still goes through DRIVE, RUST, the faults and DUCK. It draws on the sag's supply once, at its start, and its TRIG output sends one pulse.
 
-RUST's knob can be something else. Right-click it, or use the voice's entry in the module's menu, to choose RUST, CHORUS (two short delays wandering a few milliseconds apart), FLANGE (one very short delay, swept and fed back on itself) or PHASE (four all-pass stages, swept and fed back). The knob is then how much, and its name on the panel changes, in red. Each sweeps slowly and starts its sweep again at every hit, so hits match. A voice has one of the four at a time, and the random loop's RUST setting pushes whichever is chosen.
+RUST's knob can be something else. Right-click it, or use the voice's entry in the module's menu, to choose RUST, CHORUS (two short delays wandering a few milliseconds apart), FLANGE (one very short delay, swept and fed back on itself), PHASE (four all-pass stages, swept and fed back) or AGE (a worn tape). The knob is then how much, and its name on the panel changes, in red. CHORUS, FLANGE and PHASE sweep slowly and start their sweep again at every hit, so hits match. A voice has one of the five at a time, and the random loop's RUST setting pushes whichever is chosen.
+
+AGE is the dull, soft damage where RUST is the bright, hard one. The top is filtered off, from 20 kHz with the knob just open down to 1.5 kHz at full. The sound leans on a tape's soft ceiling, which rounds its peaks and brings its quiet parts up, by as much as twice at full. Its pitch wavers, slowly and with a quicker flutter on top, by up to half a semitone either way at full; the tape runs only while there is sound on it, so each hit meets the waver somewhere new and no two are quite alike. And there is hiss, which comes up with the hit and dies with it. A voice through AGE is a few milliseconds late at full (4 on average), as it is a moment's length of tape.
 
 Jacks, per voice: TRIG, ACC (0 to 10 V, read at each hit: how hard it lands, which sets both its loudness and how hard it meets the overdrive; full with nothing plugged in), CHOKE, CV for TUNE (1 V/oct), DECAY and the first of the voice's own controls (10 V covers the whole knob), IN, and three outputs on the plate at the bottom of its column.
 
@@ -304,6 +306,68 @@ A step can sound more than once: a ratchet. Right-click a step's button and choo
 A lane with either set has its settings written under its name in red (1-5 for a length of five, /2 for every second step), and each lane's red light shows its own place. RESET brings every lane back to its first step. Such a lane keeps its own place whichever pattern is playing, so in a chain it reads its next step from the pattern the chain has reached. REC puts a hit on the lane's own nearest step.
 
 The voices' TRIG jacks work alongside the sequencer, so triggers from elsewhere can be added to a pattern or used instead of it. Sequenced hits go through the random loops, SKIP and ACC like any other hit. The patterns, and each lane's length and division, are saved with the patch.
+
+### Expander: one more drum voice
+
+Hearm Expander is a fifth drum voice for Hearm, and a sixth, and so on up to twelve: each expander is one voice, of a choice of eight, with a lane of its own in Hearm's sequencer. It is 7 HP wide. Place it so it touches the right-hand side of Hearm, or of another expander that does, and it links by itself (the light by its name comes on). Up to eight stand in a row.
+
+The voice's name is on the small screen at the top. Click the screen for the next voice, or right-click it for the list. Three of the knobs are the voice's own, and their names on the panel change with it.
+
+| Voice | What makes the sound | Its three own controls |
+|---|---|---|
+| STRUCK | A thing hit: eight modes, each a sine dying away at its own rate. 110 Hz with TUNE at rest; DECAY is 40 ms to 12 s | STUFF: what it is made of. In wood the higher modes are gone within milliseconds; in metal they ring nearly as long as the lowest. SHAPE: where the modes lie, from a bar through a skin to a plate. BLOW: what it is hit with, felt to a hammer. Felt hardly starts the higher modes. Past the middle the blow is hard enough to bend it: the pitch starts up to five semitones sharp and settles, and the strength moves up into the higher modes after the strike |
+| GRIT | Many small things: from 3 to about 400 grains scattered through the hit, each a short burst through a filter near 1.2 kHz. DECAY is how long the scatter lasts, 10 ms to 6 s | THICK: how many grains. GRAIN: what each is, from a click through a tick of noise to a ping. FALL: how they are spread. To the left they thin out from the start, as gravel settles; in the middle they are even; to the right they gather towards the end. The first grain is always on the trigger |
+| ARC | A fault in the mains: a hum at 50 Hz with sparks on it. DECAY is 20 ms to 5 s | BUZZ: the hum's edge, from a sine through a rectifier's rasp (which sounds an octave up) to a hard buzz. SPARK: crackle, each spark a click ringing high up; they jump where the hum is at its height. FLICK: the arc lets go and catches again, a ragged stutter at full |
+| MOTOR | A sound made of its own rhythm: a run of pulses, 40 a second with TUNE at rest and from 4 to 400 across the knob. Slow, it is a rhythm inside the hit; fast, a pitch. DECAY is how long it runs, 30 ms to 8 s | RUN: which way its speed goes. To the left it runs down to a stop, in the middle it holds, to the right it spins up from a standstill. AIR: what each pulse is, from a hard tick through a dull knock to a breath. TEETH: some pulses weak and some missing, as a wheel with worn teeth, the same ones each time round |
+| BOX | The small sounds of a rhythm box. DECAY is 10 ms to 2 s | KIND: rim, clave, cowbell, tambourine, guiro or maracas (the knob's tooltip says which). TONE: a low-pass filter, dull to bright. BODY: how much is the ringing part and how much the click at its front |
+| DUST | A click, and the noise under a record. The click goes through a filter at 2 kHz | RING: how much the filter rings, from a bare click to a ping at TUNE whose length is DECAY (up to 1.5 s). DUST: a bed of crackle and hiss under it, from none to thick. OPEN: what a hit does to the bed. Left of the middle each hit pushes the bed down for a moment; right of it the bed is shut and only a hit lets it through, for as long as DECAY |
+| THUD | A blow heard from far off: a low boom, about 50 Hz with TUNE and WEIGHT at rest. DECAY is 60 ms to 6 s | FAR: distance. Near, it has a knock and some top; far, its front is slow (up to 60 ms), its top is gone (down to 150 Hz) and it arrives late (up to 60 ms). ROOM: the space it is in, a few early echoes and a short tail, none to a large hard room. WEIGHT: how low it sits, from a knock on a door (84 Hz) down to something felt more than heard (34 Hz) |
+| SAMPLE | One sound of your own, from a WAV or AIFF file. TUNE is the speed it plays at, two octaves either way. DECAY fades it, 10 ms to 30 s, and at the top does not fade it at all | START: where in the file the hit begins. SPAN: how much of the file from there is played. DROP: the speed falls through the hit, to a stop at full, as a tape does when it is stopped |
+
+Beside those three, every voice has TUNE, DECAY, DRIVE, RUST and LEVEL, which are the same as on a voice of Hearm's, and a PAN knob and HIT and SOLO buttons.
+
+- Changing the voice leaves the knobs where they are. The module's menu has Put the knobs where this voice rests, which sets TUNE, DECAY and the voice's three to a plain version of it.
+- RUST's knob is RUST, CHORUS, FLANGE, PHASE or AGE, by right-click, as on Hearm. BOX, DUST, THUD and SAMPLE start with it as AGE and the other four as RUST; once it has been chosen by hand, changing the voice leaves it alone.
+- DUST's bed is not a hit. It sounds while Hearm's sequencer runs and is silent while it is stopped, so it starts and stops with the pattern. CHOKE shuts the click and leaves the bed.
+- SAMPLE is mono: the two sides of a stereo file are added. Load a sample is in the module's menu while SAMPLE is chosen, and on the screen's right-click. The patch keeps where the file is and not the sound itself, so a file that has been moved is named in the menu as missing and the voice is silent until it is back. With no file the voice's name on the screen is dim.
+
+| Jack | What it does |
+|---|---|
+| TRIG | Plays the voice |
+| ACC | How hard the hit lands, 0 to 10 V, read at each hit; full with nothing plugged in |
+| CHOKE | A trigger shuts the voice within 5 ms |
+| TUNE | 1 V/oct, added to the knob |
+| MOD | 0 to 10 V is the whole of a knob's range, added to it. It goes to the first of the voice's own knobs. MOD goes to, in the module's menu, sends it to any of the eight instead, and the jack then has that knob's name over it, in red |
+| MUTE | While high, the lane's steps are left out. TRIG and HIT still play the voice |
+| OUT | The voice alone. Plugging in takes it out of Hearm's mix |
+| TRIG (output) | A 10 V pulse of a millisecond for each hit that sounds |
+
+The lane is the column of eight buttons, the first step at the top. It is one more lane of Hearm's sequencer and does what Hearm's lanes do:
+
+- It has eight steps in each of Hearm's four patterns. The buttons show and set the pattern Hearm has on show; a set step is lit, and the step playing is red.
+- Right-click a step for a ratchet, once to eight times. The number is shown as pips beside the button.
+- Length and Takes are in the module's menu, and are written beside the voice's name on the screen when either is set (1-5, /2).
+- Hearm's clock, RATE, RUN, RESET, SWING and CHAIN, and a pattern waiting its turn, are all followed.
+- With Hearm's REC on, a hit played at the expander's HIT button or TRIG jack is put on the lane's nearest step.
+- Copy this pattern to, Clear this pattern and Take the ratchets off this pattern, in Hearm's menu, act on the expanders' lanes too, and so does Copy to the next empty pattern on Hearm's pattern buttons. A pattern with steps only in an expander's lane counts as one with steps in it.
+- The lane, its ratchets, its length and its division are the expander's own and are saved with it. Duplicating an expander duplicates its part, and moving it along the row moves its part with it. Clear the lane is in its menu.
+
+The voice has its place in everything of Hearm's that the four voices share:
+
+| Of Hearm's | What the expander's voice does |
+|---|---|
+| The mix | It is in it, placed by its PAN, unless a cable is at its OUT. So the mix's FILTER, WIDTH and OVERLOAD act on it |
+| SOLO | There is one solo across all twelve voices: with any on, on Hearm or on an expander, only the soloed voices are heard |
+| DUCK | Each kick pushes it down, in the mix and at its OUT. Stands outside the duck, in the expander's menu, leaves it alone: for a second kick, say |
+| SAG | Every hit draws on Hearm's supply (THUD most, DUST least), and a low supply plays it lower, shorter and quieter |
+| MISFIRE | Its triggers go wrong by Hearm's knob, each expander by its own dice. Its HIT button plays true |
+| DROPOUT | Its output has the bad contact, by Hearm's knob |
+| AMOUNT, REFILL and the ACTIVE light | As for Hearm's own voices |
+
+- An expander is one audio sample behind Hearm, and its sound reaches Hearm's mix one sample after that (about 0.02 ms each way), whatever its place in the row. Expanders play on the same sample as each other.
+- What a voice of Hearm's has and this has not: FM, CUTOFF and CLICK, HOLD, the IN jack and the random loop. Hearm's FM stays a ring of its own four voices.
+- Rack's Randomize and Initialize act on the module they are chosen from. Hearm's leave the expanders alone. An expander's Randomize fills its lane in the pattern on show; its Initialize empties the lane, takes the sample out and puts the voice back to STRUCK.
+- A ninth expander in the row, or one with no Hearm at the left end of its row, or with Hearm bypassed, is a drum voice on its own: its light is dark, its lane is dark and does nothing, and it is played from TRIG, ACC and HIT and heard at OUT, with no faults and no duck. DUST's bed then sounds all the time. A bypassed expander in the row is silent, and those beyond it still reach Hearm.
 
 ## Resonans: a resonator that plays in tune
 
@@ -1827,8 +1891,8 @@ What a piper will find wrong with it: the gracing is chosen by a rule from the n
 | `src/Guthan.cpp` | The Guthan module: panel, jacks, polyphony |
 | `src/seq/` | Endebyrdnes's sequencer. No Rack dependencies; unit-tested in `test/test_endebyrdnes.cpp` |
 | `src/Endebyrdnes.cpp` | The Endebyrdnes module: grid, lanes, panel; and Endebyrdnes Expander, the buttons and jacks for its eight patterns |
-| `src/drum/` | Hearm's sound engine. No Rack dependencies; unit-tested in `test/test_hearm.cpp` |
-| `src/Hearm.cpp` | The Hearm module: panel and jacks |
+| `src/drum/` | Hearm's sound engine, and the Hearm Expander's eight voices (`HearmVoices`). No Rack dependencies; unit-tested in `test/test_hearm.cpp` and `test/test_hearmvoices.cpp` |
+| `src/Hearm.cpp` | The Hearm and Hearm Expander modules: panels and jacks |
 | `src/resonator/` | Resonans's sound engine. No Rack dependencies; unit-tested in `test/test_resonans.cpp` |
 | `src/Resonans.cpp` | The Resonans module: panel and jacks |
 | `src/mixer/` | Blandan's mixer. No Rack dependencies; unit-tested in `test/test_blandan.cpp` |

@@ -91,6 +91,7 @@ float hatFilterHz(float filter) { return 200.f * std::pow(60.f, clamp01(filter))
 float metalRatio(float ratio) { return 0.5f * std::pow(16.f, clamp01(ratio)); }
 float rustRate(float rust) { return 32000.f * std::pow(2.f, -6.5f * clamp01(rust)); }
 float rustBits(float rust) { return 14.f - 9.f * clamp01(rust); }
+float ageHz(float age) { return 20000.f * std::pow(1500.f / 20000.f, clamp01(age)); }
 float levelVolts(float level) {
 	level = clamp01(level);
 	return 8.f * level * level;
@@ -150,6 +151,7 @@ void Damage::reset() {
 		was[i] = gave[i] = 0.f;
 	fed = 0.f;
 	at = 0;
+	dull[0] = dull[1] = loud = 0.f;
 }
 
 float Damage::read(float samples) const {
@@ -161,7 +163,7 @@ float Damage::read(float samples) const {
 }
 
 const char* effectName(int effect) {
-	static const char* const names[NUM_EFFECTS] = {"Rust", "Chorus", "Flange", "Phase"};
+	static const char* const names[NUM_EFFECTS] = {"Rust", "Chorus", "Flange", "Phase", "Age"};
 	return effect >= 0 && effect < NUM_EFFECTS ? names[effect] : "";
 }
 
@@ -171,6 +173,40 @@ float Damage::process(float x, float drive, float rust, float sampleRate, int ef
 		phase = 1.f;
 		hold = x;
 		return x;
+	}
+	if (effect == AGE) {
+		const float a = clamp01(rust);
+		if (rust != agedAt || sampleRate != agedRate) {
+			agedAt = rust;
+			agedRate = sampleRate;
+			dullKeep = std::exp(-TWO_PI * std::min(ageHz(a), 0.45f * sampleRate) / sampleRate);
+			loudUp = 1.f - std::exp(-1.f / (0.002f * sampleRate));
+			loudDown = 1.f - std::exp(-1.f / (0.08f * sampleRate));
+		}
+		// The tape: a soft ceiling, which the sound leans on harder as the knob goes up.
+		// (With the knob barely up the ceiling is hardly there, and the sound passes as it came.)
+		const float push = std::max(0.02f, 2.f * a);
+		const float taped = std::tanh(push * x) / std::tanh(push);
+		// Its speed wavers, slowly and with a quicker flutter on top: the whole
+		// sound goes through a short delay whose length moves. The tape runs
+		// only while there is sound on it, so each hit meets the waver somewhere new.
+		drift += 1.f / sampleRate;
+		if (drift > 1000.f)
+			drift -= 1000.f;
+		const float waver = 0.003f * std::sin(TWO_PI * 1.1f * drift) + 0.0003f * std::sin(TWO_PI * 7.3f * drift);
+		line[at] = taped;
+		float y = read(a * (0.004f + waver) * sampleRate);
+		at = (at + 1) & (LINE - 1);
+		used = true;
+		// the top comes off
+		dull[0] = y + dullKeep * (dull[0] - y);
+		dull[1] = dull[0] + dullKeep * (dull[1] - dull[0]);
+		// and hiss, which comes up with the sound and dies with it
+		const float size = std::fabs(x);
+		loud += (size - loud) * (size > loud ? loudUp : loudDown);
+		hiss = hiss * 1664525u + 1013904223u;
+		const float noise = (hiss >> 8) * (2.f / 16777216.f) - 1.f;
+		return dull[1] + 0.08f * a * std::min(1.f, 3.f * loud) * noise;
 	}
 	if (effect != RUSTS) {
 		const float a = clamp01(rust);
@@ -616,6 +652,10 @@ void Sag::hit(int kind, float accent) {
 	drawn = 1.f - (1.f - drawn) * (1.f - sagCost(kind) * clamp01(accent));
 }
 
+void Sag::draw(float share) {
+	drawn = 1.f - (1.f - drawn) * (1.f - clamp01(share));
+}
+
 float Sag::process(float amount, float sampleRate) {
 	if (sampleRate != setRate) {
 		setRate = sampleRate;
@@ -903,6 +943,97 @@ unsigned Sequencer::clock() {
 		}
 	}
 	return plays;
+}
+
+// ---- a lane on its own
+
+void Lane::clearAll() {
+	for (int p = 0; p < NUM_PATTERNS; p++)
+		clear(p);
+}
+
+void Lane::clear(int p) {
+	if (p < 0 || p >= NUM_PATTERNS)
+		return;
+	for (int i = 0; i < NUM_STEPS; i++) {
+		on[p][i] = false;
+		hits[p][i] = 1;
+	}
+}
+
+void Lane::copy(int from, int to) {
+	if (from < 0 || from >= NUM_PATTERNS || to < 0 || to >= NUM_PATTERNS || from == to)
+		return;
+	for (int i = 0; i < NUM_STEPS; i++) {
+		on[to][i] = on[from][i];
+		hits[to][i] = hits[from][i];
+	}
+}
+
+void Lane::plain(int p) {
+	if (p < 0 || p >= NUM_PATTERNS)
+		return;
+	for (int i = 0; i < NUM_STEPS; i++)
+		hits[p][i] = 1;
+}
+
+bool Lane::isEmpty(int p) const {
+	if (p < 0 || p >= NUM_PATTERNS)
+		return false;
+	for (int i = 0; i < NUM_STEPS; i++)
+		if (on[p][i])
+			return false;
+	return true;
+}
+
+void Lane::toggle(int p, int s) {
+	if (p < 0 || p >= NUM_PATTERNS || s < 0 || s >= NUM_STEPS)
+		return;
+	on[p][s] = !on[p][s];
+}
+
+void Lane::setHits(int p, int s, int n) {
+	if (p < 0 || p >= NUM_PATTERNS || s < 0 || s >= NUM_STEPS)
+		return;
+	n = n < 1 ? 1 : (n > Sequencer::MOST_HITS ? Sequencer::MOST_HITS : n);
+	hits[p][s] = (unsigned char) n;
+	if (n > 1)
+		on[p][s] = true;
+}
+
+int Lane::hitsAt(int p, int s) const {
+	if (p < 0 || p >= NUM_PATTERNS || s < 0 || s >= NUM_STEPS)
+		return 1;
+	return hits[p][s];
+}
+
+void Lane::setLength(int steps) { length = steps < 1 ? 1 : (steps > NUM_STEPS ? NUM_STEPS : steps); }
+void Lane::setDivide(int by) { divide = by < 1 ? 1 : (by > Sequencer::MOST_DIVIDE ? Sequencer::MOST_DIVIDE : by); }
+
+int Lane::clock(int count, int pattern) {
+	if (count < 0 || pattern < 0 || pattern >= NUM_PATTERNS || count % divide)
+		return -1;
+	laneStep = (count / divide) % length;
+	const bool heard = skipNext;
+	skipNext = false;
+	return on[pattern][laneStep] && !heard ? hits[pattern][laneStep] : 0;
+}
+
+int Lane::record(int count, int pattern, int upcoming, bool later) {
+	if (pattern < 0 || pattern >= NUM_PATTERNS || upcoming < 0 || upcoming >= NUM_PATTERNS)
+		return -1;
+	const int d = divide;
+	const int now = count < 0 ? -1 : count / d;
+	const int nearest = count < 0 ? 0 : (2 * count + (later ? 1 : 0) + d) / (2 * d);
+	const int s = nearest % length;
+	if (nearest > now) {
+		const bool atNext = (count + 1) % d == 0;
+		on[atNext ? upcoming : pattern][s] = true;
+		skipNext = true;
+	}
+	else
+		on[pattern][s] = true;
+	return s;
 }
 
 float stepSeconds(float period, int divide, bool second, float amount) {

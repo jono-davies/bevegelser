@@ -77,6 +77,7 @@ SECTION_PICTURES = {
     "Expander: more lanes": ("bevegelser-expander.png", "Bevegelser with an expander beside it"),
     "Expander: a jack for each note": ("folm-expander.png", "The Folm Expander"),
     "Expander: eight patterns": ("endebyrdnes-expander.png", "The Endebyrdnes Expander"),
+    "Expander: one more drum voice": ("hearm-expander.png", "The Hearm Expander"),
 }
 
 

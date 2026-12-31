@@ -6,9 +6,48 @@
 // is the panel and the jacks.
 #include "plugin.hpp"
 #include "drum/Hearm.hpp"
+#include "drum/HearmVoices.hpp"
+#include "sampler/SampleFile.hpp" // the Hearm Expander's SAMPLE voice reads a file as Snæd does
 #include "seq/Endebyrdnes.hpp" // for the clock divider and multiplier it shares with Endebyrdnes
+#include <osdialog.h>
+#include <atomic>
+#include <mutex>
 
 using namespace hearm;
+
+// ---------------------------------------------------------------- the row of expanders
+//
+// Hearm Expanders stand in a row at Hearm's right, each a drum voice more.
+// Hearm puts out one message a sample, which every expander in the row reads
+// for itself; each expander puts out one, which Hearm reads. Rack hands a
+// message over at the end of the sample, so every expander hears Hearm one
+// sample late and Hearm hears it one sample after that, whatever its place.
+const int MOST_EXPANDERS = 8;
+
+struct HearmToRow {
+	uint32_t serial = 0;     // goes up with every message, so that one read twice is known
+	// the sequencer
+	bool running = false;
+	bool stepped = false;    // it took a clock this sample
+	bool restarted = false;  // a reset: the next clock plays the first step
+	bool second = false;     // the step it is on is the held-back one of its pair
+	bool recording = false, later = false;
+	int count = -1, pattern = 0, shown = 0, upcoming = 0;
+	float period = 0.f, swing = 0.f;
+	// the faults, the duck and the solos
+	float droop = 0.f, sagging = 1.f, misfire = 0.f, dropout = 0.f, ducked = 1.f;
+	bool anySolo = false;
+};
+
+struct RowToHearm {
+	float sound = 0.f;   // the voice, as it is at its OUT
+	float pan = 0.f;
+	bool inMix = false;  // nothing is plugged into its OUT
+	bool solo = false;
+	float draw = 0.f;    // the share of the sag's supply a hit this sample drew
+	float fault = 0.f;   // a fault was at work on it
+	unsigned filled = 0; // bit p: its lane has steps in pattern p
+};
 
 struct Hearm : Module {
 	enum ParamId {
@@ -117,9 +156,16 @@ struct Hearm : Module {
 	dsp::SchmittTrigger clockTrigger, runTrigger, prevTrigger, nextTrigger;
 	dsp::BooleanTrigger patternButtons[NUM_PATTERNS], stepButtons[NUM_VOICES * NUM_STEPS];
 	int lightDivider = 0;
+	// The row of expanders at the right.
+	HearmToRow toRow[2];
+	uint32_t serial = 0;
+	unsigned rowFilled = 0; // bit p: some expander's lane has steps in pattern p
+	int rowLength = 0;      // how many expanders are answering
 
 	Hearm() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
+		rightExpander.producerMessage = &toRow[0];
+		rightExpander.consumerMessage = &toRow[1];
 		// What a new module sounds like: tune, decay, the three character controls, drive, rust.
 		static const float rest[NUM_VOICES][7] = {
 			{0.f, 0.45f, 0.50f, 0.35f, 0.15f, 0.25f, 0.00f},
@@ -296,10 +342,11 @@ struct Hearm : Module {
 			"Two short delays wandering a few milliseconds apart",
 			"A very short delay, swept and fed back on itself",
 			"Four all-pass stages, swept and fed back",
+			"The top filtered off, a tape's soft ceiling, a slow waver in pitch, and hiss that comes up with the sound",
 		};
 		ParamQuantity* q = getParamQuantity(RUST_PARAM + k);
 		q->name = std::string(voiceName(k)) + " " + string::lowercase(effectName(effects[k]));
-		q->description = std::string(what[effects[k]]) + (effects[k] == RUSTS ? "" : ". Its sweep starts again at each hit")
+		q->description = std::string(what[effects[k]]) + (effects[k] == RUSTS || effects[k] == AGE ? "" : ". Its sweep starts again at each hit")
 			+ ". Right-click for what this knob is";
 		SwitchQuantity* target = dynamic_cast<SwitchQuantity*>(getParamQuantity(TARGET_PARAM + k));
 		if (target && (int) target->labels.size() > TO_RUST)
@@ -315,6 +362,15 @@ struct Hearm : Module {
 			for (int i = 0; i < NUM_STEPS; i++)
 				seq.on[seq.shown()][k][i] = random::uniform() < share[k];
 		}
+	}
+
+	// A pattern with no steps in it, in Hearm's four lanes or in any expander's.
+	bool isEmpty(int p) { return seq.isEmpty(p) && !((rowFilled >> p) & 1u); }
+	int nextEmpty(int from) {
+		for (int n = 1; n < NUM_PATTERNS; n++)
+			if (isEmpty((from + n) % NUM_PATTERNS))
+				return (from + n) % NUM_PATTERNS;
+		return -1;
 	}
 
 	int rate() {
@@ -483,6 +539,37 @@ struct Hearm : Module {
 		}
 		// Stereo only when both mix outputs are used; either one alone carries the mix in mono.
 		bool stereo = outputs[MIX_OUTPUT].isConnected() && outputs[RIGHT_OUTPUT].isConnected();
+		// ---- the row of expanders: what each said a sample ago. Their solos count with the four here,
+		// their hits draw on the one supply, and their sound joins the mix further down.
+		float rowMono = 0.f, rowLeft = 0.f, rowRight = 0.f, rowFault = 0.f;
+		unsigned filled = 0;
+		int answering = 0;
+		bool reset = false;
+		{
+			Module* x = rightExpander.module;
+			for (int n = 0; n < MOST_EXPANDERS && x && x->model == modelHearmExpander; n++, x = x->rightExpander.module) {
+				const RowToHearm* from = (const RowToHearm*) x->leftExpander.consumerMessage;
+				if (!from || x->isBypassed())
+					continue;
+				answering++;
+				anySolo = anySolo || from->solo;
+				filled |= from->filled;
+				rowFault = std::max(rowFault, from->fault);
+				if (from->draw > 0.f)
+					sag.draw(from->draw);
+				if (!from->inMix)
+					continue;
+				rowMono += from->sound;
+				if (stereo) {
+					float gl = 1.f, gr = 1.f;
+					panGains(from->pan, gl, gr);
+					rowLeft += gl * from->sound;
+					rowRight += gr * from->sound;
+				}
+			}
+		}
+		rowFilled = filled;
+		rowLength = answering;
 		// ---- the sequencer: which pattern, then the transport, then the step
 		seq.setChain(params[CHAIN_PARAM].getValue() > 0.5f);
 		for (int p = 0; p < NUM_PATTERNS; p++)
@@ -551,6 +638,7 @@ struct Hearm : Module {
 			scaler.reset();
 			swing.drop();
 			ratchets.reset();
+			reset = true;
 			for (int k = 0; k < NUM_VOICES; k++)
 				loops[k].restart();
 			if (recent)
@@ -602,11 +690,11 @@ struct Hearm : Module {
 		float sagging = sagGain(droop);
 		float misfire = params[MISFIRE_PARAM].getValue() * fault;
 		float dropout = params[DROPOUT_PARAM].getValue() * fault;
-		faultShow = std::max(faultShow, droop);
+		faultShow = std::max(std::max(faultShow, droop), rowFault);
 		sagShown = droop;
 
 		// ---- the voices
-		float mono = 0.f, left = 0.f, right = 0.f, ducked = 1.f;
+		float mono = rowMono, left = rowLeft, right = rowRight, ducked = 1.f;
 		for (int k = 0; k < NUM_VOICES; k++) {
 			if (newButtons[k].process(params[NEW_PARAM + k].getValue() > 0.5f))
 				loops[k].scramble();
@@ -698,6 +786,31 @@ struct Hearm : Module {
 			outputs[RIGHT_OUTPUT].setVoltage(v);
 		}
 
+		// ---- what the row is told. It is written only while there is a row to read it.
+		if (rightExpander.module && rightExpander.module->model == modelHearmExpander) {
+			HearmToRow* to = (HearmToRow*) rightExpander.producerMessage;
+			to->serial = ++serial;
+			to->running = running;
+			to->stepped = seq.count != countBefore;
+			to->restarted = reset;
+			to->second = seq.step % 2 == 1;
+			to->recording = recording;
+			to->later = later;
+			to->count = seq.count;
+			to->pattern = seq.pattern;
+			to->shown = seq.shown();
+			to->upcoming = seq.upcoming();
+			to->period = swing.period;
+			to->swing = params[SWING_PARAM].getValue();
+			to->droop = droop;
+			to->sagging = sagging;
+			to->misfire = misfire;
+			to->dropout = dropout;
+			to->ducked = ducked;
+			to->anySolo = anySolo;
+			rightExpander.messageFlipRequested = true;
+		}
+
 		if (++lightDivider >= 64) {
 			lightDivider = 0;
 			for (int k = 0; k < NUM_VOICES; k++) {
@@ -718,7 +831,7 @@ struct Hearm : Module {
 			// Red is the pattern waiting its turn or, in a chain, the one playing.
 			for (int p = 0; p < NUM_PATTERNS; p++) {
 				bool red = seq.chain ? (p == seq.pattern && seq.step >= 0) : p == seq.queued;
-				lights[PATTERN_LIGHT + 2 * p].setBrightness(p == seq.shown() ? (red ? 0.45f : 0.85f) : (seq.isEmpty(p) ? 0.f : 0.12f));
+				lights[PATTERN_LIGHT + 2 * p].setBrightness(p == seq.shown() ? (red ? 0.45f : 0.85f) : (isEmpty(p) ? 0.f : 0.12f));
 				lights[PATTERN_LIGHT + 2 * p + 1].setBrightness(red ? 0.8f : 0.f);
 			}
 			lights[CHAIN_LIGHT].setBrightness(seq.chain ? 1.f : 0.f);
@@ -734,6 +847,534 @@ struct Hearm : Module {
 constexpr float Hearm::PAN_REST[NUM_VOICES];
 constexpr float Hearm::CHOKE_GRACE;
 const int Hearm::LOOP_REST;
+
+// ---------------------------------------------------------------- the expander
+//
+// One more drum voice for Hearm, with a lane of its own in Hearm's sequencer.
+// The voices are made in src/drum/HearmVoices; this is the panel and the jacks.
+struct HearmExpander : Module {
+	enum ParamId {
+		TUNE_PARAM, DECAY_PARAM, A_PARAM, B_PARAM, C_PARAM, DRIVE_PARAM, RUST_PARAM, LEVEL_PARAM, // the eight MOD can go to, in this order
+		PAN_PARAM, HIT_PARAM, SOLO_PARAM, ENUMS(STEP_PARAM, NUM_STEPS), PARAMS_LEN
+	};
+	enum InputId { TRIG_INPUT, ACCENT_INPUT, CHOKE_INPUT, TUNE_INPUT, MOD_INPUT, MUTE_INPUT, INPUTS_LEN };
+	enum OutputId { VOICE_OUTPUT, TRIG_OUTPUT, OUTPUTS_LEN };
+	enum LightId { HIT_LIGHT, SOLO_LIGHT, ENUMS(STEP_LIGHT, NUM_STEPS * 2), LINK_LIGHT, LIGHTS_LEN };
+	static const int KNOBS = 8;
+
+	struct TuneQuantity : ParamQuantity {
+		std::string getDisplayValueString() override {
+			HearmExpander* m = dynamic_cast<HearmExpander*>(module);
+			if (m && m->kind == SAMPLE)
+				return string::f("%+.1f", 12.f * getValue());
+			return ParamQuantity::getDisplayValueString();
+		}
+	};
+	struct DecayQuantity : ParamQuantity {
+		int kind() { HearmExpander* m = dynamic_cast<HearmExpander*>(module); return m ? m->kind : STRUCK; }
+		bool whole() { return kind() == SAMPLE && getValue() >= 0.98f; }
+		std::string getDisplayValueString() override {
+			if (whole())
+				return "Not faded";
+			float s = extraDecaySeconds(kind(), getValue());
+			return s < 1.f ? string::f("%.0f", s * 1000.f) : string::f("%.2f", s);
+		}
+		std::string getUnit() override { return whole() ? "" : (extraDecaySeconds(kind(), getValue()) < 1.f ? " ms" : " s"); }
+	};
+	// The first of the voice's own knobs. On BOX it chooses a sound, and says which.
+	struct FirstQuantity : ParamQuantity {
+		bool box() { HearmExpander* m = dynamic_cast<HearmExpander*>(module); return m && m->kind == BOX; }
+		std::string getDisplayValueString() override { return box() ? boxName(boxKind(getValue())) : ParamQuantity::getDisplayValueString(); }
+		std::string getUnit() override { return box() ? "" : ParamQuantity::getUnit(); }
+	};
+
+	ExtraVoice voice;
+	Lane lane;
+	Ratchets ratchets; // its first lane is this one
+	Misfire misfire;
+	Dropout dropout;
+	int kind = STRUCK;          // the voice chosen; the audio thread takes it up at its next sample
+	int effect = RUSTS;         // what the RUST knob is
+	bool effectChosen = false;  // by hand, so that a change of voice leaves it
+	int modTarget = A_PARAM;    // the knob MOD is added to
+	bool outsideDuck = false;   // the kick does not push it down
+	dsp::SchmittTrigger trigger, chokeTrigger;
+	dsp::BooleanTrigger button, stepButtons[NUM_STEPS];
+	dsp::PulseGenerator trigPulse;
+	RowToHearm toHearm[2];
+	uint32_t lastSerial = 0;
+	bool linked = false;        // a Hearm at the left end of the row is answering
+	int shown = 0, playing = 0; // Hearm's pattern on show, and the one playing
+	int lightDivider = 0;
+	// SAMPLE's file. Loaded on the UI's thread and handed over.
+	std::string path, name, problem;
+	bool missing = false;
+	std::mutex handover;
+	std::atomic<bool> waiting{false}, returned{false};
+	std::shared_ptr<snaed::Sample> incoming, outgoing;
+	std::shared_ptr<snaed::Sample> sounding; // the audio thread's
+	std::shared_ptr<snaed::Sample> held;     // the UI's
+
+	HearmExpander() {
+		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
+		leftExpander.producerMessage = &toHearm[0];
+		leftExpander.consumerMessage = &toHearm[1];
+		const float* rest = extraRest(STRUCK);
+		configParam<TuneQuantity>(TUNE_PARAM, -2.f, 2.f, 0.f, "Tune");
+		configParam<DecayQuantity>(DECAY_PARAM, 0.f, 1.f, rest[0], "Decay");
+		configParam<FirstQuantity>(A_PARAM, 0.f, 1.f, rest[1], "", "%", 0.f, 100.f);
+		configParam(B_PARAM, 0.f, 1.f, rest[2], "", "%", 0.f, 100.f);
+		configParam(C_PARAM, 0.f, 1.f, rest[3], "", "%", 0.f, 100.f);
+		configParam(DRIVE_PARAM, 0.f, 1.f, 0.f, "Drive", "%", 0.f, 100.f)->description = "A lopsided overdrive";
+		configParam(RUST_PARAM, 0.f, 1.f, 0.f, "Rust", "%", 0.f, 100.f);
+		configParam(LEVEL_PARAM, 0.f, 1.f, 0.8f, "Level", "%", 0.f, 100.f);
+		configParam(PAN_PARAM, -1.f, 1.f, 0.f, "Pan", "%", 0.f, 100.f)->description =
+			"Where it sits in Hearm's mix when both of Hearm's mix outputs are used (-100% left, 100% right)";
+		configButton(HIT_PARAM, "Hit");
+		configSwitch(SOLO_PARAM, 0.f, 1.f, 0.f, "Solo", {"Off", "On"})->description =
+			"With any solo on, on Hearm or on an expander, only the soloed voices are heard";
+		getParamQuantity(SOLO_PARAM)->randomizeEnabled = false;
+		for (int i = 0; i < NUM_STEPS; i++)
+			configButton(STEP_PARAM + i, string::f("Step %d", i + 1))->description =
+				"Of the pattern Hearm has on show. Right-click for a ratchet: how many times the step sounds";
+		configInput(TRIG_INPUT, "Trigger");
+		configInput(ACCENT_INPUT, "Accent (0 to 10 V, read at each hit; full with nothing plugged in)");
+		configInput(CHOKE_INPUT, "Choke: a trigger shuts the voice in 5 ms, whatever its decay. A hit that arrives with it still plays");
+		configInput(TUNE_INPUT, "Tune CV (1 V/oct)");
+		configInput(MOD_INPUT, "Mod: 0 to 10 V is the whole of a knob's range, added to it. Which knob is in the menu");
+		configInput(MUTE_INPUT, "Mute: while high, the lane's steps are left out (the TRIG jack and HIT button still play)");
+		configOutput(VOICE_OUTPUT, "The voice alone (plugging in takes it out of Hearm's mix)");
+		configOutput(TRIG_OUTPUT, "Trigger: a 10 V pulse each time the voice is hit, by its TRIG jack, its lane or its button, "
+		             "once the mute and Hearm's MISFIRE have had their say");
+		configLight(LINK_LIGHT, "A Hearm is at the left end of the row");
+		voice.rng.seed(random::u32());
+		misfire.rng.seed(random::u32());
+		dropout.rng.seed(random::u32());
+		setVoice(STRUCK);
+	}
+
+	// Names the knobs for the voice, and for what the RUST knob is.
+	void rename() {
+		const std::string v = extraName(kind);
+		ParamQuantity* tune = getParamQuantity(TUNE_PARAM);
+		tune->name = v + " tune";
+		if (kind == SAMPLE) {
+			tune->unit = " semitones";
+			tune->displayBase = 0.f;
+			tune->displayMultiplier = 12.f;
+			tune->description = "The speed it plays at, and so its pitch";
+		}
+		else {
+			tune->unit = kind == MOTOR ? " pulses a second" : " Hz";
+			tune->displayBase = std::pow(2.f, extraTuneSpan(kind));
+			tune->displayMultiplier = extraBaseHz(kind, params[A_PARAM].getValue());
+			tune->description = "";
+		}
+		getParamQuantity(DECAY_PARAM)->name = v + " decay";
+		for (int c = 0; c < 3; c++) {
+			ParamQuantity* q = getParamQuantity(A_PARAM + c);
+			q->name = v + " " + string::lowercase(extraControl(kind, c));
+			q->description = extraControlSays(kind, c);
+		}
+		getParamQuantity(DRIVE_PARAM)->name = v + " drive";
+		static const char* const what[NUM_EFFECTS] = {
+			"Holds the sound to a low sample rate and a few bits",
+			"Two short delays wandering a few milliseconds apart",
+			"A very short delay, swept and fed back on itself",
+			"Four all-pass stages, swept and fed back",
+			"The top filtered off, a tape's soft ceiling, a slow waver in pitch, and hiss that comes up with the sound",
+		};
+		ParamQuantity* rust = getParamQuantity(RUST_PARAM);
+		rust->name = v + " " + string::lowercase(effectName(effect));
+		rust->description = std::string(what[effect]) + (effect == RUSTS || effect == AGE ? "" : ". Its sweep starts again at each hit")
+			+ ". Right-click for what this knob is";
+		getParamQuantity(LEVEL_PARAM)->name = v + " level";
+		getParamQuantity(PAN_PARAM)->name = v + " pan";
+		getParamQuantity(HIT_PARAM)->name = "Hit the " + string::lowercase(v);
+		getParamQuantity(SOLO_PARAM)->name = "Solo the " + string::lowercase(v);
+	}
+
+	void setVoice(int k) {
+		kind = clamp(k, 0, NUM_EXTRAS - 1);
+		if (!effectChosen)
+			effect = extraEffect(kind);
+		rename();
+	}
+	void setEffect(int e, bool byHand) {
+		effect = clamp(e, 0, NUM_EFFECTS - 1);
+		effectChosen = byHand;
+		rename();
+	}
+	// Puts the voice's knobs where a plain version of it has them.
+	void rest() {
+		const float* r = extraRest(kind);
+		params[TUNE_PARAM].setValue(0.f);
+		params[DECAY_PARAM].setValue(r[0]);
+		for (int c = 0; c < 3; c++)
+			params[A_PARAM + c].setValue(r[1 + c]);
+	}
+
+	// ---- the sample (all of this on the UI's thread)
+	void give(std::shared_ptr<snaed::Sample> sample) {
+		std::lock_guard<std::mutex> lock(handover);
+		incoming = sample;
+		waiting = true;
+		held = sample;
+	}
+	// Lets go of the sample the audio thread has finished with. Called as the panel is drawn.
+	void collect() {
+		if (!returned)
+			return;
+		std::shared_ptr<snaed::Sample> done;
+		{
+			std::lock_guard<std::mutex> lock(handover);
+			done.swap(outgoing);
+			returned = false;
+		}
+	}
+	static bool read(const std::string& from, std::shared_ptr<snaed::Sample>& sample, std::string& why) {
+		sample.reset();
+		if (!system::isFile(from)) {
+			why = "it is not there";
+			return false;
+		}
+		if (system::getFileSize(from) > (uint64_t) 1 << 30) {
+			why = "it is too large (over 1 GB)";
+			return false;
+		}
+		std::vector<uint8_t> bytes;
+		try {
+			bytes = system::readFile(from);
+		}
+		catch (std::exception& e) {
+			why = "it could not be opened";
+			return false;
+		}
+		std::shared_ptr<snaed::Sample> s = std::make_shared<snaed::Sample>();
+		if (!snaed::decode(bytes.data(), bytes.size(), *s, why))
+			return false;
+		// The voice is mono: a stereo file's two sides are added, at half size.
+		if (s->channels > 1) {
+			for (size_t i = 0; i < s->frames; i++)
+				s->data[0][i] = 0.5f * (s->data[0][i] + s->data[1][i]);
+			s->data[1].clear();
+			s->data[1].shrink_to_fit();
+			s->channels = 1;
+		}
+		sample = s;
+		return true;
+	}
+	// Loads a file. One that cannot be read is refused, and what was loaded stays.
+	bool load(const std::string& from) {
+		std::shared_ptr<snaed::Sample> sample;
+		std::string why;
+		if (!read(from, sample, why)) {
+			problem = system::getFilename(from) + ": " + why;
+			WARN("Hearm Expander: %s was not read: %s", from.c_str(), why.c_str());
+			return false;
+		}
+		path = from;
+		name = system::getFilename(from);
+		problem.clear();
+		missing = false;
+		give(sample);
+		return true;
+	}
+	void unload() {
+		path.clear();
+		name.clear();
+		problem.clear();
+		missing = false;
+		give(std::shared_ptr<snaed::Sample>());
+	}
+
+	void onReset() override {
+		lane = Lane();
+		ratchets.reset();
+		misfire.reset();
+		dropout.reset();
+		effectChosen = false;
+		setVoice(STRUCK);
+		modTarget = A_PARAM;
+		outsideDuck = false;
+		unload();
+	}
+
+	void onRandomize(const RandomizeEvent& e) override {
+		Module::onRandomize(e);
+		for (int i = 0; i < NUM_STEPS; i++)
+			lane.on[shown][i] = random::uniform() < 0.3f;
+	}
+
+	json_t* dataToJson() override {
+		json_t* root = json_object();
+		json_object_set_new(root, "voice", json_integer(kind));
+		json_object_set_new(root, "effect", json_integer(effect));
+		json_object_set_new(root, "effectChosen", json_boolean(effectChosen));
+		json_object_set_new(root, "mod", json_integer(modTarget));
+		json_object_set_new(root, "outsideDuck", json_boolean(outsideDuck));
+		// each pattern of the lane as a number, its lowest bit the first step; and its ratchets, three bits a step
+		json_t* patterns = json_array();
+		json_t* ratchetsJ = json_array();
+		for (int p = 0; p < NUM_PATTERNS; p++) {
+			int bits = 0, more = 0;
+			for (int i = 0; i < NUM_STEPS; i++) {
+				bits |= lane.on[p][i] ? 1 << i : 0;
+				more |= (lane.hits[p][i] - 1) << (3 * i);
+			}
+			json_array_append_new(patterns, json_integer(bits));
+			json_array_append_new(ratchetsJ, json_integer(more));
+		}
+		json_object_set_new(root, "patterns", patterns);
+		json_object_set_new(root, "ratchets", ratchetsJ);
+		json_object_set_new(root, "laneLength", json_integer(lane.length));
+		json_object_set_new(root, "laneDivision", json_integer(lane.divide));
+		json_object_set_new(root, "path", json_string(path.c_str()));
+		return root;
+	}
+
+	void dataFromJson(json_t* root) override {
+		json_t* v;
+		effectChosen = json_is_true(json_object_get(root, "effectChosen"));
+		if ((v = json_object_get(root, "effect")) && json_is_integer(v))
+			effect = clamp((int) json_integer_value(v), 0, NUM_EFFECTS - 1);
+		const int e = effect;
+		setVoice(json_is_integer(v = json_object_get(root, "voice")) ? (int) json_integer_value(v) : STRUCK);
+		effect = e; // as it was saved, chosen by hand or not
+		rename();
+		modTarget = json_is_integer(v = json_object_get(root, "mod")) ? clamp((int) json_integer_value(v), 0, KNOBS - 1) : (int) A_PARAM;
+		outsideDuck = json_is_true(json_object_get(root, "outsideDuck"));
+		json_t* patterns = json_object_get(root, "patterns");
+		json_t* ratchetsJ = json_object_get(root, "ratchets");
+		for (int p = 0; p < NUM_PATTERNS; p++) {
+			json_t* a = json_array_get(patterns, p);
+			json_t* b = json_array_get(ratchetsJ, p);
+			for (int i = 0; i < NUM_STEPS; i++) {
+				if (json_is_integer(a))
+					lane.on[p][i] = (json_integer_value(a) >> i) & 1;
+				if (json_is_integer(b))
+					lane.hits[p][i] = (unsigned char) (((json_integer_value(b) >> (3 * i)) & 7) + 1);
+			}
+		}
+		lane.setLength(json_is_integer(v = json_object_get(root, "laneLength")) ? (int) json_integer_value(v) : NUM_STEPS);
+		lane.setDivide(json_is_integer(v = json_object_get(root, "laneDivision")) ? (int) json_integer_value(v) : 1);
+		lane.restart();
+		std::string saved = json_is_string(v = json_object_get(root, "path")) ? json_string_value(v) : "";
+		if (saved.empty()) {
+			unload();
+			return;
+		}
+		if (!load(saved)) {
+			// the file has gone: its place is kept, so that it comes back when the file does
+			path = saved;
+			name = system::getFilename(saved);
+			missing = true;
+			give(std::shared_ptr<snaed::Sample>());
+		}
+	}
+
+	// The Hearm at the left end of the row, if this is one of the first eight of its expanders and it is not bypassed.
+	Module* hearm() {
+		Module* x = leftExpander.module;
+		for (int place = 0; place < MOST_EXPANDERS && x; place++, x = x->leftExpander.module) {
+			if (x->model == modelHearm)
+				return x->isBypassed() ? NULL : x;
+			if (x->model != modelHearmExpander)
+				return NULL;
+		}
+		return NULL;
+	}
+
+	Settings settings() {
+		float knob[KNOBS];
+		for (int i = 0; i < KNOBS; i++)
+			knob[i] = params[TUNE_PARAM + i].getValue();
+		if (inputs[MOD_INPUT].isConnected())
+			knob[modTarget] += inputs[MOD_INPUT].getVoltage() * 0.1f * (modTarget == TUNE_PARAM ? 4.f : 1.f);
+		Settings s;
+		s.tune = knob[TUNE_PARAM] * extraTuneSpan(kind) + inputs[TUNE_INPUT].getVoltage();
+		s.decay = clamp(knob[DECAY_PARAM], 0.f, 1.f);
+		s.a = clamp(knob[A_PARAM], 0.f, 1.f);
+		s.b = clamp(knob[B_PARAM], 0.f, 1.f);
+		s.c = clamp(knob[C_PARAM], 0.f, 1.f);
+		s.drive = clamp(knob[DRIVE_PARAM], 0.f, 1.f);
+		s.rust = clamp(knob[RUST_PARAM], 0.f, 1.f);
+		s.level = clamp(knob[LEVEL_PARAM], 0.f, 1.f);
+		s.effect = effect;
+		return s;
+	}
+
+	void process(const ProcessArgs& args) override {
+		// a sample loaded or taken out
+		if (waiting.load(std::memory_order_relaxed) && handover.try_lock()) {
+			outgoing = sounding;
+			sounding = incoming;
+			incoming.reset();
+			waiting = false;
+			returned = true;
+			handover.unlock();
+			if (voice.kind == SAMPLE)
+				voice.reset();
+			voice.sample = sounding ? sounding->left() : NULL;
+			voice.frames = sounding ? sounding->frames : 0;
+			voice.fileRate = sounding ? sounding->sampleRate : 0.f;
+		}
+		if (voice.kind != kind) {
+			voice.reset();
+			voice.kind = kind;
+		}
+
+		// ---- Hearm, as it was a sample ago. With none, or one that has stopped answering, this is a voice on its own.
+		static const HearmToRow alone;
+		const HearmToRow* h = &alone;
+		Module* main = hearm();
+		const HearmToRow* said = main ? (const HearmToRow*) main->rightExpander.consumerMessage : NULL;
+		linked = said && said->serial != lastSerial;
+		if (said)
+			lastSerial = said->serial;
+		if (linked) {
+			h = said;
+			shown = clamp(h->shown, 0, NUM_PATTERNS - 1);
+			playing = clamp(h->pattern, 0, NUM_PATTERNS - 1);
+		}
+
+		// ---- the lane
+		for (int i = 0; i < NUM_STEPS; i++)
+			if (stepButtons[i].process(params[STEP_PARAM + i].getValue() > 0.5f) && linked)
+				lane.toggle(shown, i);
+		if (h->restarted) {
+			lane.restart();
+			ratchets.reset();
+		}
+		bool plays = (ratchets.process(args.sampleTime) & 1u) != 0u;
+		if (!h->running) {
+			ratchets.reset();
+			plays = false;
+		}
+		if (h->stepped) {
+			const int n = lane.clock(h->count, h->pattern);
+			if (n >= 0)
+				ratchets.start(0, n, stepSeconds(h->period, lane.divide, h->second, h->swing));
+			if (n > 0)
+				plays = true;
+		}
+		const bool muted = inputs[MUTE_INPUT].getVoltage() >= 1.f;
+
+		// ---- the hit
+		bool hit = trigger.process(inputs[TRIG_INPUT].getVoltage(), 0.1f, 1.f);
+		const bool byJack = hit;
+		if (plays && !muted)
+			hit = true;
+		const bool pressed = button.process(params[HIT_PARAM].getValue() > 0.5f);
+		if (h->recording && (byJack || pressed))
+			lane.record(h->count, h->pattern, h->upcoming, h->later);
+		// A low supply pulls the voice down with it.
+		const Settings s = sagged(settings(), h->droop);
+		// A misfire may weaken the hit, keep it for later, or send a second after it. The button plays true.
+		float fault = 0.f, draw = 0.f, strength = 1.f;
+		const bool sounds = hit || pressed;
+		bool fires = sounds && (pressed || misfire.hit(h->misfire, strength));
+		if (sounds && !pressed && (!fires || strength < 1.f || misfire.pending))
+			fault = 1.f;
+		if (misfire.process(args.sampleTime, strength))
+			fires = true;
+		if (fires) {
+			float accent = 1.f;
+			if (inputs[ACCENT_INPUT].isConnected())
+				accent = clamp(inputs[ACCENT_INPUT].getVoltage() * 0.1f, 0.f, 1.f);
+			accent *= strength;
+			voice.trigger(accent, s);
+			draw = extraSagCost(kind) * accent;
+			trigPulse.trigger(1e-3f);
+		}
+		outputs[TRIG_OUTPUT].setVoltage(trigPulse.process(args.sampleTime) ? 10.f : 0.f);
+		// CHOKE shuts what is ringing. A hit that came with it, a moment before, is left to play.
+		if (chokeTrigger.process(inputs[CHOKE_INPUT].getVoltage(), 0.1f, 1.f) && !voice.young(Hearm::CHOKE_GRACE))
+			voice.choke();
+
+		// ---- the voice. DUST's bed sounds while Hearm runs; on its own, always.
+		voice.bed = !linked || h->running;
+		float v = voice.process(s, args.sampleRate) * h->sagging;
+		// a bad contact on the way out
+		const float contact = dropout.process(h->dropout, args.sampleRate);
+		if (contact == 0.f && voice.sounding())
+			fault = 1.f;
+		v *= contact;
+		if (!outsideDuck)
+			v *= h->ducked;
+		const bool solo = params[SOLO_PARAM].getValue() > 0.5f;
+		// A voice silenced by another's solo still plays on underneath, so it comes back mid-hit.
+		if (h->anySolo && !solo)
+			v = 0.f;
+		outputs[VOICE_OUTPUT].setVoltage(v);
+
+		// ---- what Hearm is told
+		RowToHearm* to = (RowToHearm*) leftExpander.producerMessage;
+		to->sound = v;
+		to->pan = params[PAN_PARAM].getValue();
+		to->inMix = !outputs[VOICE_OUTPUT].isConnected();
+		to->solo = solo;
+		to->draw = draw;
+		to->fault = fault;
+		to->filled = 0;
+		for (int p = 0; p < NUM_PATTERNS; p++)
+			to->filled |= lane.isEmpty(p) ? 0u : 1u << p;
+		leftExpander.messageFlipRequested = true;
+
+		if (++lightDivider >= 64) {
+			lightDivider = 0;
+			lights[HIT_LIGHT].setBrightnessSmooth(voice.glow, 64.f * args.sampleTime);
+			lights[SOLO_LIGHT].setBrightness(solo ? 1.f : 0.f);
+			lights[LINK_LIGHT].setBrightness(linked ? 1.f : 0.f);
+			// The steps of the pattern Hearm has on show, lit as Hearm's are. Away from Hearm the lane is dark.
+			for (int i = 0; i < NUM_STEPS; i++) {
+				const bool on = lane.on[shown][i], here = lane.laneStep == i && playing == shown;
+				lights[STEP_LIGHT + 2 * i].setBrightness(linked && on && !here ? (i >= lane.length ? 0.1f : (muted ? 0.3f : 0.85f)) : 0.f);
+				lights[STEP_LIGHT + 2 * i + 1].setBrightness(linked && here ? (on && !muted ? 1.f : 0.3f) : 0.f);
+			}
+			// BOX's pitch at rest is that of the sound KIND has chosen, and THUD's moves with WEIGHT.
+			if (kind == BOX)
+				getParamQuantity(TUNE_PARAM)->displayMultiplier = extraBaseHz(BOX, params[A_PARAM].getValue());
+			else if (kind == THUD)
+				getParamQuantity(TUNE_PARAM)->displayMultiplier = extraBaseHz(THUD) * std::pow(2.f, 1.3f * (1.f - params[C_PARAM].getValue()) - 0.4f);
+		}
+	}
+};
+
+const int HearmExpander::KNOBS;
+
+// The expanders in a Hearm's row, from the UI's thread: Hearm's menu reaches their lanes through this.
+static std::vector<HearmExpander*> rowOf(Hearm* m) {
+	std::vector<HearmExpander*> row;
+	int64_t id = m->rightExpander.moduleId;
+	while (id >= 0 && (int) row.size() < MOST_EXPANDERS) {
+		HearmExpander* x = dynamic_cast<HearmExpander*>(APP->engine->getModule(id));
+		if (!x)
+			break;
+		row.push_back(x);
+		id = x->rightExpander.moduleId;
+	}
+	return row;
+}
+static void copyPattern(Hearm* m, int from, int to) {
+	if (from < 0 || to < 0 || from == to)
+		return;
+	m->seq.copy(from, to);
+	for (HearmExpander* x : rowOf(m))
+		x->lane.copy(from, to);
+}
+static void clearPattern(Hearm* m, int p) {
+	m->seq.clear(p);
+	for (HearmExpander* x : rowOf(m))
+		x->lane.clear(p);
+}
+static void plainPattern(Hearm* m, int p) {
+	for (int k = 0; k < NUM_VOICES; k++)
+		for (int i = 0; i < NUM_STEPS; i++)
+			m->seq.hits[p][k][i] = 1;
+	for (HearmExpander* x : rowOf(m))
+		x->lane.plain(p);
+}
 
 // ---------------------------------------------------------------- widget
 
@@ -765,16 +1406,16 @@ struct PatternButton : VCVLightBezel<TAStepLight<>> {
 		if (!m)
 			return;
 		const int from = paramId - Hearm::PATTERN_PARAM;
-		const int to = m->seq.nextEmpty(from);
+		const int to = m->nextEmpty(from);
 		std::string text = "Copy to the next empty pattern";
-		if (m->seq.isEmpty(from))
+		if (m->isEmpty(from))
 			text += " (this one is empty)";
 		else if (to < 0)
 			text += " (none is empty)";
 		else
 			text += string::f(" (%d)", to + 1);
 		menu->addChild(new MenuSeparator);
-		menu->addChild(createMenuItem(text, "", [=]() { m->seq.copy(from, m->seq.nextEmpty(from)); }, to < 0 || m->seq.isEmpty(from)));
+		menu->addChild(createMenuItem(text, "", [=]() { copyPattern(m, from, m->nextEmpty(from)); }, to < 0 || m->isEmpty(from)));
 	}
 };
 
@@ -1249,13 +1890,10 @@ struct HearmWidget : ModuleWidget {
 			[=](size_t i) { m->seq.waitForEnd = i == 1; }));
 		menu->addChild(createIndexSubmenuItem("Copy this pattern to", {"Pattern 1", "Pattern 2", "Pattern 3", "Pattern 4"},
 			[=]() { return (size_t) m->seq.shown(); },
-			[=](size_t i) { m->seq.copy(m->seq.shown(), (int) i); }));
-		menu->addChild(createMenuItem("Clear this pattern", "", [=]() { m->seq.clear(m->seq.shown()); }));
-		menu->addChild(createMenuItem("Take the ratchets off this pattern", "", [=]() {
-			for (int k = 0; k < NUM_VOICES; k++)
-				for (int i = 0; i < NUM_STEPS; i++)
-					m->seq.hits[m->seq.shown()][k][i] = 1;
-		}));
+			[=](size_t i) { copyPattern(m, m->seq.shown(), (int) i); }));
+		// These three reach the lanes of the expanders in the row too.
+		menu->addChild(createMenuItem("Clear this pattern", "", [=]() { clearPattern(m, m->seq.shown()); }));
+		menu->addChild(createMenuItem("Take the ratchets off this pattern", "", [=]() { plainPattern(m, m->seq.shown()); }));
 		// Each voice's own choices, which are also on its lane's name, its RUST knob and its IN jack.
 		menu->addChild(new MenuSeparator);
 		for (int k = 0; k < NUM_VOICES; k++)
@@ -2280,14 +2918,15 @@ struct HearmWidget : ModuleWidget {
 		for (int e = 0; e < NUM_EFFECTS; e++) {
 			quietAll = quietAll && kickAs(e, 0.f) == cleanKick;
 			as[e] = kickAs(e, 1.f);
-			heardAll = heardAll && as[e] != cleanKick && as[e] > 0.3f * cleanKick && as[e] < 1.5f * cleanKick;
+			// (AGE leans the sound on a tape's ceiling, which brings its quiet parts up)
+			heardAll = heardAll && as[e] != cleanKick && as[e] > 0.3f * cleanKick && as[e] < (e == AGE ? 2.2f : 1.5f) * cleanKick;
 			named = named && m->paramQuantities[Hearm::RUST_PARAM + KICK]->name == std::string("Kick ") + string::lowercase(effectName(e));
 			SwitchQuantity* target = dynamic_cast<SwitchQuantity*>(m->paramQuantities[Hearm::TARGET_PARAM + KICK]);
 			named = named && target && target->labels[TO_RUST] == effectName(e);
 		}
-		check(quietAll, "RUST's knob as rust, chorus, flange or phase: at nothing each leaves the kick alone");
-		check(heardAll && as[CHORUS] != as[FLANGE] && as[FLANGE] != as[PHASE],
-		      string::f("and at full each is heard, differently (%.3f clean; %.3f, %.3f, %.3f, %.3f)", cleanKick, as[RUSTS], as[CHORUS], as[FLANGE], as[PHASE]));
+		check(quietAll, "RUST's knob as rust, chorus, flange, phase or age: at nothing each leaves the kick alone");
+		check(heardAll && as[CHORUS] != as[FLANGE] && as[FLANGE] != as[PHASE] && as[PHASE] != as[AGE],
+		      string::f("and at full each is heard, differently (%.3f clean; %.3f, %.3f, %.3f, %.3f, %.3f)", cleanKick, as[RUSTS], as[CHORUS], as[FLANGE], as[PHASE], as[AGE]));
 		check(named, "the knob, and the random loop's choice of it, take the effect's name");
 		m->paramQuantities[Hearm::RUST_PARAM + KICK]->reset();
 
@@ -2518,3 +3157,1066 @@ struct HearmWidget : ModuleWidget {
 };
 
 Model* modelHearm = createModel<Hearm, HearmWidget>("Hearm");
+
+// ---------------------------------------------------------------- the expander's widget
+
+namespace {
+
+// Where things sit on the expander, in pixels (the panel is 105 by 380). The voice's name is on a
+// screen at the top with HIT and SOLO beside it; the lane runs down the left, the first step at the
+// top; the eight knobs are beside it in two columns set against each other, so that each has its
+// name above it; then the six inputs, and the two outputs on their plate with PAN beside them.
+const float XS_SCREEN_X = 8.f, XS_SCREEN_Y = 40.f, XS_SCREEN_W = 54.f, XS_SCREEN_H = 14.f;
+const float XS_HIT_X = 75.f, XS_SOLO_X = 94.f, XS_TOP_Y = 52.f;
+const float XS_STEP_X = 17.f, XS_STEP_Y = 72.f, XS_STEP_DY = 24.5f;
+const float XS_KNOB_X[2] = {52.f, 84.f}, XS_KNOB_Y = 80.f, XS_KNOB_DY = 23.5f; // the knobs in order go left, right, left, right, each a step lower
+const float XS_COL[3] = {19.f, 52.f, 85.f};
+const float XS_ROW[3] = {281.f, 316.f, 352.f};
+const float XS_LINK_X = 96.f, XS_LINK_Y = 17.5f;
+
+Vec xsKnob(int i) { return Vec(XS_KNOB_X[i % 2], XS_KNOB_Y + XS_KNOB_DY * i); }
+
+void appendXsLaneMenu(Menu* menu, HearmExpander* m) {
+	std::vector<std::string> lengths, divisions = {"Every step", "Every second step", "Every third step", "Every fourth step"};
+	for (int i = 1; i <= NUM_STEPS; i++)
+		lengths.push_back(i == 1 ? "1 step" : (i == NUM_STEPS ? string::f("%d steps (all)", i) : string::f("%d steps", i)));
+	menu->addChild(createIndexSubmenuItem("Length", lengths,
+		[=]() { return (size_t) (m->lane.length - 1); },
+		[=](size_t i) { m->lane.setLength((int) i + 1); }));
+	menu->addChild(createIndexSubmenuItem("Takes", divisions,
+		[=]() { return (size_t) (m->lane.divide - 1); },
+		[=](size_t i) { m->lane.setDivide((int) i + 1); }));
+}
+
+void appendXsVoices(Menu* menu, HearmExpander* m) {
+	for (int k = 0; k < NUM_EXTRAS; k++)
+		menu->addChild(createCheckMenuItem(extraName(k), "", [=]() { return m->kind == k; }, [=]() { m->setVoice(k); }));
+}
+
+void appendXsEffectMenu(Menu* menu, HearmExpander* m) {
+	std::vector<std::string> names;
+	for (int e = 0; e < NUM_EFFECTS; e++)
+		names.push_back(effectName(e));
+	menu->addChild(createIndexSubmenuItem("This knob is", names,
+		[=]() { return (size_t) m->effect; },
+		[=](size_t i) { m->setEffect((int) i, true); }));
+}
+
+void appendXsSampleMenu(Menu* menu, HearmExpander* m) {
+	if (m->held)
+		menu->addChild(createMenuLabel(string::f("%s, %.2f s", m->name.c_str(), m->held->seconds())));
+	else if (m->missing)
+		menu->addChild(createMenuLabel("Missing: " + m->path));
+	if (!m->problem.empty())
+		menu->addChild(createMenuLabel("Not read: " + m->problem));
+	menu->addChild(createMenuItem("Load a sample...", "", [=]() {
+		osdialog_filters* filters = osdialog_filters_parse("WAV or AIFF:wav,WAV,aif,AIF,aiff,AIFF,aifc,AIFC");
+		std::string dir = m->path.empty() ? "" : system::getDirectory(m->path);
+		char* chosen = osdialog_file(OSDIALOG_OPEN, dir.empty() ? NULL : dir.c_str(), NULL, filters);
+		osdialog_filters_free(filters);
+		if (chosen) {
+			m->load(chosen);
+			std::free(chosen);
+		}
+	}));
+	menu->addChild(createMenuItem("Take the sample out", "", [=]() { m->unload(); }, !m->held && !m->missing));
+}
+
+// The voice's name, on its screen. A click is the next voice; right-click lists them.
+struct VoiceScreen : OpaqueWidget {
+	HearmExpander* module = NULL;
+	void onButton(const ButtonEvent& e) override {
+		if (module && e.action == GLFW_PRESS && e.button == GLFW_MOUSE_BUTTON_LEFT) {
+			module->setVoice((module->kind + 1) % NUM_EXTRAS);
+			e.consume(this);
+			return;
+		}
+		if (module && e.action == GLFW_PRESS && e.button == GLFW_MOUSE_BUTTON_RIGHT) {
+			Menu* menu = createMenu();
+			menu->addChild(createMenuLabel("Voice"));
+			appendXsVoices(menu, module);
+			if (module->kind == SAMPLE) {
+				menu->addChild(new MenuSeparator);
+				appendXsSampleMenu(menu, module);
+			}
+			e.consume(this);
+			return;
+		}
+		OpaqueWidget::onButton(e);
+	}
+	void draw(const DrawArgs& args) override {
+		NVGcontext* vg = args.vg;
+		nvgBeginPath(vg);
+		nvgRoundedRect(vg, 0.5f, 0.5f, box.size.x - 1.f, box.size.y - 1.f, 2.5f);
+		nvgFillColor(vg, nvgRGB(0x04, 0x03, 0x03));
+		nvgFill(vg);
+		nvgBeginPath(vg);
+		nvgRoundedRect(vg, 1.f, 1.f, box.size.x - 2.f, box.size.y - 2.f, 2.f);
+		nvgFillPaint(vg, nvgLinearGradient(vg, 0.f, 0.f, 0.f, box.size.y, nvgRGBA(0, 0, 0, 0), nvgRGBA(0xe0, 0x1c, 0x26, 0x16)));
+		nvgFill(vg);
+		nvgBeginPath(vg);
+		nvgRoundedRect(vg, 0.5f, 0.5f, box.size.x - 1.f, box.size.y - 1.f, 2.5f);
+		nvgStrokeColor(vg, nvgRGB(0x3a, 0x38, 0x32));
+		nvgStrokeWidth(vg, 1.f);
+		nvgStroke(vg);
+	}
+	void drawLayer(const DrawArgs& args, int layer) override {
+		if (layer == 1) {
+			NVGcontext* vg = args.vg;
+			std::shared_ptr<window::Font> mono = APP->window->loadFont(asset::system("res/fonts/ShareTechMono-Regular.ttf"));
+			if (mono && mono->handle >= 0) {
+				if (module)
+					module->collect();
+				const int kind = module ? module->kind : STRUCK;
+				std::string name = extraName(kind);
+				for (char& c : name)
+					c = (char) std::toupper((unsigned char) c);
+				// A lane with a length or a division of its own says so beside the name.
+				const int length = module ? module->lane.length : NUM_STEPS, divide = module ? module->lane.divide : 1;
+				std::string own;
+				if (length != NUM_STEPS)
+					own = length == 1 ? "1" : string::f("1-%d", length);
+				if (divide != 1)
+					own += string::f("/%d", divide);
+				// SAMPLE with nothing to play is a ghost of itself.
+				const bool empty = module && kind == SAMPLE && !module->held;
+				const NVGcolor lit = empty ? nvgRGB(0x7a, 0x1a, 0x1e) : nvgRGB(0xe0, 0x1c, 0x26);
+				nvgSave(vg);
+				nvgFontFaceId(vg, mono->handle);
+				for (int pass = 0; pass < 2; pass++) {
+					nvgFontBlur(vg, pass == 0 ? 2.f : 0.f);
+					nvgFillColor(vg, pass == 0 ? nvgRGBA(0xe0, 0x1c, 0x26, empty ? 0x30 : 0x80) : lit);
+					nvgFontSize(vg, 10.f);
+					nvgTextLetterSpacing(vg, 0.6f);
+					nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+					nvgText(vg, 4.f, box.size.y / 2.f + 0.5f, name.c_str(), NULL);
+					if (!own.empty()) {
+						nvgFontSize(vg, 6.5f);
+						nvgTextLetterSpacing(vg, 0.f);
+						nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
+						nvgText(vg, box.size.x - 2.5f, box.size.y / 2.f + 0.5f, own.c_str(), NULL);
+					}
+				}
+				nvgRestore(vg);
+			}
+		}
+		Widget::drawLayer(args, layer);
+	}
+};
+
+// A step of the expander's lane. Right-clicking it offers a ratchet.
+struct XsStepButton : VCVLightBezel<TAStepLight<>> {
+	void appendContextMenu(Menu* menu) override {
+		HearmExpander* m = dynamic_cast<HearmExpander*>(module);
+		if (!m)
+			return;
+		const int i = paramId - HearmExpander::STEP_PARAM;
+		menu->addChild(new MenuSeparator);
+		menu->addChild(createMenuLabel("Ratchet: the step sounds"));
+		for (int n = 1; n <= Sequencer::MOST_HITS; n++)
+			menu->addChild(createCheckMenuItem(n == 1 ? "Once" : (n == 2 ? "Twice" : string::f("%d times", n)), "",
+				[=]() { return m->lane.hitsAt(m->shown, i) == n; },
+				[=]() { m->lane.setHits(m->shown, i, n); }));
+	}
+};
+
+struct XsRustKnob : RoundSmallBlackKnob {
+	void appendContextMenu(Menu* menu) override {
+		HearmExpander* m = dynamic_cast<HearmExpander*>(module);
+		if (!m)
+			return;
+		menu->addChild(new MenuSeparator);
+		appendXsEffectMenu(menu, m);
+	}
+};
+
+struct HearmExpanderLabels : TransparentWidget {
+	HearmExpander* module = NULL;
+
+	void draw(const DrawArgs& args) override {
+		NVGcontext* vg = args.vg;
+		std::shared_ptr<window::Font> font = APP->window->loadFont(asset::system("res/fonts/DejaVuSans.ttf"));
+		if (!font || font->handle < 0)
+			return;
+		nvgSave(vg);
+		nvgFontFaceId(vg, font->handle);
+		const NVGcolor bone = nvgRGB(0xd8, 0xd3, 0xc6);
+		const NVGcolor ash = nvgRGB(0x7a, 0x76, 0x6c);
+		const NVGcolor ink = nvgRGB(0x0b, 0x0b, 0x0b);
+		const NVGcolor blood = nvgRGB(0xe0, 0x1c, 0x26);
+
+		nvgFillColor(vg, bone);
+		nvgFontSize(vg, 13.f);
+		nvgTextLetterSpacing(vg, 6.f);
+		nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE);
+		nvgText(vg, 10.f, 20.f, "HEARM", NULL);
+		nvgFontSize(vg, 6.2f);
+		nvgTextLetterSpacing(vg, 2.2f);
+		nvgFillColor(vg, ash);
+		nvgText(vg, 10.5f, 30.f, "DRUM VOICE", NULL);
+
+		const int kind = module ? module->kind : STRUCK, effect = module ? module->effect : RUSTS;
+		const int mod = module ? module->modTarget : (int) HearmExpander::A_PARAM;
+		const std::string knobs[8] = {"TUNE", "DECAY", upper(extraControl(kind, 0)), upper(extraControl(kind, 1)), upper(extraControl(kind, 2)),
+		                              "DRIVE", upper(effectName(effect)), "LEVEL"};
+		nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_BASELINE);
+		nvgFontSize(vg, 6.4f);
+		nvgTextLetterSpacing(vg, 1.5f);
+		// RUST's knob is named for what it is, in red when that is not rust.
+		for (int i = 0; i < 8; i++) {
+			nvgFillColor(vg, i == 6 && effect != RUSTS ? blood : bone);
+			nvgText(vg, xsKnob(i).x + 0.75f, xsKnob(i).y - 16.5f, knobs[i].c_str(), NULL);
+		}
+		// MOD's jack takes the name of the knob it goes to, in red, when that is not the first of the voice's own.
+		static const char* const jacks[2][3] = {{"TRIG", "ACC", "CHOKE"}, {"TUNE", "MOD", "MUTE"}};
+		for (int r = 0; r < 2; r++)
+			for (int c = 0; c < 3; c++) {
+				const bool sent = r == 1 && c == 1 && mod != HearmExpander::A_PARAM;
+				nvgFillColor(vg, sent ? blood : bone);
+				nvgText(vg, XS_COL[c] + 0.75f, XS_ROW[r] - 17.5f, sent ? knobs[mod].c_str() : jacks[r][c], NULL);
+			}
+		nvgFillColor(vg, bone);
+		nvgText(vg, XS_COL[2] + 0.75f, XS_ROW[2] - 17.5f, "PAN", NULL);
+		nvgFillColor(vg, ink);
+		nvgText(vg, XS_COL[0] + 0.75f, XS_ROW[2] - 15.5f, "OUT", NULL);
+		nvgText(vg, XS_COL[1] + 0.75f, XS_ROW[2] - 15.5f, "TRIG", NULL);
+		// HIT and SOLO, over their buttons
+		nvgTextLetterSpacing(vg, 0.8f);
+		nvgFillColor(vg, ash);
+		nvgText(vg, XS_HIT_X + 0.4f, XS_TOP_Y - 11.5f, "HIT", NULL);
+		nvgFillColor(vg, bone);
+		nvgText(vg, XS_SOLO_X + 0.4f, XS_TOP_Y - 11.5f, "SOLO", NULL);
+
+		// A step that sounds more than once has that many pips beside its button, in a column:
+		// bone while the step is set, dim while it is off and only keeping its number.
+		for (int i = 0; module && module->linked && i < NUM_STEPS; i++) {
+			const int n = module->lane.hitsAt(module->shown, i);
+			if (n < 2)
+				continue;
+			nvgBeginPath(vg);
+			for (int j = 0; j < n; j++)
+				nvgRect(vg, XS_STEP_X + 12.5f, XS_STEP_Y + XS_STEP_DY * i + 0.5f * (2.6f * n - 0.6f) - 2.f - 2.6f * j, 2.f, 2.f);
+			nvgFillColor(vg, module->lane.on[module->shown][i] ? bone : nvgRGB(0x4a, 0x47, 0x40));
+			nvgFill(vg);
+		}
+		nvgRestore(vg);
+	}
+};
+
+} // namespace
+
+struct HearmExpanderWidget : ModuleWidget {
+	HearmExpanderWidget(HearmExpander* module) {
+		setModule(module);
+		setPanel(createPanel(asset::plugin(pluginInstance, "res/HearmExpander.svg")));
+
+		addChild(createWidget<ScrewBlack>(Vec(0, 0)));
+		addChild(createWidget<ScrewBlack>(Vec(box.size.x - RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
+
+		HearmExpanderLabels* labels = new HearmExpanderLabels;
+		labels->box.size = box.size;
+		labels->module = module;
+		addChild(labels);
+
+		VoiceScreen* screen = new VoiceScreen;
+		screen->module = module;
+		screen->box.pos = Vec(XS_SCREEN_X, XS_SCREEN_Y);
+		screen->box.size = Vec(XS_SCREEN_W, XS_SCREEN_H);
+		addChild(screen);
+
+		addChild(createLightCentered<SmallLight<TABoneLight<>>>(Vec(XS_LINK_X, XS_LINK_Y), module, HearmExpander::LINK_LIGHT));
+		addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<TABloodLight<>>>>(
+			Vec(XS_HIT_X, XS_TOP_Y), module, HearmExpander::HIT_PARAM, HearmExpander::HIT_LIGHT));
+		addParam(createLightParamCentered<VCVLightLatch<MediumSimpleLight<TABoneLight<>>>>(
+			Vec(XS_SOLO_X, XS_TOP_Y), module, HearmExpander::SOLO_PARAM, HearmExpander::SOLO_LIGHT));
+		for (int i = 0; i < NUM_STEPS; i++)
+			addParam(createLightParamCentered<XsStepButton>(Vec(XS_STEP_X, XS_STEP_Y + XS_STEP_DY * i), module,
+				HearmExpander::STEP_PARAM + i, HearmExpander::STEP_LIGHT + 2 * i));
+		for (int i = 0; i < HearmExpander::KNOBS; i++) {
+			if (i == HearmExpander::RUST_PARAM)
+				addParam(createParamCentered<XsRustKnob>(xsKnob(i), module, HearmExpander::TUNE_PARAM + i));
+			else
+				addParam(createParamCentered<RoundSmallBlackKnob>(xsKnob(i), module, HearmExpander::TUNE_PARAM + i));
+		}
+		static const int jacks[2][3] = {{HearmExpander::TRIG_INPUT, HearmExpander::ACCENT_INPUT, HearmExpander::CHOKE_INPUT},
+		                                {HearmExpander::TUNE_INPUT, HearmExpander::MOD_INPUT, HearmExpander::MUTE_INPUT}};
+		for (int r = 0; r < 2; r++)
+			for (int c = 0; c < 3; c++)
+				addInput(createInputCentered<PJ301MPort>(Vec(XS_COL[c], XS_ROW[r]), module, jacks[r][c]));
+		addOutput(createOutputCentered<PJ301MPort>(Vec(XS_COL[0], XS_ROW[2]), module, HearmExpander::VOICE_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(Vec(XS_COL[1], XS_ROW[2]), module, HearmExpander::TRIG_OUTPUT));
+		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(XS_COL[2], XS_ROW[2]), module, HearmExpander::PAN_PARAM));
+	}
+
+	void appendContextMenu(Menu* menu) override {
+		HearmExpander* m = dynamic_cast<HearmExpander*>(module);
+		if (!m)
+			return;
+		menu->addChild(new MenuSeparator);
+		menu->addChild(createSubmenuItem("Voice", extraName(m->kind), [=](Menu* sub) { appendXsVoices(sub, m); }));
+		menu->addChild(createMenuItem("Put the knobs where this voice rests", "", [=]() { m->rest(); }));
+		if (m->kind == SAMPLE) {
+			menu->addChild(new MenuSeparator);
+			appendXsSampleMenu(menu, m);
+		}
+		menu->addChild(new MenuSeparator);
+		menu->addChild(createMenuLabel("Its lane in Hearm's sequencer"));
+		appendXsLaneMenu(menu, m);
+		menu->addChild(createMenuItem("Clear the lane", "", [=]() { m->lane.clearAll(); }));
+		menu->addChild(new MenuSeparator);
+		std::vector<std::string> knobs = {"Tune", "Decay", extraControl(m->kind, 0), extraControl(m->kind, 1), extraControl(m->kind, 2),
+		                                  "Drive", effectName(m->effect), "Level"};
+		menu->addChild(createIndexSubmenuItem("MOD goes to", knobs,
+			[=]() { return (size_t) m->modTarget; },
+			[=](size_t i) { m->modTarget = clamp((int) i, 0, HearmExpander::KNOBS - 1); }));
+		menu->addChild(createBoolPtrMenuItem("Stands outside the duck", "", &m->outsideDuck));
+		menu->addChild(new MenuSeparator);
+		menu->addChild(createMenuLabel("Its RUST knob"));
+		appendXsEffectMenu(menu, m);
+	}
+
+#ifdef MOVEMENTS_SELFTEST
+	// The expander touching Hearm drives Hearm and the whole row a sample at a
+	// time, passing the messages across as the engine would (every module, then
+	// every message), and logs what happened to hearmexpander-selftest.log in
+	// the Rack user folder.
+	bool tested = false;
+	int waited = 0;
+	void step() override {
+		ModuleWidget::step();
+		HearmExpander* m = dynamic_cast<HearmExpander*>(module);
+		if (!m || tested)
+			return;
+		if (++waited < 10)
+			return; // Hearm's own test goes first
+		tested = true;
+		Hearm* h = m->leftExpander.moduleId >= 0 ? dynamic_cast<Hearm*>(APP->engine->getModule(m->leftExpander.moduleId)) : NULL;
+		if (!h)
+			return; // not the first of the row
+		FILE* log = std::fopen(asset::user("hearmexpander-selftest.log").c_str(), "w");
+		if (!log)
+			return;
+		int checks = 0, failures = 0;
+		auto check = [&](bool ok, const std::string& what) {
+			checks++;
+			if (!ok)
+				failures++;
+			std::fprintf(log, "%s  %s\n", ok ? "ok  " : "FAIL", what.c_str());
+			std::fflush(log);
+		};
+		auto near = [](float a, float b, float tol) { return std::fabs(a - b) <= tol; };
+		typedef HearmExpander X;
+		// The engine joins neighbours up as it runs, and here it is not running: do as it would.
+		std::vector<X*> row;
+		{
+			Module* before = h;
+			int64_t id = h->rightExpander.moduleId;
+			while (id >= 0) {
+				Module* x = APP->engine->getModule(id);
+				if (!x)
+					break;
+				before->rightExpander.module = x;
+				x->leftExpander.module = before;
+				if (!dynamic_cast<X*>(x))
+					break;
+				row.push_back((X*) x);
+				before = x;
+				id = x->rightExpander.moduleId;
+			}
+		}
+		check(row.size() == 9, string::f("the patch has nine expanders at Hearm's right (%d)", (int) row.size()));
+		if (row.size() < 9) {
+			std::fprintf(log, "SELFTEST DONE: %d checks, %d failed\n", checks, failures);
+			std::fclose(log);
+			return;
+		}
+		check(rowOf(h).size() == 8, "Hearm's menu reaches eight of them");
+		const int N = (int) row.size();
+		Module::ProcessArgs args;
+		args.sampleRate = 48000.f;
+		args.sampleTime = 1.f / 48000.f;
+		args.frame = 0;
+		auto flip = [](Module::Expander& e) {
+			if (e.messageFlipRequested) {
+				std::swap(e.producerMessage, e.consumerMessage);
+				e.messageFlipRequested = false;
+			}
+		};
+		bool finite = true;
+		float peakMix = 0.f, peakOut[9] = {};
+		std::vector<float> mixed, heard; // Hearm's mix, and the first expander's OUT, when kept
+		bool keep = false;
+		auto tick = [&]() {
+			if (!h->isBypassed())
+				h->process(args);
+			for (X* x : row)
+				if (!x->isBypassed())
+					x->process(args);
+			flip(h->rightExpander);
+			for (X* x : row)
+				flip(x->leftExpander);
+			args.frame++;
+			const float mix = h->outputs[Hearm::MIX_OUTPUT].getVoltage();
+			finite = finite && std::isfinite(mix);
+			peakMix = std::max(peakMix, std::fabs(mix));
+			for (int i = 0; i < N; i++) {
+				const float v = row[i]->outputs[X::VOICE_OUTPUT].getVoltage();
+				finite = finite && std::isfinite(v);
+				peakOut[i] = std::max(peakOut[i], std::fabs(v));
+			}
+			if (keep) {
+				mixed.push_back(mix);
+				heard.push_back(row[0]->outputs[X::VOICE_OUTPUT].getVoltage());
+			}
+		};
+		auto run = [&](int n) {
+			peakMix = 0.f;
+			for (int i = 0; i < N; i++)
+				peakOut[i] = 0.f;
+			for (int i = 0; i < n; i++)
+				tick();
+		};
+		auto more = [&](int n) { for (int i = 0; i < n; i++) tick(); }; // as run(), keeping the peaks so far
+		// Everything as a new module has it, and quiet.
+		auto fresh = [&]() {
+			APP->engine->resetModule(h);
+			for (X* x : row) {
+				APP->engine->resetModule(x);
+				for (int j = 0; j < X::INPUTS_LEN; j++) {
+					x->inputs[j].setVoltage(0.f);
+					x->inputs[j].channels = 0;
+				}
+				x->outputs[X::VOICE_OUTPUT].channels = 0;
+			}
+			for (int j = 0; j < Hearm::INPUTS_LEN; j++) {
+				h->inputs[j].setVoltage(0.f);
+				h->inputs[j].channels = 0;
+			}
+			for (int j = 0; j < Hearm::OUTPUTS_LEN; j++)
+				h->outputs[j].channels = 0;
+			run(4800);
+		};
+		// A plain, repeatable voice: the hum of ARC, with no sparks and no stutter.
+		auto hum = [&](X* x, float decay) {
+			x->setVoice(ARC);
+			x->params[X::DECAY_PARAM].setValue(decay);
+			x->params[X::A_PARAM].setValue(0.f);
+			x->params[X::B_PARAM].setValue(0.f);
+			x->params[X::C_PARAM].setValue(0.f);
+		};
+		auto press = [&](X* x) {
+			x->params[X::HIT_PARAM].setValue(1.f);
+			more(4);
+			x->params[X::HIT_PARAM].setValue(0.f);
+			more(4);
+		};
+		auto pressKick = [&]() {
+			h->params[Hearm::HIT_PARAM + KICK].setValue(1.f);
+			more(4);
+			h->params[Hearm::HIT_PARAM + KICK].setValue(0.f);
+			more(4);
+		};
+		// One clock into Hearm, and `after` samples more.
+		auto clockOnce = [&](int after) {
+			h->inputs[Hearm::CLOCK_INPUT].channels = 1;
+			h->inputs[Hearm::CLOCK_INPUT].setVoltage(10.f);
+			more(48);
+			h->inputs[Hearm::CLOCK_INPUT].setVoltage(0.f);
+			more(after);
+		};
+
+		// ---- the row
+		fresh();
+		{
+			bool eight = true;
+			for (int i = 0; i < 8; i++)
+				eight = eight && row[i]->linked && row[i]->lights[X::LINK_LIGHT].getBrightness() > 0.9f;
+			check(eight, "the first eight are joined to Hearm, and their lights say so");
+			check(!row[8]->linked && row[8]->lights[X::LINK_LIGHT].getBrightness() == 0.f, "a ninth is not, and is a voice on its own");
+			check(h->rowLength == 8, "Hearm hears eight");
+		}
+		// ---- in the mix, a sample behind
+		{
+			hum(row[0], 0.5f);
+			run(8);
+			keep = true;
+			mixed.clear();
+			heard.clear();
+			run(0);
+			press(row[0]);
+			more(9600);
+			keep = false;
+			bool same = true;
+			for (size_t i = 1; i < mixed.size() && same; i++)
+				same = near(mixed[i], heard[i - 1], 1e-5f);
+			check(peakOut[0] > 1.f, string::f("a hit on an expander is heard at its OUT (%.2f V)", peakOut[0]));
+			check(same && peakMix > 1.f, string::f("and in Hearm's mix, one sample later (%.2f V)", peakMix));
+			check(row[0]->outputs[X::TRIG_OUTPUT].getVoltage() == 0.f && row[0]->lights[X::HIT_LIGHT].getBrightness() > 0.f, "its TRIG output has pulsed and its light is lit");
+			// OUT plugged takes it out of the mix
+			fresh();
+			hum(row[0], 0.5f);
+			row[0]->outputs[X::VOICE_OUTPUT].channels = 1;
+			run(8);
+			press(row[0]);
+			more(4800);
+			check(peakOut[0] > 1.f && peakMix < 1e-4f, string::f("with a cable at OUT it is out of the mix (%.2f V, %.5f V)", peakOut[0], peakMix));
+			// the ninth plays, at its OUT only
+			fresh();
+			hum(row[8], 0.5f);
+			run(8);
+			press(row[8]);
+			more(4800);
+			check(peakOut[8] > 1.f && peakMix < 1e-4f, "the ninth plays at its OUT and is not in the mix");
+		}
+		// ---- the lane: with the same steps, ratchets, length and division as the kick's, it plays as the kick's lane does, a sample later
+		{
+			fresh();
+			h->params[Hearm::SWING_PARAM].setValue(0.6f);
+			uint32_t dice = 12345u;
+			auto draw = [&]() { dice = dice * 1664525u + 1013904223u; return dice >> 8; };
+			for (int p = 0; p < NUM_PATTERNS; p++)
+				for (int i = 0; i < NUM_STEPS; i++) {
+					const bool on = draw() % 3 != 0;
+					const int hits = 1 + (draw() % 4 == 0 ? (int) (draw() % 4) : 0);
+					h->seq.on[p][KICK][i] = on;
+					h->seq.hits[p][KICK][i] = (unsigned char) hits;
+					for (int k : {0, 7}) {
+						row[k]->lane.on[p][i] = on;
+						row[k]->lane.hits[p][i] = (unsigned char) hits;
+					}
+				}
+			h->seq.setLength(KICK, 7);
+			h->seq.setDivide(KICK, 2);
+			for (int k : {0, 7}) {
+				row[k]->lane.setLength(7);
+				row[k]->lane.setDivide(2);
+				hum(row[k], 0.1f);
+			}
+			h->params[Hearm::CHAIN_PARAM].setValue(1.f);
+			h->outputs[Hearm::TRIG_OUTPUT + KICK].channels = 1;
+			std::vector<int> kick, first, last;
+			bool wasKick = false, wasFirst = false, wasLast = false;
+			h->inputs[Hearm::CLOCK_INPUT].channels = 1;
+			for (int n = 0; n < 240 * 2400; n++) {
+				h->inputs[Hearm::CLOCK_INPUT].setVoltage(n % 2400 < 100 ? 10.f : 0.f);
+				tick();
+				const bool a = h->outputs[Hearm::TRIG_OUTPUT + KICK].getVoltage() > 5.f;
+				const bool b = row[0]->outputs[X::TRIG_OUTPUT].getVoltage() > 5.f, c = row[7]->outputs[X::TRIG_OUTPUT].getVoltage() > 5.f;
+				if (a && !wasKick) kick.push_back(n);
+				if (b && !wasFirst) first.push_back(n);
+				if (c && !wasLast) last.push_back(n);
+				wasKick = a;
+				wasFirst = b;
+				wasLast = c;
+			}
+			bool same = kick.size() == first.size() && kick.size() > 60;
+			int wrong = -1;
+			for (size_t i = 0; i < kick.size() && same; i++)
+				if (first[i] != kick[i] + 1) {
+					same = false;
+					wrong = (int) i;
+				}
+			check(same, string::f("the lane plays as a lane of Hearm's does, with swing, ratchets, a chain, a length and a division, one sample later (%d hits, %d%s)",
+			                      (int) kick.size(), (int) first.size(), wrong < 0 ? "" : string::f("; hit %d at %d against %d", wrong, first[wrong], kick[wrong]).c_str()));
+			check(first == last && !first.empty(), "the first expander and the eighth play on the same sample");
+			check(row[0]->shown == h->seq.shown() && row[0]->playing == h->seq.pattern, "it shows the pattern Hearm has on show");
+			// the lights
+			more(128);
+			const int at = row[0]->lane.laneStep;
+			bool lit = at >= 0;
+			if (row[0]->playing == row[0]->shown)
+				lit = lit && row[0]->lights[X::STEP_LIGHT + 2 * at + 1].getBrightness() > 0.f;
+			check(lit && at == h->seq.laneStep[KICK], "its step light follows Hearm's");
+			// MUTE
+			row[0]->inputs[X::MUTE_INPUT].channels = 1;
+			row[0]->inputs[X::MUTE_INPUT].setVoltage(10.f);
+			first.clear();
+			last.clear();
+			for (int n = 0; n < 16 * 2400; n++) {
+				h->inputs[Hearm::CLOCK_INPUT].setVoltage(n % 2400 < 100 ? 10.f : 0.f);
+				tick();
+				const bool b = row[0]->outputs[X::TRIG_OUTPUT].getVoltage() > 5.f, c = row[7]->outputs[X::TRIG_OUTPUT].getVoltage() > 5.f;
+				if (b && !wasFirst) first.push_back(n);
+				if (c && !wasLast) last.push_back(n);
+				wasFirst = b;
+				wasLast = c;
+			}
+			check(first.empty() && last.size() > 4, "MUTE leaves the lane's steps out");
+			run(0);
+			press(row[0]);
+			more(2400);
+			check(peakOut[0] > 1.f, "and the HIT button still plays");
+			// stopped: nothing plays; RESET: the lane starts again
+			row[0]->inputs[X::MUTE_INPUT].setVoltage(0.f);
+			h->params[Hearm::RUN_PARAM].setValue(0.f);
+			first.clear();
+			for (int n = 0; n < 8 * 2400; n++) {
+				h->inputs[Hearm::CLOCK_INPUT].setVoltage(n % 2400 < 100 ? 10.f : 0.f);
+				tick();
+				const bool b = row[0]->outputs[X::TRIG_OUTPUT].getVoltage() > 5.f;
+				if (b && !wasFirst) first.push_back(n);
+				wasFirst = b;
+			}
+			check(first.empty(), "with Hearm stopped the lane does not play");
+			h->params[Hearm::RUN_PARAM].setValue(1.f);
+			h->inputs[Hearm::RESET_INPUT].channels = 1;
+			h->inputs[Hearm::RESET_INPUT].setVoltage(10.f);
+			more(48);
+			h->inputs[Hearm::RESET_INPUT].setVoltage(0.f);
+			more(48);
+			check(row[0]->lane.laneStep == -1, "a reset at Hearm starts the lane again");
+			clockOnce(400);
+			check(row[0]->lane.laneStep == 0 && row[0]->playing == 0, "and the next clock is its first step, of the first pattern");
+		}
+		// ---- the buttons, and Hearm's menu
+		{
+			fresh();
+			h->seq.choose(2);
+			more(8);
+			row[1]->params[X::STEP_PARAM + 3].setValue(1.f);
+			more(4);
+			row[1]->params[X::STEP_PARAM + 3].setValue(0.f);
+			more(4);
+			check(row[1]->lane.on[2][3] && !row[1]->lane.on[0][3], "a step button sets the step of the pattern Hearm has on show");
+			check(!h->isEmpty(2) && h->seq.isEmpty(2) && h->isEmpty(1), "Hearm counts a pattern with steps only in an expander's lane as not empty");
+			check(h->nextEmpty(2) == 3 && h->nextEmpty(1) == 3, "and the next empty pattern passes over it");
+			more(128);
+			check(h->lights[Hearm::PATTERN_LIGHT + 2 * 2].getBrightness() > 0.f, "its pattern light is lit");
+			row[1]->lane.setHits(2, 3, 5);
+			row[6]->lane.toggle(2, 0);
+			h->seq.toggle(HAT, 6);
+			copyPattern(h, 2, 0);
+			check(row[1]->lane.on[0][3] && row[1]->lane.hitsAt(0, 3) == 5 && row[6]->lane.on[0][0] && h->seq.on[0][HAT][6],
+			      "Copy this pattern to copies the expanders' lanes with Hearm's");
+			plainPattern(h, 0);
+			check(row[1]->lane.on[0][3] && row[1]->lane.hitsAt(0, 3) == 1 && row[1]->lane.hitsAt(2, 3) == 5, "Take the ratchets off reaches them");
+			clearPattern(h, 2);
+			check(row[1]->lane.isEmpty(2) && row[6]->lane.isEmpty(2) && h->seq.isEmpty(2) && !row[1]->lane.isEmpty(0), "Clear this pattern clears them");
+			// the ninth's buttons do nothing
+			row[8]->params[X::STEP_PARAM + 3].setValue(1.f);
+			more(4);
+			row[8]->params[X::STEP_PARAM + 3].setValue(0.f);
+			more(4);
+			bool empty = true;
+			for (int p = 0; p < NUM_PATTERNS; p++)
+				empty = empty && row[8]->lane.isEmpty(p);
+			check(empty, "away from Hearm the step buttons do nothing");
+		}
+		// ---- REC
+		{
+			fresh();
+			h->params[Hearm::REC_PARAM].setValue(1.f);
+			clockOnce(2352); // three steps, 50 ms apart
+			clockOnce(2352);
+			clockOnce(200);  // just after the third
+			run(0);
+			press(row[2]);
+			more(600);
+			check(row[2]->lane.on[0][2] && peakOut[2] > 0.5f, "REC: a hit played just after a step is put on that step, and is heard");
+			more(1300);          // and now late in the step: nearer the next
+			press(row[2]);
+			check(row[2]->lane.on[0][3], "REC: a hit played late in a step is put on the next");
+			more(100); // the pulse of the hit itself is over
+			int hits = 0;
+			bool was = false;
+			for (int n = 0; n < 2400; n++) {
+				h->inputs[Hearm::CLOCK_INPUT].setVoltage(n >= 300 && n < 348 ? 10.f : 0.f);
+				tick();
+				const bool b = row[2]->outputs[X::TRIG_OUTPUT].getVoltage() > 5.f;
+				hits += b && !was;
+				was = b;
+			}
+			check(hits == 0, "and is not played again when that step comes a moment later");
+			h->params[Hearm::REC_PARAM].setValue(0.f);
+			more(8);
+			press(row[2]);
+			int set = 0;
+			for (int i = 0; i < NUM_STEPS; i++)
+				set += row[2]->lane.on[0][i];
+			check(set == 2, "with REC off a hit is not taken down");
+		}
+		// ---- SOLO
+		{
+			fresh();
+			hum(row[0], 0.5f);
+			hum(row[1], 0.5f);
+			row[1]->params[X::SOLO_PARAM].setValue(1.f);
+			run(8);
+			press(row[0]);
+			press(row[1]);
+			pressKick();
+			more(2400);
+			check(peakOut[0] == 0.f && peakOut[1] > 1.f && h->outputs[Hearm::VOICE_OUTPUT + KICK].getVoltage() == 0.f,
+			      "SOLO on an expander leaves the other expanders and Hearm's voices silent");
+			check(row[1]->lights[X::SOLO_LIGHT].getBrightness() == 1.f, "its SOLO light is lit");
+			row[1]->params[X::SOLO_PARAM].setValue(0.f);
+			h->params[Hearm::SOLO_PARAM + SNARE].setValue(1.f);
+			run(8);
+			press(row[0]);
+			more(2400);
+			check(peakOut[0] == 0.f, "SOLO on a voice of Hearm's silences the expanders");
+			h->params[Hearm::SOLO_PARAM + SNARE].setValue(0.f);
+			run(8);
+			press(row[0]);
+			more(2400);
+			check(peakOut[0] > 1.f, "with no solo on, it is heard again");
+			// the ninth has no part in it
+			row[8]->params[X::SOLO_PARAM].setValue(1.f);
+			run(8);
+			press(row[0]);
+			more(2400);
+			check(peakOut[0] > 1.f, "a solo on the ninth, which is on its own, silences nothing");
+		}
+		// ---- DUCK
+		{
+			fresh();
+			hum(row[0], 0.6f);
+			hum(row[1], 0.6f);
+			row[1]->outsideDuck = true;
+			h->params[Hearm::DUCK_PARAM].setValue(1.f);
+			h->params[Hearm::RECOVER_PARAM].setValue(1.f);
+			run(8);
+			press(row[0]);
+			press(row[1]);
+			more(2400);
+			const float open = peakOut[0];
+			pressKick();
+			run(2400);
+			check(peakOut[0] < 0.4f * open, string::f("DUCK: a kick pushes the expander's voice down (%.2f V from %.2f V)", peakOut[0], open));
+			check(peakOut[1] > 0.6f * open, string::f("and not one that stands outside the duck (%.2f V)", peakOut[1]));
+		}
+		// ---- SAG
+		{
+			fresh();
+			for (int i = 0; i < 4; i++) {
+				row[i]->setVoice(THUD);
+				row[i]->rest();
+			}
+			run(8);
+			press(row[0]);
+			more(4800);
+			const float full = peakOut[0];
+			check(h->sag.drawn > 0.f, "SAG: an expander's hit draws on Hearm's supply");
+			fresh();
+			for (int i = 0; i < 4; i++) {
+				row[i]->setVoice(THUD);
+				row[i]->rest();
+			}
+			h->params[Hearm::SAG_PARAM].setValue(1.f);
+			run(8);
+			for (int n = 0; n < 3; n++)
+				for (int i = 1; i < 4; i++)
+					press(row[i]);
+			more(48);
+			const float drawn = h->sag.drawn;
+			run(0);
+			press(row[0]);
+			more(4800);
+			check(drawn > 0.6f && h->sagShown > 0.3f, string::f("SAG: a run of hits empties it (%.2f)", drawn));
+			check(peakOut[0] < 0.75f * full, string::f("SAG: and the voice plays quieter (%.2f V from %.2f V)", peakOut[0], full));
+			more(128);
+			check(h->lights[Hearm::FAULT_LIGHT].getBrightness() > 0.f, "the FAULT light shows it");
+		}
+		// ---- MISFIRE and DROPOUT
+		{
+			fresh();
+			hum(row[0], 0.1f);
+			h->params[Hearm::MISFIRE_PARAM].setValue(1.f);
+			row[0]->inputs[X::TRIG_INPUT].channels = 1;
+			int onTime = 0, pulses = 0;
+			bool was = false;
+			for (int n = 0; n < 60; n++)
+				for (int i = 0; i < 4800; i++) {
+					row[0]->inputs[X::TRIG_INPUT].setVoltage(i < 100 ? 10.f : 0.f);
+					tick();
+					const bool b = row[0]->outputs[X::TRIG_OUTPUT].getVoltage() > 5.f;
+					if (b && !was) {
+						pulses++;
+						onTime += i < 4;
+					}
+					was = b;
+				}
+			check(pulses != 60 || onTime < 60, string::f("MISFIRE: with Hearm's knob at full, an expander's triggers go wrong (%d pulses for 60 triggers, %d on time)", pulses, onTime));
+			pulses = 0;
+			row[0]->inputs[X::TRIG_INPUT].setVoltage(0.f);
+			more(9600);
+			for (int n = 0; n < 20; n++) {
+				row[0]->params[X::HIT_PARAM].setValue(1.f);
+				for (int i = 0; i < 2400; i++) {
+					if (i == 100)
+						row[0]->params[X::HIT_PARAM].setValue(0.f);
+					tick();
+					const bool b = row[0]->outputs[X::TRIG_OUTPUT].getVoltage() > 5.f;
+					pulses += b && !was;
+					was = b;
+				}
+			}
+			check(pulses == 20, string::f("MISFIRE: the HIT button always plays true (%d of 20)", pulses));
+			fresh();
+			hum(row[0], 1.f);
+			row[0]->params[X::TUNE_PARAM].setValue(2.f);
+			h->params[Hearm::DROPOUT_PARAM].setValue(1.f);
+			run(8);
+			press(row[0]);
+			int silent = 0, loud = 0;
+			for (int i = 0; i < 96000; i++) {
+				tick();
+				const float v = row[0]->outputs[X::VOICE_OUTPUT].getVoltage();
+				silent += v == 0.f;
+				loud += std::fabs(v) > 0.2f;
+			}
+			check(silent > 2000 && loud > 2000, string::f("DROPOUT: its contact cuts out and comes back (%d samples silent, %d loud)", silent, loud));
+			// the ninth has neither
+			hum(row[8], 1.f);
+			row[8]->params[X::TUNE_PARAM].setValue(2.f);
+			press(row[8]);
+			silent = 0;
+			for (int i = 0; i < 48000; i++) {
+				tick();
+				silent += row[8]->outputs[X::VOICE_OUTPUT].getVoltage() == 0.f;
+			}
+			check(silent < 600, string::f("away from Hearm there are no faults (%d samples silent, which are the hum's own crossings)", silent));
+		}
+		// ---- the voices, each through the module
+		{
+			fresh();
+			bool all = true, named = true;
+			std::string quiet;
+			for (int k = 0; k < NUM_EXTRAS; k++) {
+				if (k == SAMPLE)
+					continue; // below, with a file
+				row[0]->setVoice(k);
+				row[0]->rest();
+				run(8);
+				press(row[0]);
+				more(4800);
+				if (peakOut[0] < 0.5f) {
+					all = false;
+					quiet += std::string(" ") + extraName(k);
+				}
+				named = named && row[0]->getParamQuantity(X::A_PARAM)->name == std::string(extraName(k)) + " " + string::lowercase(extraControl(k, 0));
+				more(96000);
+			}
+			check(all, "every voice is heard through the module" + (quiet.empty() ? std::string() : " (quiet:" + quiet + ")"));
+			check(named, "the knobs take the names of the voice's own controls");
+			check(finite, "every output so far has been finite");
+			// changing the voice keeps the knobs, and RUST follows the voice until it is chosen by hand
+			fresh();
+			check(row[0]->kind == STRUCK && row[0]->effect == RUSTS && near(row[0]->params[X::A_PARAM].getValue(), 0.7f, 1e-6f), "a new module is STRUCK, with RUST");
+			row[0]->params[X::B_PARAM].setValue(0.33f);
+			row[0]->setVoice(THUD);
+			check(near(row[0]->params[X::B_PARAM].getValue(), 0.33f, 1e-6f) && row[0]->effect == AGE, "changing the voice keeps the knobs; THUD's RUST knob is AGE");
+			check(row[0]->getParamQuantity(X::RUST_PARAM)->name == "Thud age", "and is named for it");
+			row[0]->setEffect(FLANGE, true);
+			row[0]->setVoice(GRIT);
+			check(row[0]->effect == FLANGE, "an effect chosen by hand stays when the voice changes");
+			row[0]->rest();
+			check(near(row[0]->params[X::A_PARAM].getValue(), extraRest(GRIT)[1], 1e-6f) && near(row[0]->params[X::DECAY_PARAM].getValue(), extraRest(GRIT)[0], 1e-6f),
+			      "the menu puts the knobs where the voice rests");
+			row[0]->setVoice(BOX);
+			row[0]->params[X::A_PARAM].setValue(0.4f);
+			check(row[0]->getParamQuantity(X::A_PARAM)->getDisplayValueString() == "Cowbell", "BOX's KIND knob says which sound it has chosen");
+			row[0]->setVoice(MOTOR);
+			row[0]->params[X::TUNE_PARAM].setValue(2.f);
+			check(near(row[0]->getParamQuantity(X::TUNE_PARAM)->getDisplayValue(), 400.f, 1.f), "MOTOR's TUNE knob reads in pulses a second, up to 400");
+		}
+		// ---- TUNE, MOD and CHOKE
+		{
+			fresh();
+			auto pitch = [&](X* x) {
+				run(8);
+				press(x);
+				int ups = 0;
+				float last = 0.f;
+				for (int i = 0; i < 24000; i++) {
+					tick();
+					const float v = x->outputs[X::VOICE_OUTPUT].getVoltage();
+					ups += last <= 0.f && v > 0.f;
+					last = v;
+				}
+				more(48000);
+				return ups * 2.f;
+			};
+			hum(row[0], 0.9f);
+			const float rest = pitch(row[0]);
+			row[0]->inputs[X::TUNE_INPUT].channels = 1;
+			row[0]->inputs[X::TUNE_INPUT].setVoltage(1.f);
+			const float up = pitch(row[0]);
+			row[0]->inputs[X::TUNE_INPUT].setVoltage(0.f);
+			row[0]->modTarget = X::TUNE_PARAM;
+			row[0]->inputs[X::MOD_INPUT].channels = 1;
+			row[0]->inputs[X::MOD_INPUT].setVoltage(5.f);
+			const float modded = pitch(row[0]);
+			check(near(rest, 50.f, 3.f) && near(up, 100.f, 5.f), string::f("the TUNE jack is 1 V/oct (%.0f Hz, %.0f Hz)", rest, up));
+			check(near(modded, 200.f, 10.f), string::f("MOD sent to TUNE: 5 V is half the knob's range, two octaves (%.0f Hz)", modded));
+			row[0]->modTarget = X::LEVEL_PARAM;
+			row[0]->params[X::LEVEL_PARAM].setValue(0.f);
+			row[0]->inputs[X::MOD_INPUT].setVoltage(8.f);
+			run(8);
+			press(row[0]);
+			more(2400);
+			check(peakOut[0] > 1.f, "MOD sent to LEVEL opens a voice whose LEVEL is at nothing");
+			row[0]->inputs[X::CHOKE_INPUT].channels = 1;
+			row[0]->inputs[X::CHOKE_INPUT].setVoltage(10.f);
+			more(480);
+			run(480);
+			check(peakOut[0] < 0.01f, "CHOKE shuts it within 10 ms");
+		}
+		// ---- DUST's bed sounds while Hearm runs
+		{
+			fresh();
+			for (int i : {0, 8}) {
+				row[i]->setVoice(DUST);
+				row[i]->rest();
+				row[i]->params[X::B_PARAM].setValue(0.8f);
+			}
+			run(48000);
+			const float running = peakOut[0], alone = peakOut[8];
+			h->params[Hearm::RUN_PARAM].setValue(0.f);
+			run(480);
+			run(48000);
+			check(running > 0.02f && peakOut[0] == 0.f, string::f("DUST's bed sounds while Hearm runs and not while it is stopped (%.3f V)", running));
+			check(alone > 0.02f && peakOut[8] > 0.02f, "on its own, the bed always sounds");
+		}
+		// ---- SAMPLE
+		{
+			fresh();
+			// a quarter of a second of 440 Hz, 16 bits, mono, 48 kHz
+			const std::string file = asset::user("hearmexpander-selftest.wav");
+			{
+				const int frames = 12000;
+				std::vector<uint8_t> bytes(44 + 2 * frames);
+				auto put32 = [&](int at, uint32_t v) { for (int i = 0; i < 4; i++) bytes[at + i] = (uint8_t) (v >> (8 * i)); };
+				auto put16 = [&](int at, uint16_t v) { bytes[at] = (uint8_t) v; bytes[at + 1] = (uint8_t) (v >> 8); };
+				std::memcpy(&bytes[0], "RIFF", 4);
+				put32(4, 36 + 2 * frames);
+				std::memcpy(&bytes[8], "WAVEfmt ", 8);
+				put32(16, 16);
+				put16(20, 1);
+				put16(22, 1);
+				put32(24, 48000);
+				put32(28, 96000);
+				put16(32, 2);
+				put16(34, 16);
+				std::memcpy(&bytes[36], "data", 4);
+				put32(40, 2 * frames);
+				for (int i = 0; i < frames; i++)
+					put16(44 + 2 * i, (uint16_t) (int16_t) (24000.f * std::sin(6.2831853f * 440.f * i / 48000.f)));
+				system::writeFile(file, bytes);
+			}
+			row[0]->setVoice(SAMPLE);
+			row[0]->rest();
+			run(8);
+			press(row[0]);
+			more(4800);
+			check(peakOut[0] == 0.f, "SAMPLE with no file is silent");
+			check(row[0]->load(file) && row[0]->held && row[0]->name == "hearmexpander-selftest.wav", "a WAV file loads");
+			run(8);
+			check(row[0]->sounding == row[0]->held && !row[0]->waiting, "and is handed to the audio thread");
+			press(row[0]);
+			int ups = 0;
+			float last = 0.f;
+			for (int i = 0; i < 9600; i++) {
+				tick();
+				const float v = row[0]->outputs[X::VOICE_OUTPUT].getVoltage();
+				ups += last <= 0.f && v > 0.f;
+				last = v;
+			}
+			check(peakOut[0] > 2.f && near(ups * 5.f, 440.f, 10.f), string::f("it plays, at its own pitch (%.2f V, %.0f Hz)", peakOut[0], ups * 5.f));
+			more(9600);
+			run(4800);
+			check(peakOut[0] == 0.f, "and stops at its end");
+			// saved with the patch, and found again
+			row[0]->lane.toggle(1, 5);
+			row[0]->lane.setHits(1, 5, 6);
+			row[0]->lane.setLength(5);
+			row[0]->lane.setDivide(3);
+			row[0]->modTarget = X::DECAY_PARAM;
+			row[0]->outsideDuck = true;
+			row[0]->setEffect(PHASE, true);
+			json_t* saved = row[0]->dataToJson();
+			APP->engine->resetModule(row[0]);
+			run(8);
+			check(row[0]->kind == STRUCK && !row[0]->held && row[0]->lane.isEmpty(1) && row[0]->lane.length == NUM_STEPS && !row[0]->outsideDuck,
+			      "Initialize puts the expander back as new, its lane empty and its sample out");
+			row[0]->dataFromJson(saved);
+			run(8);
+			check(row[0]->kind == SAMPLE && row[0]->effect == PHASE && row[0]->effectChosen && row[0]->modTarget == X::DECAY_PARAM && row[0]->outsideDuck,
+			      "the voice, its effect, MOD's knob and the duck's choice are saved with the patch");
+			check(row[0]->lane.on[1][5] && row[0]->lane.hitsAt(1, 5) == 6 && row[0]->lane.length == 5 && row[0]->lane.divide == 3,
+			      "and so is the lane: its steps, ratchets, length and division");
+			check(row[0]->held && row[0]->sounding == row[0]->held && row[0]->path == file, "and the sample is read again from where it was");
+			// the file gone
+			system::remove(file);
+			row[0]->dataFromJson(saved);
+			json_decref(saved);
+			run(8);
+			check(!row[0]->held && row[0]->missing && row[0]->path == file, "a file that has gone is said to be missing, and its place is kept");
+			press(row[0]);
+			more(2400);
+			check(peakOut[0] == 0.f, "and the voice is silent");
+		}
+		// ---- AGE on Hearm's own voices
+		{
+			fresh();
+			h->setEffect(KICK, AGE);
+			h->params[Hearm::RUST_PARAM + KICK].setValue(0.8f);
+			check(h->getParamQuantity(Hearm::RUST_PARAM + KICK)->name == "Kick age", "AGE can be chosen for a voice of Hearm's");
+			run(8);
+			pressKick();
+			more(9600);
+			check(peakMix > 1.f && finite, string::f("and the kick sounds through it (%.2f V)", peakMix));
+		}
+		// ---- Hearm bypassed
+		{
+			fresh();
+			hum(row[0], 0.5f);
+			APP->engine->bypassModule(h, true);
+			run(128);
+			bool none = true;
+			for (int i = 0; i < 8; i++)
+				none = none && !row[i]->linked;
+			check(none && row[0]->lights[X::LINK_LIGHT].getBrightness() == 0.f, "with Hearm bypassed the expanders are on their own");
+			press(row[0]);
+			more(2400);
+			check(peakOut[0] > 1.f, "and still play at their OUT");
+			APP->engine->bypassModule(h, false);
+			run(128);
+			check(row[0]->linked && row[7]->linked, "with Hearm back they are joined again");
+			// an expander bypassed is not heard, and the ones beyond it still are
+			hum(row[2], 0.5f);
+			APP->engine->bypassModule(row[1], true);
+			run(8);
+			press(row[2]);
+			more(2400);
+			check(row[2]->linked && peakMix > 1.f && h->rowLength == 7, "past a bypassed expander the row still reaches Hearm");
+			APP->engine->bypassModule(row[1], false);
+		}
+		// ---- the screen: a click is the next voice
+		{
+			fresh();
+			VoiceScreen* screen = NULL;
+			for (Widget* w : children)
+				if (VoiceScreen* s = dynamic_cast<VoiceScreen*>(w))
+					screen = s;
+			check(screen != NULL, "the panel has the voice's screen");
+			if (screen) {
+				ButtonEvent e;
+				e.action = GLFW_PRESS;
+				e.button = GLFW_MOUSE_BUTTON_LEFT;
+				screen->onButton(e);
+				check(m->kind == GRIT, "a click on it is the next voice");
+				for (int i = 0; i < NUM_EXTRAS - 1; i++)
+					screen->onButton(e);
+				check(m->kind == STRUCK, "and after the last comes the first");
+			}
+		}
+		check(finite, "every output was finite throughout");
+		fresh();
+		std::fprintf(log, "SELFTEST DONE: %d checks, %d failed\n", checks, failures);
+		std::fclose(log);
+	}
+#endif
+};
+
+Model* modelHearmExpander = createModel<HearmExpander, HearmExpanderWidget>("HearmExpander");
