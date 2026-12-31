@@ -253,8 +253,12 @@ void Player::reset() {
 	restart = true;
 	pingDir = 1;
 	current = -1; // nothing has played yet: the display shows no playhead until the next clock
-	for (int i = 0; i < MAX_STEPS; i++)
-		passes[i] = 0; // accumulators and every-Nth ratchets start again
+	for (int p = 0; p < MAX_PATTERNS; p++)
+		for (int i = 0; i < MAX_STEPS; i++)
+			passes[p][i] = 0; // accumulators and every-Nth ratchets start again
+	waiting = -1; // a pattern waiting its turn is forgotten
+	played = chainPlayed = 0;
+	ended = chainEnded = false;
 }
 
 void Player::stop() {
@@ -265,10 +269,15 @@ void Player::stop() {
 }
 
 int Player::nextStep(int length, int mode) {
-	if (length < 1)
-		length = 1;
 	if (length > MAX_STEPS)
 		length = MAX_STEPS;
+	return advance(current, length, mode);
+}
+
+// `current` here is the place handed in, which in a chain is not the member of that name.
+int Player::advance(int current, int length, int mode) {
+	if (length < 1)
+		length = 1;
 	if (restart || current < 0) {
 		pingDir = 1;
 		if (mode == MODE_REVERSE)
@@ -308,19 +317,110 @@ int Player::nextStep(int length, int mode) {
 	}
 }
 
+void Player::choose(int which, bool now) {
+	if (which < 0 || which >= MAX_PATTERNS)
+		return;
+	if (which == pattern)
+		waiting = -1; // choosing the one that is playing takes a wait back
+	else if (now || restart || current < 0) {
+		pattern = which;
+		waiting = -1;
+	}
+	else
+		waiting = which;
+}
+
+// Moves to the step the clock now plays, and says whether a pattern ended with the one before.
+//
+// Forward and reverse, a pattern ends where it comes round. Ping-pong, random
+// and random walk have no such place, so there a pattern is `length` steps
+// played, and a chain `last` times that.
+void Player::move(int length, int mode, bool chain, int last) {
+	if (length < 1)
+		length = 1;
+	if (length > MAX_STEPS)
+		length = MAX_STEPS;
+	if (last < 1)
+		last = 1;
+	if (last > MAX_PATTERNS)
+		last = MAX_PATTERNS;
+	if (pattern < 0 || pattern >= MAX_PATTERNS)
+		pattern = 0;
+	const bool fresh = restart || current < 0;
+	const bool byPlace = mode == MODE_FORWARD || mode == MODE_REVERSE;
+	ended = chainEnded = false;
+	if (chain) {
+		waiting = -1; // in a chain nothing waits: the patterns have their turns already
+		const int total = last * length;
+		const int at = fresh ? -1 : pattern * length + (current >= length ? length - 1 : current);
+		const int to = advance(at, total, mode);
+		if (fresh)
+			played = chainPlayed = 0;
+		else {
+			if (byPlace) {
+				chainEnded = mode == MODE_FORWARD ? to <= at : to >= at;
+				ended = chainEnded || to / length != at / length;
+			}
+			else {
+				chainEnded = chainPlayed >= total;
+				ended = chainEnded || played >= length;
+			}
+			if (ended)
+				played = 0;
+			if (chainEnded)
+				chainPlayed = 0;
+		}
+		pattern = to / length;
+		current = to % length;
+	}
+	else {
+		if (!fresh) {
+			if (mode == MODE_FORWARD)
+				ended = current >= length - 1;
+			else if (mode == MODE_REVERSE)
+				ended = current <= 0 || current >= length;
+			else
+				ended = played >= length;
+			chainEnded = ended;
+			if (ended) {
+				played = 0;
+				if (waiting >= 0 && waiting != pattern) {
+					pattern = waiting; // its turn: from its first step, as after a reset
+					restart = true;
+				}
+				waiting = -1;
+			}
+		}
+		else
+			played = 0;
+		chainPlayed = played;
+		current = nextStep(length, mode);
+	}
+	played++;
+	chainPlayed++;
+	restart = false;
+}
+
 void Player::clock(const Step* steps, int length, int mode, int scale, int root, float gateLength) {
+	move(length, mode, false, 1);
+	sound(steps[current], scale, root, gateLength);
+}
+
+void Player::clockPatterns(const Step (*patterns)[MAX_STEPS], int length, int mode, int scale, int root, float gateLength, bool chain, int last) {
+	move(length, mode, chain, last);
+	sound(patterns[pattern][current], scale, root, gateLength);
+}
+
+void Player::sound(const Step& st, int scale, int root, float gateLength) {
 	if (seenClock && sinceClock > 0.0005f && sinceClock < 10.f)
 		period = sinceClock;
 	seenClock = true;
 	sinceClock = 0.f;
 
-	current = nextStep(length, mode);
-	restart = false;
 	ratchetsLeft = 0; // a clock that comes early cuts the last step's ratchets short
-	const Step& st = steps[current];
-	int pass = passes[current]++; // counted whether or not the step sounds, so patterns keep their length
-	if (passes[current] >= 12252240)
-		passes[current] = 0; // divisible by every cycle length there can be (1 to 17), so nothing jumps
+	int pass = passes[pattern][current]++; // counted whether or not the step sounds, so patterns keep their length
+	if (passes[pattern][current] >= 12252240)
+		passes[pattern][current] = 0; // divisible by every cycle length there can be (1 to 17), so nothing jumps
 	bool plays = st.active && (st.prob >= 1.f || rng.uniform() < st.prob);
 	if (!plays) {
 		// A rest: a gate that was holding until this clock ends here.

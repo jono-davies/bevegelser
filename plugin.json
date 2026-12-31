@@ -62,6 +62,16 @@
       ]
     },
     {
+      "slug": "EndebyrdnesExpander",
+      "name": "Endebyrdnes Expander",
+      "manualUrl": "https://raskeld.com/modules/endebyrdnes.html#expander-eight-patterns",
+      "description": "Eight patterns for Endebyrdnes: chosen by button, by a voltage or by triggers, or chained into one sequence of up to 128 steps, with a trigger as each pattern ends. Place it touching the right-hand side of Endebyrdnes",
+      "tags": [
+        "Expander",
+        "Sequencer"
+      ]
+    },
+    {
       "slug": "Hearm",
       "name": "Hearm",
       "manualUrl": "https://raskeld.com/modules/hearm.html",

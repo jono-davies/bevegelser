@@ -8,6 +8,7 @@ void init(Plugin* p) {
 	p->addModel(modelMovementsExpander);
 	p->addModel(modelGuthan);
 	p->addModel(modelEndebyrdnes);
+	p->addModel(modelEndebyrdnesExpander);
 	p->addModel(modelHearm);
 	p->addModel(modelResonans);
 	p->addModel(modelBlandan);

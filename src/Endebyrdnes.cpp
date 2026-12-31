@@ -4,10 +4,35 @@
 // Endebyrdnes: a sixteen-step note sequencer drawn as a grid, one note per
 // step, with a lane underneath for each step's velocity, gate length and
 // probability. The sequencing itself is in src/seq (no Rack code there).
+//
+// It holds eight such patterns. Alone it plays one of them; the Endebyrdnes
+// Expander, further down this file, is the buttons and jacks that choose
+// among them and chain them.
 #include "plugin.hpp"
 #include "seq/Endebyrdnes.hpp"
 
 using namespace endeb;
+
+// What the expander sends Endebyrdnes, every sample.
+struct EndebControls {
+	uint32_t serial = 0;
+	int press = -1;          // a pattern's button was pressed this sample
+	bool prev = false, next = false; // a trigger came at PREV or NEXT this sample
+	bool chain = false;      // CHAIN is on
+	int last = MAX_PATTERNS; // LAST: how many patterns the chain has
+	bool cv = false;         // a cable is in PATTERN
+	int cvPattern = 0;       // and the pattern its voltage chooses
+};
+
+// And what Endebyrdnes sends back.
+struct EndebStatus {
+	uint32_t serial = 0;
+	int shown = 0, playing = 0, waiting = -1;
+	bool started = false;    // a step has played since the last reset
+	bool chain = false;
+	uint8_t filled = 0;      // a bit for each pattern that has notes in it
+	bool end = false, chainEnd = false; // a pattern, or the chain, ended on this sample
+};
 
 struct Endebyrdnes : Module {
 	enum ParamId { RUN_PARAM, STEPS_PARAM, GATE_PARAM, MODE_PARAM, ROOT_PARAM, SCALE_PARAM, RATE_PARAM, PARAMS_LEN };
@@ -16,8 +41,20 @@ struct Endebyrdnes : Module {
 	enum LightId { RUN_LIGHT, LIGHTS_LEN };
 	enum Lane { LANE_VEL, LANE_GATE, LANE_PROB, LANE_RATCHET, LANE_RATCHET_PROB, NUM_LANES };
 
-	Step steps[MAX_STEPS];
+	Step patterns[MAX_PATTERNS][MAX_STEPS];
+	int shown = 0;   // the pattern the grid shows and every edit goes into
+	int chosen = 0;  // the pattern chosen to play: the one playing, or the one waiting for it to end
+	bool takeNow = false; // a newly chosen pattern takes over at the next step, not at the end of the one playing
+	bool follow = false;  // the pattern on show follows the one playing
+	Step* view() { return patterns[shown]; }
 	Player player;
+	// the expander on the right, if there is one
+	EndebControls controls[2];
+	uint32_t seenControls = 0, statusSerial = 0;
+	bool chainOn = false;    // as last heard from the expander
+	int lastPlaying = 0;
+	int fillDivider = 0;
+	uint8_t filled = 0;
 	int viewOctave = 4; // the octave the grid shows: its bottom row is this C
 	int lane = LANE_VEL;
 	ClockScaler scaler;
@@ -62,6 +99,34 @@ struct Endebyrdnes : Module {
 		configOutput(TRIG_OUTPUT, "Trigger");
 		configOutput(VEL_OUTPUT, "Velocity (0 to 10 V)");
 		player.rng.seed(random::u32());
+		rightExpander.producerMessage = &controls[0];
+		rightExpander.consumerMessage = &controls[1];
+	}
+
+	// An expander touching the right side, and not bypassed.
+	Module* expander() {
+		Module* e = rightExpander.module;
+		return e && e->model == modelEndebyrdnesExpander && !e->isBypassed() ? e : NULL;
+	}
+	bool isEmpty(int p) const {
+		for (const Step& s : patterns[p])
+			if (s.active)
+				return false;
+		return true;
+	}
+	// The pattern to show and to play, as a press of its button.
+	void choosePattern(int p) { shown = chosen = clamp(p, 0, MAX_PATTERNS - 1); }
+	void copyPattern(int from, int to) {
+		if (from == to)
+			return;
+		for (int i = 0; i < MAX_STEPS; i++)
+			patterns[to][i] = patterns[from][i];
+	}
+	void clearPattern(int p) {
+		for (Step& s : patterns[p]) {
+			s.active = false;
+			s.accCount = 0;
+		}
 	}
 
 	int length() { return clamp((int) std::round(params[STEPS_PARAM].getValue() + inputs[STEPS_INPUT].getVoltage() * 1.5f), 1, MAX_STEPS); }
@@ -75,14 +140,9 @@ struct Endebyrdnes : Module {
 	int root() { return clamp((int) std::round(params[ROOT_PARAM].getValue()), 0, 11); }
 	int scale() { return clamp((int) std::round(params[SCALE_PARAM].getValue()), 0, NUM_SCALES - 1); }
 
-	void clearSequence() {
-		for (Step& s : steps) {
-			s.active = false;
-			s.accCount = 0;
-		}
-	}
+	void clearSequence() { clearPattern(shown); }
 	void resetStepProperties() {
-		for (Step& s : steps) {
+		for (Step& s : patterns[shown]) {
 			Step fresh;
 			s.vel = fresh.vel;
 			s.gate = fresh.gate;
@@ -94,8 +154,13 @@ struct Endebyrdnes : Module {
 	}
 
 	void onReset() override {
-		for (Step& s : steps)
-			s = Step();
+		for (auto& pattern : patterns)
+			for (Step& s : pattern)
+				s = Step();
+		shown = chosen = 0;
+		takeNow = follow = false;
+		chainOn = false;
+		lastPlaying = 0;
 		viewOctave = 4;
 		lane = LANE_VEL;
 		player = Player();
@@ -105,8 +170,8 @@ struct Endebyrdnes : Module {
 	}
 
 	void onRandomize() override {
-		// A pattern inside the octave on show, in the scale, most steps playing.
-		for (Step& s : steps) {
+		// A pattern inside the octave on show, in the scale, most steps playing. It goes into the pattern on show.
+		for (Step& s : patterns[shown]) {
 			s.active = random::uniform() < 0.7f;
 			s.note = scaleNoteAt((int) (random::uniform() * GRID_ROWS) % GRID_ROWS, viewOctave, scale(), root());
 			s.vel = 0.4f + 0.6f * random::uniform();
@@ -121,8 +186,9 @@ struct Endebyrdnes : Module {
 
 	// Changing the scale or root moves every note onto it, for good.
 	void snapAll() {
-		for (Step& s : steps)
-			snapStep(s, scale(), root());
+		for (auto& pattern : patterns)
+			for (Step& s : pattern)
+				snapStep(s, scale(), root());
 	}
 
 	void process(const ProcessArgs& args) override {
@@ -159,6 +225,26 @@ struct Endebyrdnes : Module {
 			}
 		}
 		bool running = isRunning();
+		// The expander's buttons, knob and jacks, a sample old. A message is acted on once.
+		Module* exp = expander();
+		bool chain = false, cv = false;
+		int last = MAX_PATTERNS, cvPattern = 0;
+		if (exp) {
+			const EndebControls* c = (const EndebControls*) rightExpander.consumerMessage;
+			chain = c->chain;
+			last = clamp(c->last, 2, MAX_PATTERNS);
+			cv = c->cv && !chain;
+			cvPattern = clamp(c->cvPattern, 0, MAX_PATTERNS - 1);
+			if (c->serial != seenControls) {
+				seenControls = c->serial;
+				if (c->press >= 0)
+					choosePattern(c->press);
+				// PREV and NEXT are a press of the button before or after; a cable at PATTERN, or the chain, decides instead
+				if (!chain && !cv && c->next != c->prev)
+					choosePattern((chosen + (c->next ? 1 : MAX_PATTERNS - 1)) % MAX_PATTERNS);
+			}
+		}
+		chainOn = chain;
 		// The clock, divided or multiplied, is what steps the sequence. It is
 		// followed while stopped too, so a restart falls in with it.
 		bool step = scaler.process(args.sampleTime);
@@ -175,6 +261,8 @@ struct Endebyrdnes : Module {
 			bool recent = sinceStep < 1e-3f; // a step within the last millisecond belongs after the reset
 			player.reset();
 			scaler.reset();
+			if (exp)
+				chosen = 0; // with the expander, back to the first pattern
 			if (recent)
 				step = scaler.begin(rate()) || step;
 		}
@@ -182,12 +270,47 @@ struct Endebyrdnes : Module {
 			sinceStep = 0.f;
 			stepDropped = !running;
 		}
-		if (running && step)
-			player.clock(steps, length(), mode(), scale(), root(), gateLength());
+		// Out of a chain, the pattern chosen waits for the one playing to end,
+		// unless the menu says otherwise or nothing is playing.
+		if (!chain)
+			player.choose(cv ? cvPattern : chosen, takeNow || !running || isWaiting());
+		bool ended = false, chainEnded = false;
+		if (running && step) {
+			player.clockPatterns(patterns, length(), mode(), scale(), root(), gateLength(), chain, last);
+			ended = player.ended;
+			chainEnded = player.chainEnded;
+		}
 		if (!running && wasRunning)
 			player.stop();
 		wasRunning = running;
 		player.process(args.sampleTime);
+		if (player.pattern != lastPlaying) {
+			lastPlaying = player.pattern;
+			if (follow)
+				shown = player.pattern;
+		}
+		if (++fillDivider >= 64) {
+			fillDivider = 0;
+			uint8_t f = 0;
+			for (int p = 0; p < MAX_PATTERNS; p++)
+				if (!isEmpty(p))
+					f |= (uint8_t) (1 << p);
+			filled = f;
+		}
+		if (exp) {
+			if (EndebStatus* st = (EndebStatus*) exp->leftExpander.producerMessage) {
+				st->serial = ++statusSerial;
+				st->shown = shown;
+				st->playing = player.pattern;
+				st->waiting = chain ? -1 : player.waiting;
+				st->started = player.current >= 0;
+				st->chain = chain;
+				st->filled = filled;
+				st->end = ended;
+				st->chainEnd = chainEnded;
+				exp->leftExpander.requestMessageFlip();
+			}
+		}
 
 		outputs[PITCH_OUTPUT].setVoltage(player.pitch);
 		outputs[GATE_OUTPUT].setVoltage(player.gate ? 10.f : 0.f);
@@ -196,26 +319,73 @@ struct Endebyrdnes : Module {
 		lights[RUN_LIGHT].setBrightness(running ? (isWaiting() ? 0.25f : 1.f) : 0.f); // dim while its clock is stopped
 	}
 
+	static json_t* stepToJson(const Step& s) {
+		json_t* j = json_object();
+		json_object_set_new(j, "active", json_boolean(s.active));
+		json_object_set_new(j, "note", json_integer(s.note));
+		json_object_set_new(j, "vel", json_real(s.vel));
+		json_object_set_new(j, "gate", json_real(s.gate));
+		json_object_set_new(j, "prob", json_real(s.prob));
+		json_object_set_new(j, "ratchet", json_integer(s.ratchet));
+		json_object_set_new(j, "ratchetProb", json_real(s.ratchetProb));
+		json_object_set_new(j, "ratchetEvery", json_integer(s.ratchetEvery));
+		json_t* acc = json_array();
+		for (int k = 0; k < s.accCount && k < MAX_ACC; k++)
+			json_array_append_new(acc, json_integer(s.acc[k]));
+		json_object_set_new(j, "acc", acc);
+		return j;
+	}
+	static Step stepFromJson(json_t* j) {
+		Step s;
+		s.active = json_is_true(json_object_get(j, "active"));
+		json_t* v = json_object_get(j, "note");
+		if (json_is_integer(v))
+			s.note = clamp((int) json_integer_value(v), 0, MAX_NOTE);
+		if ((v = json_object_get(j, "vel")) && json_is_number(v))
+			s.vel = clamp((float) json_number_value(v), 0.f, 1.f);
+		if ((v = json_object_get(j, "gate")) && json_is_number(v))
+			s.gate = clamp((float) json_number_value(v), 0.f, 1.f);
+		if ((v = json_object_get(j, "prob")) && json_is_number(v))
+			s.prob = clamp((float) json_number_value(v), 0.f, 1.f);
+		if ((v = json_object_get(j, "ratchet")) && json_is_integer(v))
+			s.ratchet = clamp((int) json_integer_value(v), 1, MAX_RATCHET);
+		if ((v = json_object_get(j, "ratchetProb")) && json_is_number(v))
+			s.ratchetProb = clamp((float) json_number_value(v), 0.f, 1.f);
+		if ((v = json_object_get(j, "ratchetEvery")) && json_is_integer(v))
+			s.ratchetEvery = clamp((int) json_integer_value(v), 1, MAX_EVERY);
+		if ((v = json_object_get(j, "acc")) && json_is_array(v))
+			for (size_t k = 0; k < json_array_size(v); k++) {
+				json_t* n = json_array_get(v, k);
+				if (json_is_integer(n))
+					toggleAcc(s, clamp((int) json_integer_value(n), 0, MAX_NOTE));
+			}
+		return s;
+	}
+	static json_t* patternToJson(const Step* steps) {
+		json_t* arr = json_array();
+		for (int i = 0; i < MAX_STEPS; i++)
+			json_array_append_new(arr, stepToJson(steps[i]));
+		return arr;
+	}
+	static void patternFromJson(json_t* arr, Step* steps) {
+		for (int i = 0; i < MAX_STEPS; i++)
+			steps[i] = i < (int) json_array_size(arr) ? stepFromJson(json_array_get(arr, i)) : Step();
+	}
+
 	json_t* dataToJson() override {
 		json_t* root = json_object();
-		json_t* arr = json_array();
-		for (const Step& s : steps) {
-			json_t* j = json_object();
-			json_object_set_new(j, "active", json_boolean(s.active));
-			json_object_set_new(j, "note", json_integer(s.note));
-			json_object_set_new(j, "vel", json_real(s.vel));
-			json_object_set_new(j, "gate", json_real(s.gate));
-			json_object_set_new(j, "prob", json_real(s.prob));
-			json_object_set_new(j, "ratchet", json_integer(s.ratchet));
-			json_object_set_new(j, "ratchetProb", json_real(s.ratchetProb));
-			json_object_set_new(j, "ratchetEvery", json_integer(s.ratchetEvery));
-			json_t* acc = json_array();
-			for (int k = 0; k < s.accCount && k < MAX_ACC; k++)
-				json_array_append_new(acc, json_integer(s.acc[k]));
-			json_object_set_new(j, "acc", acc);
-			json_array_append_new(arr, j);
-		}
-		json_object_set_new(root, "steps", arr);
+		json_t* all = json_array();
+		for (int p = 0; p < MAX_PATTERNS; p++)
+			json_array_append_new(all, patternToJson(patterns[p]));
+		json_object_set_new(root, "patterns", all);
+		// the first pattern again, where a build from before there were eight looks for it
+		json_object_set_new(root, "steps", patternToJson(patterns[0]));
+		json_object_set_new(root, "shown", json_integer(shown));
+		json_object_set_new(root, "chosen", json_integer(chosen));
+		json_object_set_new(root, "playing", json_integer(player.pattern));
+		json_object_set_new(root, "played", json_integer(player.played));
+		json_object_set_new(root, "takeNow", json_boolean(takeNow));
+		json_object_set_new(root, "follow", json_boolean(follow));
 		json_object_set_new(root, "viewOctave", json_integer(viewOctave));
 		json_object_set_new(root, "lane", json_integer(lane));
 		json_object_set_new(root, "runMode", json_integer(runMode));
@@ -225,39 +395,45 @@ struct Endebyrdnes : Module {
 	}
 
 	void dataFromJson(json_t* root) override {
+		json_t* all = json_object_get(root, "patterns");
 		json_t* arr = json_object_get(root, "steps");
-		if (json_is_array(arr)) {
-			for (int i = 0; i < MAX_STEPS && i < (int) json_array_size(arr); i++) {
-				json_t* j = json_array_get(arr, i);
-				Step s;
-				s.active = json_is_true(json_object_get(j, "active"));
-				json_t* v = json_object_get(j, "note");
-				if (json_is_integer(v))
-					s.note = clamp((int) json_integer_value(v), 0, MAX_NOTE);
-				if ((v = json_object_get(j, "vel")) && json_is_number(v))
-					s.vel = clamp((float) json_number_value(v), 0.f, 1.f);
-				if ((v = json_object_get(j, "gate")) && json_is_number(v))
-					s.gate = clamp((float) json_number_value(v), 0.f, 1.f);
-				if ((v = json_object_get(j, "prob")) && json_is_number(v))
-					s.prob = clamp((float) json_number_value(v), 0.f, 1.f);
-				if ((v = json_object_get(j, "ratchet")) && json_is_integer(v))
-					s.ratchet = clamp((int) json_integer_value(v), 1, MAX_RATCHET);
-				if ((v = json_object_get(j, "ratchetProb")) && json_is_number(v))
-					s.ratchetProb = clamp((float) json_number_value(v), 0.f, 1.f);
-				if ((v = json_object_get(j, "ratchetEvery")) && json_is_integer(v))
-					s.ratchetEvery = clamp((int) json_integer_value(v), 1, MAX_EVERY);
-				if ((v = json_object_get(j, "acc")) && json_is_array(v))
-					for (size_t k = 0; k < json_array_size(v); k++) {
-						json_t* n = json_array_get(v, k);
-						if (json_is_integer(n))
-							toggleAcc(s, clamp((int) json_integer_value(n), 0, MAX_NOTE));
-					}
-				steps[i] = s;
+		if (json_is_array(all)) {
+			for (int p = 0; p < MAX_PATTERNS; p++) {
+				json_t* one = json_array_get(all, p);
+				if (json_is_array(one))
+					patternFromJson(one, patterns[p]);
+				else
+					for (Step& s : patterns[p])
+						s = Step();
 			}
+		}
+		else if (json_is_array(arr)) {
+			// from before there were eight: its sequence is the first pattern, and the rest are empty
+			patternFromJson(arr, patterns[0]);
+			for (int p = 1; p < MAX_PATTERNS; p++)
+				for (Step& s : patterns[p])
+					s = Step();
+			shown = chosen = 0;
+			player.pattern = 0;
+			player.waiting = -1;
 		}
 		json_t* v = json_object_get(root, "viewOctave");
 		if (json_is_integer(v))
 			viewOctave = clamp((int) json_integer_value(v), MIN_OCTAVE, MAX_OCTAVE);
+		if ((v = json_object_get(root, "shown")) && json_is_integer(v))
+			shown = clamp((int) json_integer_value(v), 0, MAX_PATTERNS - 1);
+		if ((v = json_object_get(root, "chosen")) && json_is_integer(v))
+			chosen = clamp((int) json_integer_value(v), 0, MAX_PATTERNS - 1);
+		if ((v = json_object_get(root, "playing")) && json_is_integer(v)) {
+			player.pattern = clamp((int) json_integer_value(v), 0, MAX_PATTERNS - 1);
+			lastPlaying = player.pattern;
+		}
+		if ((v = json_object_get(root, "played")) && json_is_integer(v))
+			player.played = clamp((int) json_integer_value(v), 0, MAX_STEPS);
+		if ((v = json_object_get(root, "takeNow")))
+			takeNow = json_is_true(v);
+		if ((v = json_object_get(root, "follow")))
+			follow = json_is_true(v);
 		if ((v = json_object_get(root, "runMode")) && json_is_integer(v))
 			runMode = clamp((int) json_integer_value(v), 0, 3);
 		if ((v = json_object_get(root, "lane")) && json_is_integer(v))
@@ -387,7 +563,7 @@ struct StepQuantity : Quantity {
 	int step = 0;
 	int field = 0; // 0 velocity, 1 gate, 2 probability, 3 ratchet probability
 	float& ref() {
-		Step& s = module->steps[step];
+		Step& s = module->view()[step];
 		return field == 1 ? s.gate : (field == 2 ? s.prob : (field == 3 ? s.ratchetProb : s.vel));
 	}
 	void setValue(float v) override { ref() = clamp(v, 0.f, 1.f); }
@@ -439,21 +615,21 @@ void openStepMenu(Endebyrdnes* module, int step) {
 	for (int i = 2; i <= MAX_RATCHET; i++)
 		hits.push_back(string::f("%d in the step", i));
 	menu->addChild(createIndexSubmenuItem("Ratchet", hits,
-		[=]() { return (size_t) (module->steps[step].ratchet - 1); },
-		[=](size_t i) { module->steps[step].ratchet = clamp((int) i + 1, 1, MAX_RATCHET); }));
+		[=]() { return (size_t) (module->view()[step].ratchet - 1); },
+		[=](size_t i) { module->view()[step].ratchet = clamp((int) i + 1, 1, MAX_RATCHET); }));
 	static const int everies[] = {1, 2, 3, 4, 6, 8, 12, 16};
-	menu->addChild(createSubmenuItem("Ratchet on", module->steps[step].ratchetEvery <= 1 ? "every pass" : string::f("every %d passes", module->steps[step].ratchetEvery), [=](ui::Menu* sub) {
+	menu->addChild(createSubmenuItem("Ratchet on", module->view()[step].ratchetEvery <= 1 ? "every pass" : string::f("every %d passes", module->view()[step].ratchetEvery), [=](ui::Menu* sub) {
 		for (int n : everies)
 			sub->addChild(createCheckMenuItem(n == 1 ? "Every pass" : string::f("Every %d passes (the last of each %d)", n, n), "",
-				[=]() { return module->steps[step].ratchetEvery == n; },
-				[=]() { module->steps[step].ratchetEvery = n; }));
+				[=]() { return module->view()[step].ratchetEvery == n; },
+				[=]() { module->view()[step].ratchetEvery = n; }));
 	}));
 	menu->addChild(new StepSlider(module, step, 3));
 	for (int field = 0; field < 3; field++)
 		menu->addChild(new StepSlider(module, step, field));
 	menu->addChild(new MenuSeparator);
 	menu->addChild(createMenuItem("Reset this step's settings", "", [=]() {
-		Step fresh, &s = module->steps[step];
+		Step fresh, &s = module->view()[step];
 		s.vel = fresh.vel;
 		s.gate = fresh.gate;
 		s.prob = fresh.prob;
@@ -461,11 +637,11 @@ void openStepMenu(Endebyrdnes* module, int step) {
 		s.ratchetProb = fresh.ratchetProb;
 		s.ratchetEvery = fresh.ratchetEvery;
 	}));
-	menu->addChild(createMenuItem("Clear accumulator notes", string::f("%d", module->steps[step].accCount), [=]() { module->steps[step].accCount = 0; }, module->steps[step].accCount == 0));
+	menu->addChild(createMenuItem("Clear accumulator notes", string::f("%d", module->view()[step].accCount), [=]() { module->view()[step].accCount = 0; }, module->view()[step].accCount == 0));
 	menu->addChild(createMenuItem("Remove note", "", [=]() {
-		module->steps[step].active = false;
-		module->steps[step].accCount = 0;
-	}, !module->steps[step].active));
+		module->view()[step].active = false;
+		module->view()[step].accCount = 0;
+	}, !module->view()[step].active));
 }
 
 struct GridDisplay : DragSurface {
@@ -478,7 +654,7 @@ struct GridDisplay : DragSurface {
 		return scaleNoteAt(11 - row, module->viewOctave, module->scale(), module->root()); // rows are the scale's notes
 	}
 	void press(Vec pos, int button) override {
-		Step& s = module->steps[column(pos)];
+		Step& s = module->view()[column(pos)];
 		// a square outside the scale stands for the nearest note in it
 		int note = snapToScale(noteAt(pos), module->scale(), module->root());
 		if (button == GLFW_MOUSE_BUTTON_RIGHT) {
@@ -506,7 +682,7 @@ struct GridDisplay : DragSurface {
 	void drag(Vec pos) override {
 		if (pos.x < 0.f || pos.x >= box.size.x)
 			return;
-		Step& s = module->steps[column(pos)];
+		Step& s = module->view()[column(pos)];
 		if (erasing) {
 			s.active = false;
 			s.accCount = 0;
@@ -529,7 +705,7 @@ struct GridDisplay : DragSurface {
 			scale = module->scale();
 			root = module->root();
 			octave = module->viewOctave;
-			playing = module->player.current;
+			playing = module->player.pattern == module->shown ? module->player.current : -1; // the playhead, when this pattern is the one playing
 			running = module->isRunning();
 		}
 		nvgSave(vg);
@@ -586,11 +762,11 @@ struct GridDisplay : DragSurface {
 			int hits = 1;
 			float chance = 1.f; // of the ratchet happening
 			if (module) {
-				active = module->steps[c].active;
-				note = module->steps[c].note;
-				prob = module->steps[c].prob;
-				hits = clamp(module->steps[c].ratchet, 1, MAX_RATCHET);
-				chance = module->steps[c].ratchetProb;
+				active = module->view()[c].active;
+				note = module->view()[c].note;
+				prob = module->view()[c].prob;
+				hits = clamp(module->view()[c].ratchet, 1, MAX_RATCHET);
+				chance = module->view()[c].ratchetProb;
 			}
 			else {
 				active = DEMO_NOTES[c] >= 0;
@@ -610,9 +786,9 @@ struct GridDisplay : DragSurface {
 					toggleAcc(demo, 51);
 					toggleAcc(demo, 55);
 				}
-				const Step& st = module ? module->steps[c] : demo;
+				const Step& st = module ? module->view()[c] : demo;
 				int n = 1 + clamp(st.accCount, 0, MAX_ACC);
-				int passes = module ? module->player.passes[c] : 0;
+				int passes = module ? module->player.passes[module->shown][c] : 0;
 				int played = ((passes - 1) % n + n) % n, next = passes % n;
 				bool sounding = c == playing && running;
 				playedOwn = played == 0;
@@ -681,6 +857,35 @@ struct GridDisplay : DragSurface {
 			nvgFillColor(vg, nvgRGBA(0, 0, 0, 0x90));
 			nvgFill(vg);
 		}
+		// Which pattern this is, in the top corner, and which is playing when that is
+		// another. Not said while the first pattern is the only one in use.
+		if (module && (module->expander() || module->shown != 0 || module->player.pattern != 0 || (module->filled & 0xfe))) {
+			int font = fontHandle();
+			if (font >= 0) {
+				nvgFontFaceId(vg, font);
+				nvgFontSize(vg, 6.4f);
+				nvgTextLetterSpacing(vg, 1.5f);
+				nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_TOP);
+				float x = box.size.x - 5.f;
+				const int at = module->player.pattern;
+				std::string text = string::f("PLAYING %d", at + 1), name = string::f("PATTERN %d", module->shown + 1);
+				float bounds[4];
+				// a dark backing, so that it reads over notes in the top row
+				nvgTextBounds(vg, x, 5.f, (at != module->shown ? name + "  " + text : name).c_str(), NULL, bounds);
+				nvgBeginPath(vg);
+				nvgRect(vg, bounds[0] - 5.f, 0.f, box.size.x - bounds[0] + 5.f, ROW_H);
+				nvgFillColor(vg, nvgRGBA(0, 0, 0, 0xb0));
+				nvgFill(vg);
+				if (at != module->shown) {
+					nvgTextBounds(vg, x, 5.f, text.c_str(), NULL, bounds);
+					nvgFillColor(vg, BLOOD);
+					nvgText(vg, x, 5.f, text.c_str(), NULL);
+					x = bounds[0] - 8.f;
+				}
+				nvgFillColor(vg, BONE);
+				nvgText(vg, x, 5.f, name.c_str(), NULL);
+			}
+		}
 		nvgResetScissor(vg);
 		nvgRestore(vg);
 	}
@@ -698,7 +903,7 @@ struct LaneDisplay : DragSurface {
 	void set(Vec pos) {
 		if (pos.x < 0.f || pos.x >= box.size.x)
 			return;
-		Step& s = module->steps[clamp((int) (pos.x / COL_W), 0, MAX_STEPS - 1)];
+		Step& s = module->view()[clamp((int) (pos.x / COL_W), 0, MAX_STEPS - 1)];
 		float v = clamp(1.f - (pos.y - 2.f) / (box.size.y - 4.f), 0.f, 1.f);
 		if (ratchets()) {
 			s.ratchet = clamp((int) std::ceil(v * MAX_RATCHET), 1, MAX_RATCHET);
@@ -709,7 +914,7 @@ struct LaneDisplay : DragSurface {
 	void press(Vec pos, int button) override {
 		if (button == GLFW_MOUSE_BUTTON_RIGHT) {
 			// back to what a fresh step has
-			Step& s = module->steps[clamp((int) (pos.x / COL_W), 0, MAX_STEPS - 1)];
+			Step& s = module->view()[clamp((int) (pos.x / COL_W), 0, MAX_STEPS - 1)];
 			Step fresh;
 			if (ratchets())
 				s.ratchet = fresh.ratchet;
@@ -726,7 +931,7 @@ struct LaneDisplay : DragSurface {
 			return;
 		NVGcontext* vg = args.vg;
 		int length = module ? module->length() : MAX_STEPS;
-		int playing = module ? module->player.current : -1;
+		int playing = module && module->player.pattern == module->shown ? module->player.current : -1;
 		bool running = !module || module->isRunning();
 		for (int c = 0; c < MAX_STEPS; c++) {
 			float v = 0.8f;
@@ -734,10 +939,10 @@ struct LaneDisplay : DragSurface {
 			int hits = 0; // above 0 on the ratchet lane: that many blocks
 			if (module) {
 				if (ratchets())
-					hits = clamp(module->steps[c].ratchet, 1, MAX_RATCHET);
+					hits = clamp(module->view()[c].ratchet, 1, MAX_RATCHET);
 				else
-					v = value(module->steps[c]);
-				active = module->steps[c].active;
+					v = value(module->view()[c]);
+				active = module->view()[c].active;
 			}
 			else {
 				active = DEMO_NOTES[c] >= 0;
@@ -755,7 +960,7 @@ struct LaneDisplay : DragSurface {
 			nvgBeginPath(vg);
 			if (hits > 0) {
 				float each = full / MAX_RATCHET;
-				float chance = module->steps[c].ratchetProb;
+				float chance = module->view()[c].ratchetProb;
 				if (hits > 1 && chance < 1.f && c < length) {
 					// the blocks that are only a chance, in the same red as on the grid
 					for (int k = 1; k < hits; k++)
@@ -1092,11 +1297,11 @@ struct EndebyrdnesWidget : ModuleWidget {
 		};
 		m->onReset();
 		for (int i = 0; i < 4; i++) {
-			m->steps[i].active = i != 2;
-			m->steps[i].note = NOTE_C4 + 12 * i / 2 + (i == 1 ? 1 : 0); // C4, F#4+... step 2 is C#-ish
+			m->view()[i].active = i != 2;
+			m->view()[i].note = NOTE_C4 + 12 * i / 2 + (i == 1 ? 1 : 0); // C4, F#4+... step 2 is C#-ish
 		}
-		m->steps[1].note = NOTE_C4 + 1; // C#4: pulled to C in C major
-		m->steps[3].note = NOTE_C4 + 12;
+		m->view()[1].note = NOTE_C4 + 1; // C#4: pulled to C in C major
+		m->view()[3].note = NOTE_C4 + 12;
 		m->params[Endebyrdnes::STEPS_PARAM].setValue(4.f);
 		m->params[Endebyrdnes::SCALE_PARAM].setValue(SCALE_MAJOR);
 		m->params[Endebyrdnes::GATE_PARAM].setValue(0.5f);
@@ -1150,23 +1355,23 @@ struct EndebyrdnesWidget : ModuleWidget {
 		m->onReset();
 		m->fromJson(saved);
 		json_decref(saved);
-		check(m->steps[3].active && m->steps[3].note == NOTE_C4 + 12 && !m->steps[2].active && m->length() == 4, "saved and loaded, the pattern comes back");
-		check(m->steps[1].note == NOTE_C4, "choosing a scale moved the C#4 on the grid to C4 for good");
+		check(m->view()[3].active && m->view()[3].note == NOTE_C4 + 12 && !m->view()[2].active && m->length() == 4, "saved and loaded, the pattern comes back");
+		check(m->view()[1].note == NOTE_C4, "choosing a scale moved the C#4 on the grid to C4 for good");
 		m->params[Endebyrdnes::SCALE_PARAM].setValue(SCALE_CHROMATIC);
 		m->process(args);
-		check(m->steps[1].note == NOTE_C4, "and going back to chromatic does not move it back");
-		m->steps[1].note = NOTE_C4 + 2;
-		toggleAcc(m->steps[1], NOTE_C4 + 6);
+		check(m->view()[1].note == NOTE_C4, "and going back to chromatic does not move it back");
+		m->view()[1].note = NOTE_C4 + 2;
+		toggleAcc(m->view()[1], NOTE_C4 + 6);
 		m->params[Endebyrdnes::ROOT_PARAM].setValue(1.f);
 		m->params[Endebyrdnes::SCALE_PARAM].setValue(SCALE_MAJOR);
 		m->process(args);
-		check(m->steps[1].note == NOTE_C4 + 1 && m->steps[1].acc[0] == NOTE_C4 + 6, "a change of root moves notes too: D to C# in C# major, and F# stays");
-		m->steps[1].accCount = 0;
+		check(m->view()[1].note == NOTE_C4 + 1 && m->view()[1].acc[0] == NOTE_C4 + 6, "a change of root moves notes too: D to C# in C# major, and F# stays");
+		m->view()[1].accCount = 0;
 		m->params[Endebyrdnes::ROOT_PARAM].setValue(0.f);
 		m->process(args);
 		// ratchets: step 1 sounds three times
 		m->params[Endebyrdnes::RUN_PARAM].setValue(1.f);
-		m->steps[0].ratchet = 3;
+		m->view()[0].ratchet = 3;
 		m->player.reset();
 		int ratchetTrigs = 0;
 		lastTrig = false;
@@ -1182,12 +1387,12 @@ struct EndebyrdnesWidget : ModuleWidget {
 		}
 		check(m->player.current == 0 && ratchetTrigs == 3, string::f("a step with three ratchets fires TRIG three times (%d)", ratchetTrigs).c_str());
 		saved = m->toJson();
-		m->steps[0].ratchet = 1;
+		m->view()[0].ratchet = 1;
 		m->fromJson(saved);
 		json_decref(saved);
-		check(m->steps[0].ratchet == 3, "ratchets are saved and loaded");
+		check(m->view()[0].ratchet == 3, "ratchets are saved and loaded");
 		// clock rate, and the CV inputs
-		m->steps[0].ratchet = 1;
+		m->view()[0].ratchet = 1;
 		m->player.reset();
 		m->scaler.reset();
 		auto pulses = [&](int n) {
@@ -1311,9 +1516,23 @@ struct EndebyrdnesWidget : ModuleWidget {
 		menu->addChild(createIndexSubmenuItem("RUN input", {"Automatic (start pulse, start/stop pulses or run gate)", "Trigger toggles run", "Gate: runs while high", "Start pulse: always starts"},
 			[=]() { return (size_t) m->runMode; },
 			[=](size_t i) { m->runMode = clamp((int) i, 0, 3); }));
+		std::vector<std::string> names;
+		for (int p = 0; p < MAX_PATTERNS; p++)
+			names.push_back(string::f("%d%s", p + 1, m->isEmpty(p) ? " (empty)" : ""));
+		menu->addChild(createIndexSubmenuItem("Pattern", names,
+			[=]() { return (size_t) m->shown; },
+			[=](size_t i) { m->choosePattern((int) i); }));
+		menu->addChild(createBoolPtrMenuItem("A new pattern takes over at the next step", "", &m->takeNow));
+		menu->addChild(createBoolPtrMenuItem("Follow the pattern playing", "", &m->follow));
 		menu->addChild(createMenuItem("Clear sequence", "", [=]() {
 			EditScope edit(m, "clear sequence");
 			m->clearSequence();
+			edit.finish();
+		}));
+		menu->addChild(createMenuItem("Clear every pattern", "", [=]() {
+			EditScope edit(m, "clear every pattern");
+			for (int p = 0; p < MAX_PATTERNS; p++)
+				m->clearPattern(p);
 			edit.finish();
 		}));
 		menu->addChild(createMenuItem("Reset every step's settings", "", [=]() {
@@ -1325,3 +1544,670 @@ struct EndebyrdnesWidget : ModuleWidget {
 };
 
 Model* modelEndebyrdnes = createModel<Endebyrdnes, EndebyrdnesWidget>("Endebyrdnes");
+
+// ---------------------------------------------------------------- the expander
+//
+// The buttons and jacks for the eight patterns of an Endebyrdnes on its left.
+// It holds nothing of its own: the patterns are Endebyrdnes's, and stay with
+// it when this module is taken away.
+
+struct EndebyrdnesExpander : Module {
+	enum ParamId { ENUMS(PATTERN_PARAM, MAX_PATTERNS), CHAIN_PARAM, LAST_PARAM, PARAMS_LEN };
+	enum InputId { PATTERN_INPUT, PREV_INPUT, NEXT_INPUT, CHAIN_INPUT, INPUTS_LEN };
+	enum OutputId { PATTERN_OUTPUT, END_OUTPUT, CHAIN_END_OUTPUT, OUTPUTS_LEN };
+	enum LightId { ENUMS(PATTERN_LIGHT, MAX_PATTERNS * 2), CHAIN_LIGHT, LINK_LIGHT, LIGHTS_LEN };
+
+	EndebStatus messages[2];
+	EndebStatus status;       // as last heard
+	uint32_t seen = 0, serial = 0;
+	dsp::BooleanTrigger button[MAX_PATTERNS];
+	dsp::SchmittTrigger prevTrigger, nextTrigger, chainGate;
+	dsp::PulseGenerator endPulse, chainEndPulse;
+	int cvNow = 0;            // the pattern PATTERN's voltage chooses
+	int lightDivider = 0;
+	float blink = 0.f;
+
+	EndebyrdnesExpander() {
+		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
+		leftExpander.producerMessage = &messages[0];
+		leftExpander.consumerMessage = &messages[1];
+		for (int p = 0; p < MAX_PATTERNS; p++) {
+			configButton(PATTERN_PARAM + p, string::f("Pattern %d", p + 1));
+			getParamQuantity(PATTERN_PARAM + p)->randomizeEnabled = false;
+		}
+		configSwitch(CHAIN_PARAM, 0.f, 1.f, 0.f, "Chain", {"Off: one pattern plays, the one chosen", "On: the patterns play one after another, up to LAST"});
+		getParamQuantity(CHAIN_PARAM)->randomizeEnabled = false;
+		configParam(LAST_PARAM, 2.f, MAX_PATTERNS, MAX_PATTERNS, "Last pattern of the chain");
+		paramQuantities[LAST_PARAM]->snapEnabled = true;
+		paramQuantities[LAST_PARAM]->randomizeEnabled = false;
+		configInput(PATTERN_INPUT, "Pattern CV: 0 to 10 V in eight equal parts. While plugged in, it decides");
+		configInput(PREV_INPUT, "Previous pattern (trigger)");
+		configInput(NEXT_INPUT, "Next pattern (trigger)");
+		configInput(CHAIN_INPUT, "Chain (gate): while plugged in, it decides and the button is not read");
+		configOutput(PATTERN_OUTPUT, "Pattern playing: 0 V for the first, 1 V for each after it");
+		configOutput(END_OUTPUT, "Trigger as a pattern ends");
+		configOutput(CHAIN_END_OUTPUT, "Trigger as the chain ends (with CHAIN off, as each pattern ends)");
+		configLight(LINK_LIGHT, "An Endebyrdnes is on the left");
+	}
+
+	void onReset() override {
+		status = EndebStatus();
+		endPulse.reset();
+		chainEndPulse.reset();
+		cvNow = 0;
+	}
+
+	Module* main() const {
+		Module* m = leftExpander.module;
+		return m && m->model == modelEndebyrdnes && !m->isBypassed() ? m : NULL;
+	}
+	bool chainOn() {
+		if (inputs[CHAIN_INPUT].isConnected())
+			return chainGate.isHigh();
+		return params[CHAIN_PARAM].getValue() > 0.5f;
+	}
+
+	void process(const ProcessArgs& args) override {
+		Module* left = main();
+		const EndebStatus* heard = (const EndebStatus*) leftExpander.consumerMessage;
+		// a message is acted on once: an Endebyrdnes that sends none has its last left alone
+		if (left && heard && heard->serial != seen) {
+			seen = heard->serial;
+			status = *heard;
+			if (heard->end)
+				endPulse.trigger(TRIGGER_SECONDS);
+			if (heard->chainEnd)
+				chainEndPulse.trigger(TRIGGER_SECONDS);
+		}
+
+		int press = -1;
+		for (int p = 0; p < MAX_PATTERNS; p++)
+			if (button[p].process(params[PATTERN_PARAM + p].getValue() > 0.5f))
+				press = p;
+		const bool prev = prevTrigger.process(inputs[PREV_INPUT].getVoltage(), 0.1f, 1.f);
+		const bool next = nextTrigger.process(inputs[NEXT_INPUT].getVoltage(), 0.1f, 1.f);
+		chainGate.process(inputs[CHAIN_INPUT].getVoltage(), 0.1f, 1.f);
+		const bool cv = inputs[PATTERN_INPUT].isConnected();
+		if (cv) {
+			// eight equal parts of 10 V; a voltage at the edge of two does not flicker between them
+			const float asked = inputs[PATTERN_INPUT].getVoltage() * MAX_PATTERNS / 10.f;
+			if (asked < cvNow - 0.06f || asked >= cvNow + 1.06f)
+				cvNow = clamp((int) std::floor(asked), 0, MAX_PATTERNS - 1);
+		}
+		if (left) {
+			if (EndebControls* c = (EndebControls*) left->rightExpander.producerMessage) {
+				c->serial = ++serial;
+				c->press = press;
+				c->prev = prev;
+				c->next = next;
+				c->chain = chainOn();
+				c->last = clamp((int) std::round(params[LAST_PARAM].getValue()), 2, MAX_PATTERNS);
+				c->cv = cv;
+				c->cvPattern = cvNow;
+				left->rightExpander.requestMessageFlip();
+			}
+		}
+
+		outputs[PATTERN_OUTPUT].setVoltage((float) status.playing);
+		outputs[END_OUTPUT].setVoltage(endPulse.process(args.sampleTime) ? 10.f : 0.f);
+		outputs[CHAIN_END_OUTPUT].setVoltage(chainEndPulse.process(args.sampleTime) ? 10.f : 0.f);
+
+		if (++lightDivider >= 64) {
+			lightDivider = 0;
+			blink += args.sampleTime * 64.f * 3.f; // three times a second
+			if (blink >= 1.f)
+				blink -= 1.f;
+			// The pattern on show is bright, the others faint if they have notes and dark if empty.
+			// Red is the pattern playing, where that is not plain from the one on show; blinking, one waiting its turn.
+			for (int p = 0; p < MAX_PATTERNS; p++) {
+				bool red = false;
+				float bone = 0.f;
+				if (left) {
+					const bool playing = p == status.playing && (p != status.shown || (status.chain && status.started));
+					const bool waiting = p == status.waiting;
+					red = playing || (waiting && blink < 0.5f);
+					bone = p == status.shown ? (red ? 0.45f : 0.85f) : ((status.filled >> p) & 1 ? 0.12f : 0.f);
+				}
+				lights[PATTERN_LIGHT + 2 * p].setBrightness(bone);
+				lights[PATTERN_LIGHT + 2 * p + 1].setBrightness(red ? 0.8f : 0.f);
+			}
+			lights[CHAIN_LIGHT].setBrightness(chainOn() ? 1.f : 0.f);
+			lights[LINK_LIGHT].setBrightness(left ? 1.f : 0.f);
+		}
+	}
+};
+
+namespace {
+
+template <typename TBase = GrayModuleLightWidget>
+struct TEBoneLight : TBase {
+	TEBoneLight() { this->addBaseColor(nvgRGB(0xf2, 0xee, 0xe2)); }
+};
+template <typename TBase = GrayModuleLightWidget>
+struct TEPatternLight : TBase {
+	TEPatternLight() {
+		this->addBaseColor(nvgRGB(0xf2, 0xee, 0xe2));
+		this->addBaseColor(nvgRGB(0xe0, 0x1c, 0x26));
+	}
+};
+
+// Where things sit, in pixels (the panel is 120 by 380, 8 HP).
+const float XP_KEY[2] = {42.f, 90.f};                 // the two columns of pattern buttons
+inline float xpKeyY(int row) { return 62.f + 30.f * row; }
+const float XP_COL[3] = {27.f, 60.f, 93.f};           // the three columns of everything under them
+const float XP_Y_CHAIN = 199.f, XP_Y_IN = 247.f, XP_Y_OUT = 309.f;
+const float XP_X_LINK = 108.f, XP_Y_LINK = 17.5f;
+
+Endebyrdnes* mainOf(Module* expander) {
+	return expander ? dynamic_cast<Endebyrdnes*>(expander->leftExpander.module) : NULL;
+}
+
+// A pattern's button. A right click offers to lay another pattern into it, or to clear it.
+struct PatternKey : VCVLightBezel<TEPatternLight<>> {
+	void appendContextMenu(Menu* menu) override {
+		Endebyrdnes* m = mainOf(module);
+		if (!m)
+			return;
+		const int to = paramId - EndebyrdnesExpander::PATTERN_PARAM;
+		menu->addChild(new MenuSeparator);
+		menu->addChild(createSubmenuItem("Copy from", "", [=](ui::Menu* sub) {
+			for (int from = 0; from < MAX_PATTERNS; from++) {
+				if (from == to)
+					continue;
+				sub->addChild(createMenuItem(string::f("Pattern %d%s", from + 1, m->isEmpty(from) ? " (empty)" : ""), "", [=]() {
+					EditScope edit(m, "copy pattern");
+					m->copyPattern(from, to);
+					edit.finish();
+				}, m->isEmpty(from)));
+			}
+		}));
+		menu->addChild(createMenuItem("Clear this pattern", "", [=]() {
+			EditScope edit(m, "clear pattern");
+			m->clearPattern(to);
+			edit.finish();
+		}, m->isEmpty(to)));
+	}
+};
+
+struct EndebyrdnesExpanderLabels : TransparentWidget {
+	Module* module = NULL;
+	void draw(const DrawArgs& args) override {
+		NVGcontext* vg = args.vg;
+		int font = fontHandle();
+		if (font < 0)
+			return;
+		nvgSave(vg);
+		nvgFontFaceId(vg, font);
+
+		std::shared_ptr<window::Image> logo = APP->window->loadImage(asset::plugin(pluginInstance, "res/raskeld-logo.png"));
+		if (logo && logo->handle >= 0) {
+			int iw = 0, ih = 0;
+			nvgImageSize(vg, logo->handle, &iw, &ih);
+			if (iw > 0 && ih > 0) {
+				const float w = 44.f, h = w * ih / iw;
+				const float x = 0.5f * box.size.x - w / 2.f, y = 355.f - h / 2.f;
+				nvgBeginPath(vg);
+				nvgRect(vg, x, y, w, h);
+				nvgFillPaint(vg, nvgImagePattern(vg, x, y, w, h, 0.f, logo->handle, 0.92f));
+				nvgFill(vg);
+			}
+		}
+
+		nvgFillColor(vg, BONE);
+		nvgFontSize(vg, 9.f);
+		nvgTextLetterSpacing(vg, 2.4f);
+		nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE);
+		nvgText(vg, 14.f, 21.f, "ENDEBYRDNES", NULL);
+		nvgFontSize(vg, 6.2f);
+		nvgTextLetterSpacing(vg, 2.2f);
+		nvgFillColor(vg, ASH);
+		nvgText(vg, 14.f, 31.f, "PATTERNS", NULL);
+
+		// each pattern's number, to the left of its button
+		nvgFillColor(vg, BONE);
+		nvgFontSize(vg, 8.f);
+		nvgTextLetterSpacing(vg, 0.f);
+		nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+		for (int p = 0; p < MAX_PATTERNS; p++)
+			nvgText(vg, XP_KEY[p / 4] - 20.f, xpKeyY(p % 4) + 0.5f, string::f("%d", p + 1).c_str(), NULL);
+
+		nvgFontSize(vg, 6.4f);
+		nvgTextLetterSpacing(vg, 1.5f);
+		nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_BASELINE);
+		nvgText(vg, 0.5f * (XP_COL[0] + XP_COL[1]) + 0.75f, XP_Y_CHAIN - 17.5f, "CHAIN", NULL);
+		nvgText(vg, XP_COL[2] + 0.75f, XP_Y_CHAIN - 17.5f, "LAST", NULL);
+		nvgTextLetterSpacing(vg, 1.f);
+		nvgText(vg, XP_COL[0] + 0.5f, XP_Y_IN - 17.5f, "PATTERN", NULL);
+		nvgTextLetterSpacing(vg, 1.5f);
+		nvgText(vg, XP_COL[1] + 0.75f, XP_Y_IN - 17.5f, "PREV", NULL);
+		nvgText(vg, XP_COL[2] + 0.75f, XP_Y_IN - 17.5f, "NEXT", NULL);
+		// what LAST is set to, under its knob
+		nvgFontSize(vg, 5.8f);
+		nvgTextLetterSpacing(vg, 1.2f);
+		nvgFillColor(vg, ASH);
+		int last = MAX_PATTERNS;
+		if (module)
+			last = clamp((int) std::round(module->params[EndebyrdnesExpander::LAST_PARAM].getValue()), 2, MAX_PATTERNS);
+		nvgText(vg, XP_COL[2] + 0.6f, XP_Y_CHAIN + 21.f, string::f("%d", last).c_str(), NULL);
+
+		// on the bone plate: the outputs
+		nvgFontSize(vg, 6.4f);
+		nvgFillColor(vg, INK);
+		nvgTextLetterSpacing(vg, 1.f);
+		nvgText(vg, XP_COL[0] + 0.5f, XP_Y_OUT - 17.5f, "PATTERN", NULL);
+		nvgText(vg, XP_COL[1] + 0.5f, XP_Y_OUT - 17.5f, "END", NULL);
+		nvgText(vg, XP_COL[2] + 0.5f, XP_Y_OUT - 25.f, "CHAIN", NULL);
+		nvgText(vg, XP_COL[2] + 0.5f, XP_Y_OUT - 17.5f, "END", NULL);
+		nvgRestore(vg);
+	}
+};
+
+} // namespace
+
+struct EndebyrdnesExpanderWidget : ModuleWidget {
+	EndebyrdnesExpanderWidget(EndebyrdnesExpander* module) {
+		setModule(module);
+		setPanel(createPanel(asset::plugin(pluginInstance, "res/EndebyrdnesExpander.svg")));
+
+		addChild(createWidget<ScrewBlack>(Vec(0, 0)));
+		addChild(createWidget<ScrewBlack>(Vec(box.size.x - RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
+
+		EndebyrdnesExpanderLabels* labels = new EndebyrdnesExpanderLabels;
+		labels->box.size = box.size;
+		labels->module = module;
+		addChild(labels);
+
+		addChild(createLightCentered<SmallLight<TEBoneLight<>>>(Vec(XP_X_LINK, XP_Y_LINK), module, EndebyrdnesExpander::LINK_LIGHT));
+		for (int p = 0; p < MAX_PATTERNS; p++)
+			addParam(createLightParamCentered<PatternKey>(Vec(XP_KEY[p / 4], xpKeyY(p % 4)), module,
+				EndebyrdnesExpander::PATTERN_PARAM + p, EndebyrdnesExpander::PATTERN_LIGHT + 2 * p));
+		addParam(createLightParamCentered<VCVLightLatch<MediumSimpleLight<TEBloodLight<>>>>(Vec(XP_COL[0], XP_Y_CHAIN), module,
+			EndebyrdnesExpander::CHAIN_PARAM, EndebyrdnesExpander::CHAIN_LIGHT));
+		addInput(createInputCentered<PJ301MPort>(Vec(XP_COL[1], XP_Y_CHAIN), module, EndebyrdnesExpander::CHAIN_INPUT));
+		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(XP_COL[2], XP_Y_CHAIN), module, EndebyrdnesExpander::LAST_PARAM));
+		addInput(createInputCentered<PJ301MPort>(Vec(XP_COL[0], XP_Y_IN), module, EndebyrdnesExpander::PATTERN_INPUT));
+		addInput(createInputCentered<PJ301MPort>(Vec(XP_COL[1], XP_Y_IN), module, EndebyrdnesExpander::PREV_INPUT));
+		addInput(createInputCentered<PJ301MPort>(Vec(XP_COL[2], XP_Y_IN), module, EndebyrdnesExpander::NEXT_INPUT));
+		for (int i = 0; i < 3; i++)
+			addOutput(createOutputCentered<PJ301MPort>(Vec(XP_COL[i], XP_Y_OUT), module, EndebyrdnesExpander::PATTERN_OUTPUT + i));
+	}
+
+#ifdef MOVEMENTS_SELFTEST
+	// Drives the Endebyrdnes on the left and this module a sample at a time,
+	// passing the messages across both ways as the engine would, and logs what
+	// happened to endebyrdnesexpander-selftest.log in the Rack user folder. A
+	// last step, some frames later, presses a button through Rack's own routing.
+	bool tested = false;
+	int waited = 0, phase = 0;
+	FILE* log = NULL;
+	int checks = 0, failures = 0;
+	void check(bool ok, const std::string& what) {
+		checks++;
+		if (!ok)
+			failures++;
+		std::fprintf(log, "%s  %s\n", ok ? "ok  " : "FAIL", what.c_str());
+		std::fflush(log);
+	}
+	void step() override {
+		ModuleWidget::step();
+		EndebyrdnesExpander* m = dynamic_cast<EndebyrdnesExpander*>(module);
+		if (!m || tested)
+			return;
+		// The engine joins neighbours up as it runs, and here it is not running: do as it would.
+		if (!m->leftExpander.module && m->leftExpander.moduleId >= 0) {
+			if (Module* left = APP->engine->getModule(m->leftExpander.moduleId)) {
+				if (left->rightExpander.moduleId == m->id) {
+					m->leftExpander.module = left;
+					left->rightExpander.module = m;
+				}
+			}
+		}
+		Endebyrdnes* seq = m->main() ? dynamic_cast<Endebyrdnes*>(m->leftExpander.module) : NULL;
+		++waited;
+		if (!seq || seq->rightExpander.module != m) {
+			if (waited == 300) {
+				tested = true;
+				if (FILE* f = std::fopen(asset::user("endebyrdnesexpander-selftest.log").c_str(), "w")) {
+					std::fprintf(f, "FAIL  no Endebyrdnes on the left\nSELFTEST DONE: 1 checks, 1 failed\n");
+					std::fclose(f);
+				}
+			}
+			return;
+		}
+		if (waited < 10)
+			return; // Endebyrdnes's own test goes first
+		Module::ProcessArgs args;
+		args.sampleRate = 48000.f;
+		args.sampleTime = 1.f / 48000.f;
+		args.frame = 0;
+		typedef EndebyrdnesExpander X;
+		int ends = 0, chainEnds = 0;
+		bool wasEnd = false, wasChainEnd = false;
+		auto tick = [&]() {
+			seq->process(args);
+			if (m->leftExpander.messageFlipRequested) {
+				std::swap(m->leftExpander.producerMessage, m->leftExpander.consumerMessage);
+				m->leftExpander.messageFlipRequested = false;
+			}
+			m->process(args);
+			if (seq->rightExpander.messageFlipRequested) {
+				std::swap(seq->rightExpander.producerMessage, seq->rightExpander.consumerMessage);
+				seq->rightExpander.messageFlipRequested = false;
+			}
+			args.frame++;
+			const bool e = m->outputs[X::END_OUTPUT].getVoltage() > 5.f, c = m->outputs[X::CHAIN_END_OUTPUT].getVoltage() > 5.f;
+			ends += e && !wasEnd;
+			chainEnds += c && !wasChainEnd;
+			wasEnd = e;
+			wasChainEnd = c;
+		};
+		auto ticks = [&](int n) { for (int i = 0; i < n; i++) tick(); };
+
+		if (phase == 0)
+			log = std::fopen(asset::user("endebyrdnesexpander-selftest.log").c_str(), "w");
+		if (!log) {
+			tested = true;
+			return;
+		}
+		// a clock every hundredth of a second
+		auto clocks = [&](int n) {
+			for (int k = 0; k < n; k++)
+				for (int i = 0; i < 480; i++) {
+					seq->inputs[Endebyrdnes::CLOCK_INPUT].setVoltage(i >= 10 && i < 200 ? 10.f : 0.f);
+					tick();
+				}
+		};
+		auto press = [&](int p) {
+			m->params[X::PATTERN_PARAM + p].setValue(1.f);
+			ticks(3);
+			m->params[X::PATTERN_PARAM + p].setValue(0.f);
+			ticks(3);
+		};
+		auto pulse = [&](Input& in) {
+			in.setVoltage(10.f);
+			ticks(40);
+			in.setVoltage(0.f);
+			ticks(40);
+		};
+		auto bone = [&](int p) { return m->lights[X::PATTERN_LIGHT + 2 * p].getBrightness(); };
+		auto red = [&](int p) { return m->lights[X::PATTERN_LIGHT + 2 * p + 1].getBrightness(); };
+		auto fresh = [&]() {
+			seq->onReset();
+			m->onReset();
+			seq->params[Endebyrdnes::RUN_PARAM].setValue(1.f);
+			seq->params[Endebyrdnes::STEPS_PARAM].setValue(4.f);
+			seq->params[Endebyrdnes::MODE_PARAM].setValue(MODE_FORWARD);
+			seq->params[Endebyrdnes::SCALE_PARAM].setValue(SCALE_CHROMATIC);
+			seq->params[Endebyrdnes::ROOT_PARAM].setValue(0.f);
+			seq->params[Endebyrdnes::RATE_PARAM].setValue(RATE_STRAIGHT);
+			m->params[X::CHAIN_PARAM].setValue(0.f);
+			m->params[X::LAST_PARAM].setValue(8.f);
+			for (int i = 0; i < X::INPUTS_LEN; i++) {
+				m->inputs[i].channels = 0;
+				m->inputs[i].setVoltage(0.f);
+			}
+			// every pattern but the seventh plays its own note on all four steps
+			for (int p = 0; p < MAX_PATTERNS; p++)
+				for (int i = 0; i < 4; i++) {
+					seq->patterns[p][i].active = p != 6;
+					seq->patterns[p][i].note = NOTE_C4 + p;
+				}
+			ticks(200);
+			ends = chainEnds = 0;
+		};
+		auto semis = [&]() { return (int) std::lround(12.f * seq->outputs[Endebyrdnes::PITCH_OUTPUT].getVoltage()); };
+
+		if (phase == 1) {
+			// a real press of button 6, as the mouse would make it
+			ParamWidget* key = getParam(X::PATTERN_PARAM + 5);
+			const Vec at = key->getAbsoluteOffset(key->box.size.div(2.f));
+			APP->event->handleHover(at, Vec(0.f, 0.f));
+			APP->event->handleButton(at, GLFW_MOUSE_BUTTON_LEFT, GLFW_PRESS, 0);
+			const float held = m->params[X::PATTERN_PARAM + 5].getValue();
+			ticks(4);
+			APP->event->handleButton(at, GLFW_MOUSE_BUTTON_LEFT, GLFW_RELEASE, 0);
+			APP->event->handleHover(Vec(5.f, 60.f), Vec(0.f, 0.f));
+			check(held > 0.5f && seq->shown == 5 && seq->chosen == 5,
+			      string::f("a real click on button 6, by Rack's own routing, puts pattern 6 on show (button %.0f while held, on show %d)", held, seq->shown + 1));
+			// for a picture: pattern 3 playing, pattern 5 on show and waiting, with a tune in it
+			fresh();
+			seq->params[Endebyrdnes::STEPS_PARAM].setValue(16.f);
+			seq->params[Endebyrdnes::SCALE_PARAM].setValue(SCALE_MINOR_PENTATONIC);
+			ticks(4);
+			for (int i = 0; i < MAX_STEPS; i++) {
+				seq->patterns[4][i].active = DEMO_NOTES[i] >= 0;
+				if (DEMO_NOTES[i] >= 0)
+					seq->patterns[4][i].note = DEMO_NOTES[i];
+			}
+			seq->params[Endebyrdnes::RUN_PARAM].setValue(0.f);
+			press(2);
+			seq->params[Endebyrdnes::RUN_PARAM].setValue(1.f);
+			clocks(3);
+			press(4);
+			ticks(200);
+			m->blink = 0.f;
+			ticks(64);
+			phase = 2;
+			waited = 0;
+			return;
+		}
+		if (phase == 2) {
+			tested = true;
+			APP->window->screenshot(asset::user("endebyrdnes-expander-live.png"));
+			seq->onReset();
+			m->onReset();
+			seq->params[Endebyrdnes::RUN_PARAM].setValue(1.f);
+			seq->params[Endebyrdnes::STEPS_PARAM].setValue(16.f);
+			seq->params[Endebyrdnes::SCALE_PARAM].setValue(SCALE_CHROMATIC);
+			m->params[X::LAST_PARAM].setValue(8.f);
+			seq->inputs[Endebyrdnes::CLOCK_INPUT].setVoltage(0.f);
+			std::fprintf(log, "SELFTEST DONE: %d checks, %d failed\n", checks, failures);
+			std::fclose(log);
+			log = NULL;
+			return;
+		}
+
+		fresh();
+		check(m->lights[X::LINK_LIGHT].getBrightness() == 1.f && seq->expander() == m, "side by side: each knows the other, and the light by the name is on");
+		check(bone(0) > 0.8f && std::fabs(bone(3) - 0.12f) < 0.01f && bone(6) == 0.f && red(0) == 0.f,
+		      "lights: the pattern on show is bright, others with notes are faint, an empty one is dark");
+
+		// choosing a pattern
+		seq->params[Endebyrdnes::RUN_PARAM].setValue(0.f);
+		press(2);
+		check(seq->shown == 2 && seq->player.pattern == 2, "stopped, a press of button 3 puts pattern 3 on show and makes it the one to play at once");
+		seq->params[Endebyrdnes::RUN_PARAM].setValue(1.f);
+		clocks(2);
+		check(seq->player.pattern == 2 && seq->player.current == 1 && semis() == 2, "running, pattern 3 plays its own notes");
+		press(4);
+		check(seq->shown == 4 && seq->player.pattern == 2 && seq->player.waiting == 4, "a press of button 5 while it plays: pattern 5 is on show at once, and waits to play");
+		bool lit = false, dark = false;
+		for (int i = 0; i < 48; i++) {
+			ticks(1000);
+			lit = lit || red(4) > 0.5f;
+			dark = dark || red(4) == 0.f;
+		}
+		check(lit && dark && red(2) > 0.5f && bone(4) > 0.4f, "the waiting pattern's button blinks red, and the one playing, not on show, is red");
+		ends = chainEnds = 0;
+		clocks(2);
+		check(seq->player.pattern == 2 && seq->player.current == 3 && ends == 0, "it plays to its last step with no END");
+		clocks(1);
+		check(seq->player.pattern == 4 && seq->player.current == 0 && semis() == 4, "and on the next clock pattern 5 takes over, on its first step");
+		check(ends == 1 && chainEnds == 1, string::f("END fired once as the pattern ended, and CHAIN END with it, there being no chain (%d, %d)", ends, chainEnds));
+		check(std::fabs(m->outputs[X::PATTERN_OUTPUT].getVoltage() - 4.f) < 1e-4f, "PATTERN out: 4 V for the fifth");
+		ticks(200);
+		check(red(4) == 0.f && bone(4) > 0.8f, "playing and on show, its button is bright and not red");
+
+		// PREV and NEXT
+		m->inputs[X::NEXT_INPUT].channels = 1;
+		m->inputs[X::PREV_INPUT].channels = 1;
+		pulse(m->inputs[X::NEXT_INPUT]);
+		check(seq->chosen == 5 && seq->shown == 5 && seq->player.waiting == 5, "NEXT: a trigger chooses the pattern after, as a press of its button would");
+		pulse(m->inputs[X::PREV_INPUT]);
+		pulse(m->inputs[X::PREV_INPUT]);
+		check(seq->chosen == 3 && seq->player.waiting == 3, "PREV twice: the pattern before the one that was playing now waits in its place");
+		clocks(4);
+		check(seq->player.pattern == 3, "and plays when the one playing ends");
+		press(7);
+		pulse(m->inputs[X::NEXT_INPUT]);
+		check(seq->chosen == 0, "NEXT from the eighth goes round to the first");
+		clocks(4);
+
+		// PATTERN's voltage
+		m->inputs[X::PATTERN_INPUT].channels = 1;
+		m->inputs[X::PATTERN_INPUT].setVoltage(9.f);
+		ticks(4);
+		press(1);
+		pulse(m->inputs[X::NEXT_INPUT]);
+		check(seq->player.waiting == 7 && seq->shown == 1 && seq->chosen == 1, "PATTERN at 9 V: the eighth waits; a button then only chooses what is on show, and NEXT is not read");
+		clocks(4);
+		check(seq->player.pattern == 7, "and the eighth plays");
+		m->inputs[X::PATTERN_INPUT].setVoltage(1.3f);
+		clocks(4);
+		check(seq->player.pattern == 1, "1.3 V is the second pattern (each is 1.25 V)");
+		m->inputs[X::PATTERN_INPUT].setVoltage(-3.f);
+		clocks(4);
+		const int low = seq->player.pattern;
+		m->inputs[X::PATTERN_INPUT].setVoltage(14.f);
+		clocks(4);
+		check(low == 0 && seq->player.pattern == 7, "under 0 V is the first and over 10 V the eighth");
+		m->inputs[X::PATTERN_INPUT].channels = 0;
+		m->inputs[X::PATTERN_INPUT].setVoltage(0.f);
+		clocks(4);
+		check(seq->player.pattern == 1, "the cable out, the pattern last chosen by hand plays again");
+
+		// the menu: at the next step
+		seq->takeNow = true;
+		clocks(1);
+		const int stepWas = seq->player.current;
+		press(5);
+		const bool atOnce = seq->player.pattern == 5 && seq->player.current == stepWas;
+		clocks(1);
+		check(atOnce && seq->player.current == (stepWas + 1) % 4 && semis() == 5, "with the menu set to the next step, a change is at once and carries on from the same step number");
+		seq->takeNow = false;
+
+		// the chain
+		fresh();
+		m->params[X::LAST_PARAM].setValue(3.f);
+		m->params[X::CHAIN_PARAM].setValue(1.f);
+		ticks(4);
+		std::string order;
+		for (int i = 0; i < 13; i++) {
+			clocks(1);
+			order += (char) ('1' + seq->player.pattern);
+		}
+		check(order == "1111222233331", "CHAIN with LAST at 3: three patterns of four steps play as one of twelve: " + order);
+		check(ends == 3 && chainEnds == 1, string::f("in those thirteen clocks END fired three times and CHAIN END once (%d, %d)", ends, chainEnds));
+		ticks(200);
+		check(m->lights[X::CHAIN_LIGHT].getBrightness() == 1.f && red(0) > 0.5f && red(1) == 0.f, "CHAIN's light is on, and the pattern playing is red");
+		press(5);
+		pulse(m->inputs[X::NEXT_INPUT]);
+		check(seq->shown == 5 && seq->player.pattern == 0 && seq->chosen == 5, "in the chain a button chooses what is on show, and NEXT is not read");
+		check(std::fabs(m->outputs[X::PATTERN_OUTPUT].getVoltage()) < 1e-4f, "PATTERN out follows the pattern playing, not the one on show");
+		// CHAIN's jack
+		m->inputs[X::CHAIN_INPUT].channels = 1;
+		m->inputs[X::CHAIN_INPUT].setVoltage(0.f);
+		ticks(4);
+		const bool off = !seq->chainOn;
+		m->inputs[X::CHAIN_INPUT].setVoltage(10.f);
+		m->params[X::CHAIN_PARAM].setValue(0.f);
+		ticks(4);
+		check(off && seq->chainOn, "CHAIN's jack: with a cable in it the gate decides, whatever the button says");
+		m->inputs[X::CHAIN_INPUT].channels = 0;
+		m->inputs[X::CHAIN_INPUT].setVoltage(0.f);
+		ticks(4);
+		check(!seq->chainOn && seq->player.pattern == 0 && seq->player.waiting == 5, "out of the chain, the pattern playing plays on and the one on show waits");
+		clocks(4);
+		check(seq->player.pattern == 5, "and takes over when it ends");
+
+		// RESET
+		press(3);
+		seq->inputs[Endebyrdnes::RESET_INPUT].setVoltage(10.f);
+		ticks(40);
+		seq->inputs[Endebyrdnes::RESET_INPUT].setVoltage(0.f);
+		ticks(40);
+		check(seq->chosen == 0 && seq->player.waiting == -1 && seq->shown == 3, "RESET: back to the first pattern, the one waiting forgotten; what is on show stays");
+		clocks(1);
+		check(seq->player.pattern == 0 && seq->player.current == 0, "and the next clock plays its first step");
+
+		// following
+		seq->follow = true;
+		m->params[X::CHAIN_PARAM].setValue(1.f);
+		clocks(4);
+		check(seq->player.pattern == 1 && seq->shown == 1, "with Follow on, the pattern on show moves with the one playing");
+		seq->follow = false;
+		m->params[X::CHAIN_PARAM].setValue(0.f);
+
+		// copying and clearing, and what the patch keeps
+		seq->copyPattern(2, 6);
+		const bool copied = !seq->isEmpty(6) && seq->patterns[6][0].note == NOTE_C4 + 2;
+		seq->patterns[6][0].note = NOTE_C4 + 9;
+		check(copied && seq->patterns[2][0].note == NOTE_C4 + 2, "a pattern copied into another is laid there, and the two are then separate");
+		seq->clearPattern(2);
+		check(seq->isEmpty(2) && !seq->isEmpty(6), "clearing a pattern empties that one only");
+		press(4);
+		json_t* saved = seq->toJson();
+		seq->onReset();
+		seq->fromJson(saved);
+		check(seq->patterns[6][0].note == NOTE_C4 + 9 && seq->patterns[7][3].active && seq->isEmpty(2) && seq->shown == 4 && seq->chosen == 4,
+		      "saved and loaded, all eight patterns come back, with the one on show");
+		// a patch from before there were eight: only "steps"
+		json_t* data = json_object_get(saved, "data");
+		json_t* old = json_object();
+		json_object_set(old, "steps", json_object_get(data, "steps"));
+		json_object_set(old, "viewOctave", json_object_get(data, "viewOctave"));
+		seq->dataFromJson(old);
+		json_decref(old);
+		json_decref(saved);
+		bool rest = true;
+		for (int p = 1; p < MAX_PATTERNS; p++)
+			rest = rest && seq->isEmpty(p);
+		check(seq->patterns[0][0].active && seq->patterns[0][0].note == NOTE_C4 && rest && seq->shown == 0 && seq->chosen == 0,
+		      "a patch from before there were eight: its sequence is the first pattern, and the other seven are empty");
+
+		// with the expander bypassed, Endebyrdnes is on its own
+		fresh();
+		m->params[X::CHAIN_PARAM].setValue(1.f);
+		press(2);
+		ticks(4);
+		const bool chained = seq->chainOn;
+		APP->engine->bypassModule(m, true);
+		for (int i = 0; i < 4; i++)
+			seq->process(args);
+		const bool alone = seq->expander() == NULL && !seq->chainOn;
+		order.clear();
+		for (int k = 0; k < 9; k++) {
+			for (int i = 0; i < 480; i++) {
+				seq->inputs[Endebyrdnes::CLOCK_INPUT].setVoltage(i >= 10 && i < 200 ? 10.f : 0.f);
+				seq->process(args);
+			}
+			order += (char) ('1' + seq->player.pattern);
+		}
+		APP->engine->bypassModule(m, false);
+		check(chained && alone && order == "333333333", "the expander bypassed: no chain, and Endebyrdnes plays the pattern that was chosen: " + order);
+		seq->inputs[Endebyrdnes::RESET_INPUT].setVoltage(10.f);
+		APP->engine->bypassModule(m, true);
+		for (int i = 0; i < 40; i++)
+			seq->process(args);
+		seq->inputs[Endebyrdnes::RESET_INPUT].setVoltage(0.f);
+		for (int i = 0; i < 40; i++)
+			seq->process(args);
+		APP->engine->bypassModule(m, false);
+		check(seq->chosen == 2, "and on its own a RESET leaves the pattern where it is");
+
+		fresh();
+		seq->inputs[Endebyrdnes::CLOCK_INPUT].setVoltage(0.f);
+		// Rack's tips window, if it is up, lies over the middle of the rack: away with it
+		for (Widget* w : APP->scene->children)
+			if (std::string(typeid(*w).name()).find("TipOverlay") != std::string::npos)
+				w->requestDelete();
+		// bring this module into the window, for the real click a few frames on
+		const Vec here = getAbsoluteOffset(Vec(0.f, 0.f));
+		APP->scene->rackScroll->offset = APP->scene->rackScroll->offset.plus(here.minus(Vec(300.f, 200.f)));
+		phase = 1;
+		waited = 0;
+	}
+#endif
+};
+
+Model* modelEndebyrdnesExpander = createModel<EndebyrdnesExpander, EndebyrdnesExpanderWidget>("EndebyrdnesExpander");

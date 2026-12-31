@@ -80,6 +80,70 @@
 <p>RUN, RATE, STEPS and GATE each have a CV input straight below them, and the small figure between shows what the setting comes to with the CV added. RATE covers its whole range over 10 V (so ±5 V from the middle reaches both ends), STEPS 15 steps over 10 V, GATE 100% over 10 V.</p>
 <p>The RUN input takes a clock module's run output as it comes: a pulse on start, pulses on start and stop, or a gate held while running. A rising edge starts it, or stops it if the clock has been ticking steadily; an edge that arrives while the clock is stopped, or within 150 ms of it starting again, always starts. While the clock is stopped the RUN light is dim. A clock module's first clock, reset and run pulses can arrive in any order and the first clock still plays step one. The module menu can force one behaviour: trigger toggles, gate, or start pulse.</p>
 <p>Other inputs: CLOCK (each pulse plays the next step, at the RATE) and RESET (the next step played is the first, and the clock division starts again). Outputs: V/OCT, GATE, TRIG and VEL (0 to 10 V). Edits can be undone with Rack's undo. The module's menu has Clear sequence and Reset every step's settings; Rack's Randomize makes a pattern in the scale and octave on show.</p>
+<p>Endebyrdnes holds eight such patterns. The grid and the bars under it show one of them, and every edit, Clear sequence and Randomize go into that one. The module's menu has Pattern, which puts one of the eight on show and chooses it to play, and Clear every pattern. ROOT, SCALE, STEPS, RATE, GATE and PLAY are one setting for all eight, and a change of root or scale moves the notes of all eight. When more than the first pattern is in use, the top corner of the grid names the pattern on show, and in red the one playing when that is another. The expander below gives the patterns buttons and jacks, and chains them.</p>
+<h2 id="expander-eight-patterns">Expander: eight patterns</h2>
+<figure class="panel tall"><img src="../img/endebyrdnes-expander.png" alt="The Endebyrdnes Expander" width="360" height="1140"></figure>
+<p>Endebyrdnes Expander is the buttons and jacks for Endebyrdnes's eight patterns: choose one by hand, by a voltage or by triggers, or chain them into one sequence of up to 128 steps. It is 8 HP wide. Place it so it touches the right-hand side of Endebyrdnes and it links by itself (the light by its name comes on). The patterns are kept by Endebyrdnes, so they stay in the patch if the expander is taken away.</p>
+<table class="controls">
+<thead><tr>
+<th>Control</th>
+<th>What it does</th>
+</tr></thead>
+<tbody>
+<tr>
+<th scope="row" data-label="Control">1 to 8</th>
+<td data-label="What it does">Puts that pattern on show in the grid and chooses it to play. The button of the pattern on show is bright, others with notes in them are faint, and empty ones are dark. A red button is the pattern playing, when that is not the one on show; a blinking red one is waiting its turn. Right-click a button for Copy from, which lays another pattern into this one, and Clear this pattern</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">CHAIN</th>
+<td data-label="What it does">On, the patterns play one after another as a single sequence, from the first to LAST. PLAY acts on the whole of it: reverse runs it backwards, ping-pong turns at its two ends, and random and random walk move over every step of it. The buttons then only choose what is on show, the pattern playing is red, and PATTERN, PREV and NEXT are not read</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">LAST</th>
+<td data-label="What it does">The last pattern of the chain, 2 to 8, written under the knob. Each pattern in the chain is STEPS long, so with STEPS at 16 and LAST at 8 the chain is 128 steps</td>
+</tr>
+</tbody></table>
+<table class="controls">
+<thead><tr>
+<th>Jack</th>
+<th>What it does</th>
+</tr></thead>
+<tbody>
+<tr>
+<th scope="row" data-label="Jack">CHAIN</th>
+<td data-label="What it does">A gate: high is on. While a cable is in it the button is not read</td>
+</tr>
+<tr>
+<th scope="row" data-label="Jack">PATTERN (input)</th>
+<td data-label="What it does">Chooses a pattern by voltage: 0 to 10 V in eight equal parts, so under 1.25 V is the first and 8.75 V or more the eighth. While plugged in, it decides, and the buttons only choose what is on show</td>
+</tr>
+<tr>
+<th scope="row" data-label="Jack">PREV, NEXT</th>
+<td data-label="What it does">A trigger chooses the pattern before or after, round the ends, as a press of its button would</td>
+</tr>
+<tr>
+<th scope="row" data-label="Jack">PATTERN (output)</th>
+<td data-label="What it does">The pattern playing: 0 V for the first and 1 V more for each after it, to 7 V for the eighth</td>
+</tr>
+<tr>
+<th scope="row" data-label="Jack">END</th>
+<td data-label="What it does">A trigger as a pattern ends, on the clock that begins the next</td>
+</tr>
+<tr>
+<th scope="row" data-label="Jack">CHAIN END</th>
+<td data-label="What it does">A trigger as the whole chain ends. With CHAIN off it fires with END</td>
+</tr>
+</tbody></table>
+<p>A newly chosen pattern waits for the pattern playing to end, and takes over on its first step. Choosing another while one waits replaces it, and choosing the pattern that is playing takes the wait back. While Endebyrdnes is stopped, or before its first step, there is nothing to wait for and the change is at once. Endebyrdnes's menu has A new pattern takes over at the next step: with that on, a change is at once and carries on from the same step number, so a change in the middle of a bar stays in time.</p>
+<ul>
+<li>Forward and in reverse, a pattern ends where it comes round. Ping-pong, random and random walk have no such place, so there a pattern is STEPS steps played, and END fires every STEPS steps; CHAIN END likewise counts the steps of the whole chain.</li>
+<li>With the expander in place, RESET goes back to the first pattern as well as the first step, and a pattern waiting its turn is forgotten. With a cable at PATTERN the voltage still chooses the pattern. What is on show stays as it is.</li>
+<li>Follow the pattern playing, in Endebyrdnes's menu, moves the grid to each pattern as it starts to play.</li>
+<li>Each pattern counts its own passes, so its accumulator notes and its ratchets on every Nth pass are not moved on while another pattern plays.</li>
+<li>Turning LAST down past the pattern playing starts the chain again at the next clock. Switching CHAIN off leaves the pattern playing to finish, and the pattern on show then takes over.</li>
+<li>The expander is one audio sample behind Endebyrdnes, each way (about 0.02 ms).</li>
+<li>Without the expander, or with it bypassed, Endebyrdnes plays the pattern last chosen, there is no chain, and RESET leaves the pattern where it is.</li>
+</ul>
 <nav class="pager" aria-label="Other modules">
 <a class="prev" href="guthan.html"><span>Before</span> Guthan</a>
 <a class="next" href="hearm.html"><span>Next</span> Hearm</a>

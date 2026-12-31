@@ -155,6 +155,37 @@ The RUN input takes a clock module's run output as it comes: a pulse on start, p
 
 Other inputs: CLOCK (each pulse plays the next step, at the RATE) and RESET (the next step played is the first, and the clock division starts again). Outputs: V/OCT, GATE, TRIG and VEL (0 to 10 V). Edits can be undone with Rack's undo. The module's menu has Clear sequence and Reset every step's settings; Rack's Randomize makes a pattern in the scale and octave on show.
 
+Endebyrdnes holds eight such patterns. The grid and the bars under it show one of them, and every edit, Clear sequence and Randomize go into that one. The module's menu has Pattern, which puts one of the eight on show and chooses it to play, and Clear every pattern. ROOT, SCALE, STEPS, RATE, GATE and PLAY are one setting for all eight, and a change of root or scale moves the notes of all eight. When more than the first pattern is in use, the top corner of the grid names the pattern on show, and in red the one playing when that is another. The expander below gives the patterns buttons and jacks, and chains them.
+
+### Expander: eight patterns
+
+Endebyrdnes Expander is the buttons and jacks for Endebyrdnes's eight patterns: choose one by hand, by a voltage or by triggers, or chain them into one sequence of up to 128 steps. It is 8 HP wide. Place it so it touches the right-hand side of Endebyrdnes and it links by itself (the light by its name comes on). The patterns are kept by Endebyrdnes, so they stay in the patch if the expander is taken away.
+
+| Control | What it does |
+|---|---|
+| 1 to 8 | Puts that pattern on show in the grid and chooses it to play. The button of the pattern on show is bright, others with notes in them are faint, and empty ones are dark. A red button is the pattern playing, when that is not the one on show; a blinking red one is waiting its turn. Right-click a button for Copy from, which lays another pattern into this one, and Clear this pattern |
+| CHAIN | On, the patterns play one after another as a single sequence, from the first to LAST. PLAY acts on the whole of it: reverse runs it backwards, ping-pong turns at its two ends, and random and random walk move over every step of it. The buttons then only choose what is on show, the pattern playing is red, and PATTERN, PREV and NEXT are not read |
+| LAST | The last pattern of the chain, 2 to 8, written under the knob. Each pattern in the chain is STEPS long, so with STEPS at 16 and LAST at 8 the chain is 128 steps |
+
+| Jack | What it does |
+|---|---|
+| CHAIN | A gate: high is on. While a cable is in it the button is not read |
+| PATTERN (input) | Chooses a pattern by voltage: 0 to 10 V in eight equal parts, so under 1.25 V is the first and 8.75 V or more the eighth. While plugged in, it decides, and the buttons only choose what is on show |
+| PREV, NEXT | A trigger chooses the pattern before or after, round the ends, as a press of its button would |
+| PATTERN (output) | The pattern playing: 0 V for the first and 1 V more for each after it, to 7 V for the eighth |
+| END | A trigger as a pattern ends, on the clock that begins the next |
+| CHAIN END | A trigger as the whole chain ends. With CHAIN off it fires with END |
+
+A newly chosen pattern waits for the pattern playing to end, and takes over on its first step. Choosing another while one waits replaces it, and choosing the pattern that is playing takes the wait back. While Endebyrdnes is stopped, or before its first step, there is nothing to wait for and the change is at once. Endebyrdnes's menu has A new pattern takes over at the next step: with that on, a change is at once and carries on from the same step number, so a change in the middle of a bar stays in time.
+
+- Forward and in reverse, a pattern ends where it comes round. Ping-pong, random and random walk have no such place, so there a pattern is STEPS steps played, and END fires every STEPS steps; CHAIN END likewise counts the steps of the whole chain.
+- With the expander in place, RESET goes back to the first pattern as well as the first step, and a pattern waiting its turn is forgotten. With a cable at PATTERN the voltage still chooses the pattern. What is on show stays as it is.
+- Follow the pattern playing, in Endebyrdnes's menu, moves the grid to each pattern as it starts to play.
+- Each pattern counts its own passes, so its accumulator notes and its ratchets on every Nth pass are not moved on while another pattern plays.
+- Turning LAST down past the pattern playing starts the chain again at the next clock. Switching CHAIN off leaves the pattern playing to finish, and the pattern on show then takes over.
+- The expander is one audio sample behind Endebyrdnes, each way (about 0.02 ms).
+- Without the expander, or with it bypassed, Endebyrdnes plays the pattern last chosen, there is no chain, and RESET leaves the pattern where it is.
+
 ## Hearm: industrial drums
 
 Hearm is four drum voices side by side (a kick, a snare, a hat and a metal voice) with a step sequencer to play them on the left. (The name is Old English for harm.) Each is a simple source followed by damage, after the way industrial drum sounds were made: plain drum machine and sampler sounds, overdriven and played back at low sample rates.
@@ -1795,7 +1826,7 @@ What a piper will find wrong with it: the gracing is chosen by a rule from the n
 | `src/voice/` | Guthan's sound engine. No Rack dependencies; unit-tested in `test/test_guthan.cpp` |
 | `src/Guthan.cpp` | The Guthan module: panel, jacks, polyphony |
 | `src/seq/` | Endebyrdnes's sequencer. No Rack dependencies; unit-tested in `test/test_endebyrdnes.cpp` |
-| `src/Endebyrdnes.cpp` | The Endebyrdnes module: grid, lanes, panel |
+| `src/Endebyrdnes.cpp` | The Endebyrdnes module: grid, lanes, panel; and Endebyrdnes Expander, the buttons and jacks for its eight patterns |
 | `src/drum/` | Hearm's sound engine. No Rack dependencies; unit-tested in `test/test_hearm.cpp` |
 | `src/Hearm.cpp` | The Hearm module: panel and jacks |
 | `src/resonator/` | Resonans's sound engine. No Rack dependencies; unit-tested in `test/test_resonans.cpp` |
@@ -1855,7 +1886,7 @@ What a piper will find wrong with it: the gracing is chosen by a rule from the n
 | `src/Salm.cpp` | The Salm module: panel, screen and jacks |
 | `src/piob/` | Pìob's engine: the nine notes and their scales, the rule that chooses the gracing, the bag and its pressure, and the four reeds (`Pipes`). No Rack dependencies; unit-tested in `test/test_piob.cpp` |
 | `src/Piob.cpp` | The Pìob module: panel, screen and jacks |
-| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg`, `res/Swearm.svg`, `res/Stilk.svg`, `res/Draen.svg`, `res/Folm.svg`, `res/FolmExpander.svg`, `res/Bede.svg`, `res/Wanian.svg`, `res/Stefn.svg`, `res/Stede.svg`, `res/Brosnian.svg`, `res/Eft.svg`, `res/Scraef.svg`, `res/Weder.svg`, `res/Aethm.svg`, `res/Windhearpe.svg`, `res/Woh.svg`, `res/Belhring.svg`, `res/Tid.svg`, `res/Wrixl.svg`, `res/Ryne.svg`, `res/Grund.svg`, `res/Salm.svg`, `res/Piob.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
+| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/EndebyrdnesExpander.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg`, `res/Swearm.svg`, `res/Stilk.svg`, `res/Draen.svg`, `res/Folm.svg`, `res/FolmExpander.svg`, `res/Bede.svg`, `res/Wanian.svg`, `res/Stefn.svg`, `res/Stede.svg`, `res/Brosnian.svg`, `res/Eft.svg`, `res/Scraef.svg`, `res/Weder.svg`, `res/Aethm.svg`, `res/Windhearpe.svg`, `res/Woh.svg`, `res/Belhring.svg`, `res/Tid.svg`, `res/Wrixl.svg`, `res/Ryne.svg`, `res/Grund.svg`, `res/Salm.svg`, `res/Piob.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
 | `res/bevegelser-tree.png` | The linoprint behind Bevegelser's lanes (by Jonathan Davies), prepared and drawn the same way |
 | `res/endebyrdnes-landscape.png` | The linoprint behind Endebyrdnes's grid (by Jonathan Davies), prepared and drawn the same way |
 | `res/hearm-bird.png` | The linoprint behind Hearm's panel (by Jonathan Davies), prepared and drawn the same way |

@@ -521,6 +521,205 @@ int main() {
 		check(scaleNoteAt(11, MAX_OCTAVE, SCALE_CHROMATIC, 11) <= MAX_NOTE, "the highest row there can be is within the note range");
 	}
 
+	// ---- eight patterns
+	{
+		// what plays over some clocks, as pattern number and step letter: "1a1b2a"; an end is marked "|", a chain's end "#"
+		struct Rig {
+			Step pats[MAX_PATTERNS][MAX_STEPS];
+			Player p;
+			int length = 4, mode = MODE_FORWARD, last = 3;
+			bool chain = false;
+			std::string go(int clocks, bool marks = false) {
+				std::string s;
+				for (int i = 0; i < clocks; i++) {
+					p.clockPatterns(pats, length, mode, SCALE_CHROMATIC, 0, 0.5f, chain, last);
+					if (marks && p.chainEnded && chain) s += '#';
+					else if (marks && p.ended) s += '|';
+					s += (char) ('1' + p.pattern);
+					s += (char) ('a' + p.current);
+				}
+				return s;
+			}
+		};
+		{
+			Rig r;
+			check(r.go(5) == "1a1b1c1d1a", "with nothing chosen, the first pattern plays as the one pattern did");
+			r.p.choose(2, false);
+			check(r.p.pattern == 0 && r.p.waiting == 2, "a pattern chosen while another plays waits");
+			check(r.go(4) == "1b1c1d3a" && r.p.waiting == -1, "and takes over on its first step when the one playing ends");
+			r.p.choose(1, false);
+			r.p.choose(4, false);
+			check(r.p.waiting == 4, "a later choice replaces the one waiting");
+			r.p.choose(2, false);
+			check(r.p.waiting == -1, "choosing the pattern that is playing takes the wait back");
+			check(r.go(4) == "3b3c3d3a", "and it plays on");
+			r.p.choose(5, false);
+			r.p.reset();
+			check(r.p.waiting == -1 && r.p.pattern == 2, "a reset forgets a pattern waiting its turn");
+			r.p.choose(5, false);
+			check(r.p.pattern == 5 && r.go(2) == "6a6b", "with nothing played yet there is nothing to wait for: the change is at once");
+			r.p.choose(0, true);
+			check(r.p.pattern == 0 && r.p.current == 1 && r.go(2) == "1c1d", "told to change now, it does, and carries on from the same step number");
+		}
+		{
+			// the wait in every way of playing
+			bool all = true;
+			std::string seen;
+			for (int mode = 0; mode < NUM_MODES; mode++) {
+				Rig r;
+				r.mode = mode;
+				r.p.rng.seed(7 + mode);
+				std::string first = r.go(1);
+				r.p.choose(3, false);
+				std::string s = first + r.go(7);
+				seen += s + " ";
+				// four steps of the first pattern, then the fourth pattern
+				bool ok = s.substr(0, 8).find('4') == std::string::npos && s[8] == '4' && s[14] == '4';
+				if (mode == MODE_FORWARD || mode == MODE_PINGPONG || mode == MODE_WALK)
+					ok = ok && s.substr(8, 2) == "4a";
+				if (mode == MODE_REVERSE)
+					ok = ok && s.substr(8, 2) == "4d";
+				all = all && ok;
+			}
+			check(all, ("forward, reverse, ping-pong, random and walk: the waiting pattern takes over after four steps, on its first: " + seen).c_str());
+		}
+		{
+			// ends, one pattern at a time
+			Rig r;
+			check(r.go(9, true) == "1a1b1c1d|1a1b1c1d|1a", "forward: a pattern ends as it comes round, and END is on that clock");
+			check(r.p.ended && r.p.chainEnded, "with no chain, the chain's end is the pattern's");
+			Rig v;
+			v.mode = MODE_REVERSE;
+			check(v.go(6, true) == "1d1c1b1a|1d1c", "reverse: it ends after its first step");
+			Rig pp;
+			pp.mode = MODE_PINGPONG;
+			check(pp.go(10, true) == "1a1b1c1d|1c1b1a1b|1c1d", "ping-pong has no last step, so a pattern is four steps played");
+			Rig rnd;
+			rnd.mode = MODE_RANDOM;
+			std::string s = rnd.go(13, true);
+			int bars = 0;
+			for (char c : s) bars += c == '|';
+			check(bars == 3 && s[8] == '|' && s[17] == '|', "random: likewise, an end every four steps");
+			Rig one;
+			one.length = 1;
+			check(one.go(3, true) == "1a|1a|1a", "a pattern of one step ends on every clock");
+			Rig sh;
+			sh.length = 8;
+			sh.go(6);
+			sh.length = 4;
+			check(sh.go(2, true) == "|1a1b", "shortened past where it is, the pattern has ended");
+		}
+		{
+			// a chain of three patterns of five steps
+			Rig r;
+			r.chain = true;
+			r.length = 5;
+			check(r.go(16) == "1a1b1c1d1e2a2b2c2d2e3a3b3c3d3e1a", "a chain of three patterns of five steps is fifteen steps forward");
+			Rig m;
+			m.chain = true;
+			m.length = 5;
+			check(m.go(16, true) == "1a1b1c1d1e|2a2b2c2d2e|3a3b3c3d3e#1a", "END as each pattern gives way to the next, CHAIN END as the chain comes round");
+			check(m.p.ended && m.p.chainEnded, "the chain's end is a pattern's end too");
+			Rig v;
+			v.chain = true;
+			v.length = 5;
+			v.mode = MODE_REVERSE;
+			check(v.go(16, true) == "3e3d3c3b3a|2e2d2c2b2a|1e1d1c1b1a#3e", "and the same backwards");
+			Rig pp;
+			pp.chain = true;
+			pp.length = 2;
+			pp.mode = MODE_PINGPONG;
+			check(pp.go(13) == "1a1b2a2b3a3b3a2b2a1b1a1b2a", "ping-pong turns at the two ends of the chain, not of each pattern");
+			Rig pm;
+			pm.chain = true;
+			pm.length = 2;
+			pm.mode = MODE_PINGPONG;
+			check(pm.go(13, true) == "1a1b|2a2b|3a3b#3a2b|2a1b|1a1b#2a", "ping-pong in a chain: END every two steps played, CHAIN END every six");
+		}
+		{
+			Rig r;
+			r.chain = true;
+			r.mode = MODE_RANDOM;
+			int count[3] = {}, beyond = 0;
+			for (int i = 0; i < 600; i++) {
+				r.go(1);
+				if (r.p.pattern < 3) count[r.p.pattern]++;
+				else beyond++;
+			}
+			check(count[0] > 120 && count[1] > 120 && count[2] > 120 && beyond == 0, "random in a chain reaches every pattern of it, and none past LAST");
+			Rig w;
+			w.chain = true;
+			w.mode = MODE_WALK;
+			w.go(1);
+			bool neighbours = true, crossed = false;
+			int at = 0;
+			for (int i = 0; i < 400; i++) {
+				w.go(1);
+				int to = w.p.pattern * 4 + w.p.current, d = (to - at + 12) % 12;
+				neighbours = neighbours && (d == 1 || d == 11);
+				crossed = crossed || w.p.pattern != at / 4;
+				at = to;
+			}
+			check(neighbours && crossed, "random walk in a chain goes to a neighbouring step, across from one pattern to the next");
+		}
+		{
+			// LAST, and leaving a chain
+			Rig r;
+			r.chain = true;
+			r.last = 8;
+			check(r.go(1) == "1a" && r.go(32).substr(60) == "8d1a", "LAST at 8 with four steps: all eight patterns, 32 steps, and round");
+			r.length = 16;
+			r.p.reset();
+			std::string s = r.go(129);
+			check(s.substr(254, 2) == "8p" && s.substr(256, 2) == "1a", "eight patterns of sixteen steps: 128 steps, then the first again");
+			Rig d;
+			d.chain = true;
+			d.last = 4;
+			d.go(14); // in the fourth pattern
+			check(d.p.pattern == 3, "(fourteen clocks in, it is in the fourth pattern)");
+			d.last = 2;
+			check(d.go(2, true) == "#1a1b", "LAST turned down past the pattern playing: the chain starts again");
+			Rig out;
+			out.chain = true;
+			out.go(6); // second pattern, second step
+			out.chain = false;
+			out.p.choose(2, false);
+			check(out.go(4) == "2c2d3a3b", "out of the chain, the pattern playing plays to its end and the chosen one takes over");
+			Rig in;
+			in.go(2);
+			in.p.choose(1, true);
+			in.chain = true;
+			check(in.go(4) == "2c2d3a3b", "into the chain, it goes on from where it is");
+			in.p.choose(0, false);
+			in.go(1);
+			check(in.p.waiting == -1, "in a chain nothing waits");
+		}
+		{
+			// accumulators and every-Nth ratchets count by pattern
+			Rig r;
+			r.length = 2;
+			for (int k = 0; k < 2; k++) {
+				r.pats[k][0].active = true;
+				r.pats[k][0].note = 48;
+				toggleAcc(r.pats[k][0], 50);
+				toggleAcc(r.pats[k][0], 52);
+			}
+			std::string s;
+			auto note = [&]() { s += std::to_string((int) std::lround(r.p.pitch * 12.f)) + " "; };
+			r.go(1); note();          // pattern 1, first pass: its own note
+			r.go(2); note();          // second pass: the first accumulator note
+			r.p.choose(1, false);
+			r.go(2); note();          // pattern 2's first pass: its own note, not the third
+			r.go(2); note();          // its second
+			r.p.choose(0, false);
+			r.go(2); note();          // back in pattern 1: its third pass
+			check(s == "0 2 0 2 4 ", ("a step's passes are counted in its own pattern: " + s).c_str());
+			r.p.reset();
+			r.go(1);
+			check(std::lround(r.p.pitch * 12.f) == 0 && r.p.pattern == 0, "and a reset starts every pattern's steps from their own notes");
+		}
+	}
+
 	std::printf("%d checks, %d failed\n", checks, failures);
 	return failures ? 1 : 0;
 }

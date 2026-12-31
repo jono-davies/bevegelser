@@ -2,14 +2,16 @@
 // Copyright (C) 2026 Jonathan Davies (Raskeld Modular)
 //
 // Endebyrdnes's sequencer: sixteen steps of one note each, with velocity,
-// gate length, probability and ratchets per step. Plain C++11, no Rack code, so it can
-// be tested on its own (see test/test_endebyrdnes.cpp).
+// gate length, probability and ratchets per step, and eight such patterns
+// that can be played one at a time or one after another. Plain C++11, no Rack
+// code, so it can be tested on its own (see test/test_endebyrdnes.cpp).
 #pragma once
 #include <cstdint>
 
 namespace endeb {
 
 const int MAX_STEPS = 16;
+const int MAX_PATTERNS = 8;
 const int NOTE_C4 = 48;          // note numbers: 12 per octave, C4 (0 V) is 48
 const int MIN_OCTAVE = 0, MAX_OCTAVE = 8;
 const int MAX_NOTE = 131;        // the highest the grid can reach: root B, top octave, top row of a chromatic grid
@@ -111,7 +113,14 @@ struct Player {
 	int current = -1;         // the step last played; -1 before the first
 	int pingDir = 1;
 	bool restart = true;      // the next clock plays the first step
-	int passes[MAX_STEPS] = {}; // how many times each step has come round since the last reset
+	int passes[MAX_PATTERNS][MAX_STEPS] = {}; // how many times each step of each pattern has come round since the last reset
+	// patterns
+	int pattern = 0;          // the pattern that step is in
+	int waiting = -1;         // a pattern waiting for the one playing to end; -1 if none
+	int played = 0;           // steps played since the pattern began
+	int chainPlayed = 0;      // and since the chain began
+	bool ended = false;       // the last clock began a pattern: the one before it had ended
+	bool chainEnded = false;  // and likewise the whole chain (with no chain, the same as `ended`)
 	Rng rng;
 	// outputs
 	float pitch = 0.f;        // volts, held from the last note that played
@@ -133,8 +142,20 @@ struct Player {
 	int nextStep(int length, int mode);     // which step the next clock plays
 	// `gateLength` is the GATE knob, 0 to 1 of the time between clocks.
 	void clock(const Step* steps, int length, int mode, int scale, int root, float gateLength);
+	// The same for eight patterns. With `chain`, the first `last` of them are
+	// one sequence of `last` times `length` steps, and `mode` acts on all of it.
+	void clockPatterns(const Step (*patterns)[MAX_STEPS], int length, int mode, int scale, int root, float gateLength, bool chain, int last);
+	// Chooses the pattern to play. It waits for the pattern playing to end and
+	// takes over on its first step; with `now`, or with nothing played yet, it
+	// takes over at once, at the step the other had reached.
+	void choose(int which, bool now);
 	void process(float dt);
 	bool trigger() const { return trigLeft > 0.f; }
+
+private:
+	int advance(int at, int length, int mode); // the place after `at` in a round of `length`
+	void move(int length, int mode, bool chain, int last);
+	void sound(const Step& st, int scale, int root, float gateLength);
 };
 
 } // namespace endeb
