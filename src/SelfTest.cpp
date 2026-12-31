@@ -445,6 +445,64 @@ struct MovementsSelfTest {
 			check(m->song.sections.size() == 5, "without deleting anything else");
 		});
 		add(2, [=]() {
+			// bring the display into the window, so that a place in it is a place Rack can send a key to
+			const Vec at = d->getAbsoluteOffset(cellPos(0, 0));
+			APP->scene->rackScroll->offset = APP->scene->rackScroll->offset.plus(at.minus(Vec(300.f, 300.f)));
+		});
+		add(4, [=]() {
+			note("keyboard, by Rack's own routing: the key goes to whatever is under the mouse");
+			// Whatever is on the clipboard is put back after, in case a key goes to the module and not the display.
+			const char* held = glfwGetClipboardString(APP->window->win);
+			const std::string clip = held ? held : "";
+			const Vec from = d->getAbsoluteOffset(cellPos(0, 0)), to = d->getAbsoluteOffset(cellPos(4, 2));
+			d->selCellSection = d->selCellLane = -1;
+			d->clipboardFull = false;
+			APP->event->handleHover(from, Vec(0.f, 0.f));
+			APP->event->handleButton(from, GLFW_MOUSE_BUTTON_LEFT, GLFW_PRESS, 0);
+			APP->event->handleButton(from, GLFW_MOUSE_BUTTON_LEFT, GLFW_RELEASE, 0);
+			const bool selected = d->selCellSection == 0 && d->selCellLane == 0;
+			check(selected, string::f("a real click at (%.0f, %.0f) in the window selects the cell", from.x, from.y).c_str());
+			const bool copied = APP->event->handleKey(from, GLFW_KEY_C, glfwGetKeyScancode(GLFW_KEY_C), GLFW_PRESS, RACK_MOD_CTRL);
+			check(copied && d->clipboardFull, "the copy key, sent through Rack, reaches the display and copies the cell");
+			APP->event->handleHover(to, Vec(0.f, 0.f));
+			const bool pasted = APP->event->handleKey(to, GLFW_KEY_V, glfwGetKeyScancode(GLFW_KEY_V), GLFW_PRESS, RACK_MOD_CTRL);
+			check(pasted && near(cell(4, 2).to, cell(0, 0).to) && cell(0, 0).to > 0.1f, string::f("the paste key, sent through Rack, pastes into the cell under the mouse (%.2f there, %.2f copied)", cell(4, 2).to, cell(0, 0).to).c_str());
+			const char* now = glfwGetClipboardString(APP->window->win);
+			const bool untouched = clip == (now ? now : "");
+			check(untouched, "and the system clipboard is as it was: the module did not take the keys");
+			if (!untouched)
+				glfwSetClipboardString(APP->window->win, clip.c_str());
+			// Delete, only if the keys are reaching the display: Rack's module would take it as "delete me"
+			if (copied && pasted) {
+				const int64_t id = m->id;
+				APP->event->handleKey(to, GLFW_KEY_C, glfwGetKeyScancode(GLFW_KEY_C), GLFW_RELEASE, RACK_MOD_CTRL);
+				APP->event->handleKey(to, GLFW_KEY_V, glfwGetKeyScancode(GLFW_KEY_V), GLFW_RELEASE, RACK_MOD_CTRL);
+				const bool deleted = APP->event->handleKey(to, GLFW_KEY_DELETE, glfwGetKeyScancode(GLFW_KEY_DELETE), GLFW_PRESS, 0);
+				const bool held = APP->event->handleKey(to, GLFW_KEY_DELETE, glfwGetKeyScancode(GLFW_KEY_DELETE), GLFW_REPEAT, 0);
+				const bool here = APP->engine->getModule(id) == m;
+				if (here)
+					APP->event->handleKey(to, GLFW_KEY_DELETE, glfwGetKeyScancode(GLFW_KEY_DELETE), GLFW_RELEASE, 0);
+				check(deleted && held && here && cell(4, 2).to == 0.f && m->song.sections.size() == 5, "Delete, sent through Rack and held, resets the pasted cell and the module is still there");
+				// with the mouse off the display the keys are not the display's
+				widget::EventContext ctx;
+				widget::Widget::LeaveEvent leave;
+				leave.context = &ctx;
+				d->onLeave(leave);
+				widget::Widget::SelectKeyEvent sk;
+				sk.context = &ctx;
+				sk.key = GLFW_KEY_DELETE;
+				sk.action = GLFW_PRESS;
+				sk.mods = 0;
+				d->selectCell(0, 0);
+				d->onSelectKey(sk);
+				check(!sk.isConsumed() && cell(0, 0).to > 0.1f, "with the mouse off the display, Delete is left for whatever the mouse is over");
+			}
+			d->mousePos = cellPos(4, 2);
+			d->selectCell(4, 2);
+			key(GLFW_KEY_DELETE, "", 0);
+			check(cell(4, 2).to == 0.f && m->song.sections.size() == 5, "the cell is put back");
+		});
+		add(2, [=]() {
 			rightClickCell(0, 0);
 			check(choose("Use this in every section"), "Use this in every section exists");
 			bool all = true;

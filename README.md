@@ -56,6 +56,8 @@ A random cell plays new values each time the song starts, loops or jumps, and th
 | Click the bar ruler | Move the playhead (stopped) or cue that section (playing) |
 | Cmd/Ctrl-scroll, scroll | Zoom, then scroll when zoomed in |
 
+Delete, copy and paste are the grid's while the mouse is over it and a cell or a section is selected. Anywhere else on the module they are Rack's own: copy and paste are the whole module's settings, and Delete removes the module.
+
 Everything is undoable with Rack's normal undo.
 
 A new section always gets a letter of its own and starts blank. While no section has a custom name, the letters are kept in order from left to right (A, B, C…) whenever sections are inserted, moved or deleted; a section's settings and colour go with it, only its letter changes. Once any section has a custom name, letters are left alone and a new section takes the next unused letter.

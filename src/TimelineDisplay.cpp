@@ -319,6 +319,10 @@ void TimelineDisplay::deleteSection(int section) {
 void TimelineDisplay::onHover(const HoverEvent& e) {
 	mousePos = e.pos;
 	hovering = true;
+	// A menu takes the keyboard and leaves it with nothing when it closes:
+	// with something chosen here, the display takes it back.
+	if (module && !APP->event->getSelectedWidget() && (selSection >= 0 || (selCellSection >= 0 && selCellLane >= 0)))
+		APP->event->setSelectedWidget(this);
 	OpaqueWidget::onHover(e);
 }
 
@@ -583,32 +587,27 @@ void TimelineDisplay::onHoverScroll(const HoverScrollEvent& e) {
 	e.consume(this);
 }
 
-void TimelineDisplay::onHoverKey(const HoverKeyEvent& e) {
-	if (!module || e.action != GLFW_PRESS) {
-		OpaqueWidget::onHoverKey(e);
-		return;
-	}
-	int mods = e.mods & RACK_MOD_MASK;
+// The keys the display answers to: copy, paste and Delete. True if the key was
+// one of them and has been acted on.
+bool TimelineDisplay::takeKey(int key, const std::string& keyName, int mods) {
+	mods &= RACK_MOD_MASK;
 	bool cellSelected = selCellSection >= 0 && selCellLane >= 0;
-	if ((e.key == GLFW_KEY_DELETE || e.key == GLFW_KEY_BACKSPACE) && mods == 0) {
+	if ((key == GLFW_KEY_DELETE || key == GLFW_KEY_BACKSPACE) && mods == 0) {
 		if (cellSelected) {
 			resetCell(selCellSection, selCellLane);
-			e.consume(this);
-			return;
+			return true;
 		}
 		if (selSection >= 0) {
 			deleteSection(selSection);
-			e.consume(this);
-			return;
+			return true;
 		}
 	}
 	if (mods == RACK_MOD_CTRL) {
-		if (e.keyName == "c" && cellSelected) {
+		if (keyName == "c" && cellSelected) {
 			copyCell(selCellSection, selCellLane);
-			e.consume(this);
-			return;
+			return true;
 		}
-		if (e.keyName == "v" && clipboardFull) {
+		if (keyName == "v" && clipboardFull) {
 			// Paste into the cell under the mouse, else the selected one.
 			int section = -1, lane = -1;
 			if (hitCell(mousePos, section, lane)) {
@@ -618,9 +617,42 @@ void TimelineDisplay::onHoverKey(const HoverKeyEvent& e) {
 			else if (cellSelected) {
 				pasteCell(selCellSection, selCellLane);
 			}
-			e.consume(this);
-			return;
+			return true;
 		}
+	}
+	return false;
+}
+
+// Rack gives a key to the widget that was last clicked before anything under
+// the mouse, and a module takes copy, paste and Delete for itself before the
+// widgets on it are asked: left to onHoverKey, copy would copy the whole
+// module and Delete would remove it. So the keys are taken here, while the
+// mouse is over the display. A key that was taken is taken until it is let
+// go, so that holding Delete does not go on to delete the module.
+void TimelineDisplay::onSelectKey(const SelectKeyEvent& e) {
+	if (!module || !hovering)
+		return;
+	if (e.action == GLFW_RELEASE) {
+		if (e.key == tookKey)
+			tookKey = -1;
+		return;
+	}
+	if (e.action == GLFW_REPEAT) {
+		if (e.key == tookKey)
+			e.consume(this);
+		return;
+	}
+	if (e.action == GLFW_PRESS && takeKey(e.key, e.keyName, e.mods)) {
+		tookKey = e.key;
+		e.consume(this);
+	}
+}
+
+// And here, should a key come this way.
+void TimelineDisplay::onHoverKey(const HoverKeyEvent& e) {
+	if (module && e.action == GLFW_PRESS && takeKey(e.key, e.keyName, e.mods)) {
+		e.consume(this);
+		return;
 	}
 	OpaqueWidget::onHoverKey(e);
 }

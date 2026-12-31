@@ -49,6 +49,9 @@ struct TimelineDisplay : OpaqueWidget {
 	void onDragEnd(const DragEndEvent& e) override;
 	void onHoverScroll(const HoverScrollEvent& e) override;
 	void onHoverKey(const HoverKeyEvent& e) override;
+	void onSelectKey(const SelectKeyEvent& e) override;
+	bool takeKey(int key, const std::string& keyName, int mods);
+	int tookKey = -1; // a key taken and not yet let go
 
 private:
 	View songView;
