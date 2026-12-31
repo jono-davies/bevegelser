@@ -479,8 +479,8 @@ tested as the others are:
 
 ## Open
 
-Nothing is left open from the ten questions (see **Decided**). Nine of
-the birds have not been measured yet (see **As built**).
+Nothing is left open from the ten questions (see **Decided**). One
+bird, the tawny owl, is not measured (see **As built**).
 
 ## As built
 
@@ -563,7 +563,7 @@ and rook 10; the sparrow 10 after and the swift 30 after.
 
 **Which birds were measured.** Leave was given to download forty
 recordings from Wikimedia Commons. Eighteen came before Commons began
-to refuse; a slower fetch was left running for the rest. The recordings
+to refuse, and a slower fetch brought the other twenty-two. The recordings
 are not in the repository and nothing of them is in the module: only
 figures taken from them, which are the 10th, 50th and 90th percentile
 of the loudest pitch, the lengths of notes and gaps, the notes in a
@@ -583,16 +583,41 @@ verse and the wait between verses.
 | House sparrow | *Passer domesticus tschilp call.oga* (Joseph Sardin, CC0) | 2.9 to 4.2 kHz; chirps of 170 ms |
 | Swift | *Common Swift XC554033* (Luis Alvarez Menendez, CC BY-SA 4.0) | 5.5 to 6.4 kHz |
 | Rook | *Грач в Лаздинае.ogg* (CC BY-SA 4.0; its author is on its Commons page) | 1.2 to 1.5 kHz; caws of 310 ms |
+| Yellowhammer | *Yellowhammer XC481630* (Alexander Kürthy, CC BY-SA 4.0) and *Emberiza citrinella 514.ogg* (Barracuda1983, CC BY-SA 4.0) | 4.3 to 5.5 kHz, middle 4.8; notes 50 to 80 ms; gaps 30 to 46 ms; 8 and 13 to a verse |
+| Skylark | *XN Alauda arvensis.ogg* (Guido Gerding, CC BY-SA 3.0) | 2.7 to 4.8 kHz, middle 3.8; gaps about 40 ms |
+| Curlew | *Eurasian Curlew XC466469* (Pascal Christe, CC BY-SA 4.0) and *XN Numenius arquata.ogg* (Guido Gerding, CC BY-SA 3.0) | 1.5 to 2.2 kHz, middles 1.7 and 1.8 |
+| Lapwing | *Northern Lapwing XC436942* (Joost van Bruggen, CC BY-SA 4.0) and *Northern Lapwing XC247886* (Horsto, CC BY-SA 4.0) | one at 2.8 to 3.8 kHz, the other at 1.3 to 2.4: between them what the row had, which is kept |
+| Red grouse | *Red Grouse (Lagopus lagopus) (W1CDR0001407 BD28).ogg* (CC BY-SA 4.0; its author is on its Commons page) | 400 Hz to 1.4 kHz, middle 650 Hz; notes 30 to 100 ms; gap 41 ms |
+| Herring gull | *BioAcoustica Lyme Gulls.flac* (CC BY 3.0; its author is on its Commons page) and *European Herring Gull XC488995* (Marie-Lan Taÿ Pamart, CC BY-SA 4.0) | 0.9 to 1.6 kHz, middles 1.2 and 1.3; notes about 160 ms; gaps 100 to 220 ms |
+| Oystercatcher | *Eurasian Oystercatcher XC503632* (Jochem Verweij, CC BY-SA 4.0) and *Oystercatcher.ogg* (public domain) | 2.7 to 3.5 kHz, middles 3.0 and 3.3 |
+| Corncrake | *Corn Crake XC562718* (Robert Petersen, CC BY-SA 4.0) | 4.4 to 6.3 kHz, middle 5.4; rasps of 180 to 220 ms; gaps 320 to 450 ms |
 
 Four more were measured and set aside, because the analyser found
 little song in their first ninety seconds: *Common Blackbird XC436361*,
 *European Robin XC436940*, *Song Thrush XC432917* and *Great Tit
 XC568273*.
 
-**Not measured:** the tawny owl, yellowhammer, skylark, curlew, lapwing,
-red grouse, herring gull, oystercatcher and corncrake. Their figures
-are from written descriptions and from memory, and are the least sure
-in the module. For every bird, how a verse is built, its months, its
+A second recording of three birds already measured agrees with the
+first and changed nothing: the wren (*Eurasian Wren XC513761*, Yann
+Geshors, CC BY-SA 4.0) at 5.9 to 7.8 kHz, the swift (*Mauersegler.ogg*,
+Jugrü, CC BY-SA 3.0) at 5.1 to 6.4 kHz and the rook (*Corvus
+frugilegus.ogg*, Vladi, CC BY-SA 3.0) at 1.3 to 1.8 kHz. Four more were
+of no use: *Cuculus canorus song.ogg*, *Great Spotted Woodpecker
+XC542957*, *House Sparrow XC433158* and *Eurasian Skylark XC528350*
+had too little of the bird's own sound for the analyser to find.
+
+How each of these birds' verses is built was not changed by the
+measuring, only the pitches and lengths that the verse is made from.
+For the curlew, gull and oystercatcher the row's low and high are set
+so that the notes the verse makes from them land where the recordings'
+pitches are, which is not the same as the measured span.
+
+**Not measured:** the tawny owl. Its two recordings (*Tawny Owl
+XC493358*, Alvaro Ortiz Troncoso, and *Tawny Owl XC534183*, Antonio,
+both CC BY-SA 4.0) have their loudest sound at 2.4 to 3.3 kHz, which is
+not a hoot's pitch, and too little under 1 kHz to measure. Its hoot is
+from written descriptions and from memory, and is the least sure figure
+among the birds. For every bird, how a verse is built, its months, its
 hours and what weather silences it are from descriptions, not
 measurements.
 
