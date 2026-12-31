@@ -329,6 +329,64 @@ inline void setCellType(Event& e, CellType type, const Lane& l) {
 	}
 }
 
+// The one value a cell leaves its lane at as its section ends, and the one it
+// begins on, normalised. NaN where there is no one value: a random cell.
+// A trigger's is where the lane rests between pulses.
+inline float cellEndValue(const Event& e) {
+	switch (cellType(e)) {
+		case CellType::Hold:
+		case CellType::Ramp:
+			return e.to == e.to ? clampNorm(e.to) : NAN;
+		case CellType::Trigger:
+			return e.from == e.from ? clampNorm(e.from) : NAN;
+		default:
+			return NAN;
+	}
+}
+inline float cellStartValue(const Event& e) {
+	switch (cellType(e)) {
+		case CellType::Hold:
+			return e.to == e.to ? clampNorm(e.to) : NAN;
+		case CellType::Ramp:
+		case CellType::Trigger:
+			return e.from == e.from ? clampNorm(e.from) : NAN;
+		default:
+			return NAN;
+	}
+}
+
+// Make a cell a ramp that joins what is either side of it. `before` is the
+// value the section before ends on and `after` the one the section after
+// begins on (see cellNeighbours); NaN for either means there is none.
+//   It starts where the section before ends. With no section before, or one
+//   that ends on no one value, it starts from the cell's own value, as
+//   setCellType has it.
+//   It ends where the section after begins, if that is a voltage (not 0 V)
+//   and not the one it starts on. Otherwise it comes back to 0 V from
+//   whatever it starts on, and from 0 V it goes up to the top of the range.
+// A cell that is a ramp already is left as it is.
+inline void setCellRampBetween(Event& e, const Lane& l, float before, float after) {
+	CellType cur = cellType(e);
+	if (cur == CellType::Ramp)
+		return;
+	const float eps = 1e-4f;
+	const float zero = zeroNorm(l);
+	const float own = (cur == CellType::Trigger || cur == CellType::Random) ? zero : clampNorm(e.to);
+	const float from = before == before ? clampNorm(before) : own;
+	float to;
+	if (after == after && std::fabs(clampNorm(after) - zero) > eps && std::fabs(clampNorm(after) - from) > eps)
+		to = clampNorm(after);
+	else if (std::fabs(from - zero) > eps)
+		to = zero;
+	else
+		to = zero < 1.f - eps ? 1.f : 0.f; // where 0 V is the top of the range, down to the bottom
+	e.type = EventType::Ramp;
+	e.from = from;
+	e.to = to;
+	e.curve = 0.f;
+	e.sCurve = false;
+}
+
 inline const Event* findCell(const Part& p, int lane) {
 	for (size_t i = 0; i < p.events.size(); i++) {
 		if (p.events[i].lane == lane)
@@ -345,6 +403,27 @@ inline Event cellValue(const Song& s, int part, int lane) {
 			return *e;
 	}
 	return defaultCell(s.lanes[lane < 0 || lane >= NUM_LANES ? 0 : lane], lane);
+}
+
+// What a lane is at either side of a section: the value the section before
+// ends on and the one the section after begins on. NaN where there is no
+// such section (the first has none before it, the last none after), or its
+// cell has no one value.
+inline void cellNeighbours(const Song& s, int section, int lane, float& before, float& after) {
+	before = after = NAN;
+	const int count = (int) s.sections.size();
+	if (section < 0 || section >= count || lane < 0 || lane >= NUM_LANES)
+		return;
+	if (section > 0) {
+		const int part = s.sections[section - 1].part;
+		if (part >= 0 && part < (int) s.parts.size())
+			before = cellEndValue(cellValue(s, part, lane));
+	}
+	if (section + 1 < count) {
+		const int part = s.sections[section + 1].part;
+		if (part >= 0 && part < (int) s.parts.size())
+			after = cellStartValue(cellValue(s, part, lane));
+	}
 }
 
 // The cell for a lane in a part, created if missing. `part` must be valid.

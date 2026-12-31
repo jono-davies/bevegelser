@@ -83,7 +83,18 @@ void TimelineDisplay::openCellMenu(int section, int lane) {
 		CellType t = types[i].type;
 		menu->addChild(createCheckMenuItem(types[i].label, types[i].note,
 			[=]() { return cellType(cellValue(song(), part, lane)) == t; },
-			[=]() { editCell("change type", part, lane, [=](Event& e, const Lane& ln) { setCellType(e, t, ln); }); }));
+			[=]() {
+				// a new ramp joins the sections either side of it
+				float before = NAN, after = NAN;
+				if (t == CellType::Ramp)
+					cellNeighbours(song(), section, lane, before, after);
+				editCell("change type", part, lane, [=](Event& e, const Lane& ln) {
+					if (t == CellType::Ramp)
+						setCellRampBetween(e, ln, before, after);
+					else
+						setCellType(e, t, ln);
+				});
+			}));
 	}
 
 	if (type == CellType::Ramp) {

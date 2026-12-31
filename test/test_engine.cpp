@@ -1281,6 +1281,155 @@ TEST(cells_do_not_carry_over) {
 	CHECK_NEAR(c->cvAt(1, 10.0 * BAR), 0.f, 1e-6);   // other lanes untouched
 }
 
+TEST(a_new_ramp_joins_its_neighbours) {
+	Song s = makeDefaultSong(); // lanes 1 to 4 are 0 to 10 V
+	const Lane& l = s.lanes[0];
+	float before, after;
+	auto ramp = [&](int section) {
+		Event e = defaultCell(l, 0);
+		cellNeighbours(s, section, 0, before, after);
+		setCellRampBetween(e, l, before, after);
+		return e;
+	};
+	CHECK(s.sections.size() >= 4);
+	for (size_t i = 0; i < s.sections.size(); i++)
+		cellRef(s, s.sections[i].part, 0) = defaultCell(l, 0);
+
+	// nothing either side: up from 0 V to the top
+	Event e = ramp(1);
+	CHECK(cellType(e) == CellType::Ramp);
+	CHECK_NEAR(e.from, 0.f, 1e-6);
+	CHECK_NEAR(e.to, 1.f, 1e-6);
+	CHECK(e.start == 0 && e.length == WHOLE_LENGTH && e.curve == 0.f && !e.sCurve);
+
+	// a voltage before it: down from there to 0 V
+	setCellHold(cellRef(s, s.sections[0].part, 0), 0.6f);
+	e = ramp(1);
+	CHECK_NEAR(e.from, 0.6f, 1e-6);
+	CHECK_NEAR(e.to, 0.f, 1e-6);
+
+	// a voltage either side: from the one to the other
+	setCellHold(cellRef(s, s.sections[2].part, 0), 0.9f);
+	e = ramp(1);
+	CHECK_NEAR(e.from, 0.6f, 1e-6);
+	CHECK_NEAR(e.to, 0.9f, 1e-6);
+
+	// only after it: up from 0 V to that
+	setCellHold(cellRef(s, s.sections[0].part, 0), 0.f);
+	e = ramp(1);
+	CHECK_NEAR(e.from, 0.f, 1e-6);
+	CHECK_NEAR(e.to, 0.9f, 1e-6);
+
+	// the same voltage either side would be no ramp: it comes down to 0 V
+	setCellHold(cellRef(s, s.sections[0].part, 0), 0.9f);
+	e = ramp(1);
+	CHECK_NEAR(e.from, 0.9f, 1e-6);
+	CHECK_NEAR(e.to, 0.f, 1e-6);
+
+	// a ramp before it: it starts where that ends; a ramp after it: it ends where that begins
+	{
+		Event& a = cellRef(s, s.sections[0].part, 0);
+		a.type = EventType::Ramp;
+		a.from = 0.1f;
+		a.to = 0.4f;
+		Event& c = cellRef(s, s.sections[2].part, 0);
+		c.type = EventType::Ramp;
+		c.from = 0.7f;
+		c.to = 0.2f;
+	}
+	e = ramp(1);
+	CHECK_NEAR(e.from, 0.4f, 1e-6);
+	CHECK_NEAR(e.to, 0.7f, 1e-6);
+
+	// a random cell before it has no one voltage: the cell's own value is where it starts
+	setCellType(cellRef(s, s.sections[0].part, 0), CellType::Random, l);
+	cellNeighbours(s, 1, 0, before, after);
+	CHECK(before != before);
+	{
+		Event own = defaultCell(l, 0);
+		setCellHold(own, 0.3f);
+		setCellRampBetween(own, l, before, after);
+		CHECK_NEAR(own.from, 0.3f, 1e-6);
+		CHECK_NEAR(own.to, 0.7f, 1e-6);
+	}
+
+	// the first section has nothing before it and the last nothing after
+	const int last = (int) s.sections.size() - 1;
+	cellNeighbours(s, 0, 0, before, after);
+	CHECK(before != before);
+	cellNeighbours(s, last, 0, before, after);
+	CHECK(after != after);
+	cellNeighbours(s, -1, 0, before, after);
+	CHECK(before != before && after != after);
+	cellNeighbours(s, last + 1, 0, before, after);
+	CHECK(before != before && after != after);
+	{
+		Event first = defaultCell(l, 0);
+		setCellHold(first, 1.f);
+		setCellRampBetween(first, l, NAN, NAN);
+		CHECK_NEAR(first.from, 1.f, 1e-6); // as it was before: from the cell's own value
+		CHECK_NEAR(first.to, 0.f, 1e-6);
+	}
+
+	// a range either side of 0 V: under 0 V it comes up to 0 V, over it down to 0 V, and from 0 V up to the top
+	Lane both = l;
+	both.min = -5.f;
+	both.max = 5.f;
+	{
+		Event b = defaultCell(both, 0);
+		setCellRampBetween(b, both, 0.2f, NAN); // -3 V before it
+		CHECK_NEAR(b.from, 0.2f, 1e-6);
+		CHECK_NEAR(b.to, 0.5f, 1e-6);
+		b = defaultCell(both, 0);
+		setCellRampBetween(b, both, 0.8f, 0.5f); // 3 V before it, 0 V after
+		CHECK_NEAR(b.from, 0.8f, 1e-6);
+		CHECK_NEAR(b.to, 0.5f, 1e-6);
+		b = defaultCell(both, 0);
+		setCellRampBetween(b, both, 0.5f, 0.5f); // 0 V either side
+		CHECK_NEAR(b.from, 0.5f, 1e-6);
+		CHECK_NEAR(b.to, 1.f, 1e-6);
+		b = defaultCell(both, 0);
+		setCellRampBetween(b, both, 0.5f, 0.1f); // 0 V before it, -4 V after
+		CHECK_NEAR(b.to, 0.1f, 1e-6);
+	}
+	// a range whose top is 0 V: from 0 V the only way is down
+	Lane under = l;
+	under.min = -5.f;
+	under.max = 0.f;
+	{
+		Event b = defaultCell(under, 0);
+		setCellRampBetween(b, under, 1.f, NAN);
+		CHECK_NEAR(b.from, 1.f, 1e-6);
+		CHECK_NEAR(b.to, 0.f, 1e-6);
+	}
+	// a cell that is a ramp already is left as it is
+	{
+		Event b = defaultCell(l, 0);
+		setCellRampBetween(b, l, 0.6f, 0.9f);
+		b.curve = 0.5f;
+		setCellRampBetween(b, l, 0.1f, 0.2f);
+		CHECK_NEAR(b.from, 0.6f, 1e-6);
+		CHECK_NEAR(b.to, 0.9f, 1e-6);
+		CHECK_NEAR(b.curve, 0.5f, 1e-6);
+	}
+	// and what plays is joined: the end of A, all of B, the start of C
+	{
+		Song t = makeDefaultSong();
+		for (size_t i = 0; i < t.sections.size(); i++)
+			cellRef(t, t.sections[i].part, 0) = defaultCell(l, 0);
+		setCellHold(cellRef(t, t.sections[0].part, 0), 0.25f);
+		setCellHold(cellRef(t, t.sections[2].part, 0), 0.75f);
+		cellNeighbours(t, 1, 0, before, after);
+		setCellRampBetween(cellRef(t, t.sections[1].part, 0), t.lanes[0], before, after);
+		std::shared_ptr<const CompiledSong> c = compile(t);
+		CHECK_NEAR(c->cvAt(0, 7.99 * BAR), 0.25f, 1e-6);
+		CHECK_NEAR(c->cvAt(0, 8.0 * BAR), 0.25f, 1e-4);
+		CHECK_NEAR(c->cvAt(0, 12.0 * BAR), 0.5f, 1e-4);
+		CHECK_NEAR(c->cvAt(0, 15.99 * BAR), 0.75f, 2e-3);
+		CHECK_NEAR(c->cvAt(0, 16.0 * BAR), 0.75f, 1e-6);
+	}
+}
+
 TEST(cell_type_changes) {
 	Song s = makeDefaultSong();
 	const Lane& l = s.lanes[0];
@@ -1735,6 +1884,7 @@ int main() {
 	RUN(copy_settings_keeps_sections_separate);
 	RUN(new_sections_get_their_own_letter);
 	RUN(cells_do_not_carry_over);
+	RUN(a_new_ramp_joins_its_neighbours);
 	RUN(cell_type_changes);
 	RUN(trigger_cell_on_any_lane);
 	RUN(lane_range_keeps_volts);

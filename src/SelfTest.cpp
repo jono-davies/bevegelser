@@ -317,6 +317,42 @@ struct MovementsSelfTest {
 			check(cellType(cell(2, 0)) == CellType::Ramp, "it is still a ramp");
 		});
 		add(2, [=]() {
+			note("a new ramp joins the sections either side of it");
+			const Event b0 = cell(1, 2), c0 = cell(2, 2), d0 = cell(3, 2);
+			auto back = [=]() {
+				auto same = [](const Event& a, const Event& b) { return a.type == b.type && a.from == b.from && a.to == b.to; };
+				return same(cell(1, 2), b0) && same(cell(2, 2), c0) && same(cell(3, 2), d0);
+			};
+			auto hold = [=](int section, float pixels) {
+				rightClickCell(section, 2);
+				choose("Min");
+				closeMenus();
+				drag(cellPos(section, 2), Vec(0.f, -pixels));
+			};
+			auto ramp = [=]() {
+				rightClickCell(2, 2);
+				choose("Min");
+				closeMenus();
+				rightClickCell(2, 2);
+				bool chosen = choose("Ramp");
+				closeMenus();
+				return chosen;
+			};
+			hold(1, 6.3f);
+			hold(3, 14.7f);
+			check(near(cell(1, 2).to, 0.3f) && near(cell(3, 2).to, 0.7f), "B and D of lane 3 hold 3 V and 7 V");
+			check(ramp() && cellType(cell(2, 2)) == CellType::Ramp && near(cell(2, 2).from, 0.3f) && near(cell(2, 2).to, 0.7f), "a ramp added in C between them goes from B's voltage to D's");
+			hold(3, 0.f);
+			check(ramp() && near(cell(2, 2).from, 0.3f) && cell(2, 2).to == 0.f, "with 0 V after it, it comes down from B's voltage to 0 V");
+			hold(1, 0.f);
+			check(ramp() && cell(2, 2).from == 0.f && cell(2, 2).to == 1.f, "with 0 V either side it goes up from 0 V to max");
+			hold(3, 14.7f);
+			check(ramp() && cell(2, 2).from == 0.f && near(cell(2, 2).to, 0.7f), "with a voltage only after it, it goes up from 0 V to that");
+			for (int i = 0; i < 40 && !back(); i++)
+				APP->history->undo();
+			check(back(), "undo puts the three cells back");
+		});
+		add(2, [=]() {
 			note("trigger");
 			rightClickCell(3, 4);
 			check(choose("Trigger"), "Trigger exists");

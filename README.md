@@ -36,6 +36,8 @@ The grid is sections across, lanes down. Each square is a cell: what that lane d
 
 Cells don't carry over: each section starts at its own value.
 
+A ramp chosen from a cell's menu is set to join the sections either side of it. It starts on the voltage the section before ends on. If the section after begins on a voltage, the ramp ends there. If it begins at 0 V, a ramp that starts on a voltage comes back to 0 V, and one that starts at 0 V goes up to the top of the lane's range. In the first section, or after a random cell, it starts from the cell's own voltage. The start and end are then the ramp's own to drag or type: changing a neighbour afterwards does not move them.
+
 A random cell plays new values each time the song starts, loops or jumps, and the display shows the values it is about to play. Turn on "Same values every time" in its menu to fix them. Quantising a smooth one gives a run of notes rather than a glide.
 
 | Do this | To |
