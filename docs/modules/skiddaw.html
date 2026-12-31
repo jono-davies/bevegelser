@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skiddaw: musical stones · Raskeld Modular</title>
+<meta name="description" content="Skiddaw is a frame of sixty-one tuned slabs of rock, struck by mallets, after the musical stones of Skiddaw: the great lithophones made in Keswick from the hornfels of the fell.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body id="top">
+<header class="site">
+<a class="brand" href="../index.html">Raskeld</a>
+<nav>
+<a href="../index.html#music">Music</a>
+<a href="index.html">Modules</a>
+<a href="https://github.com/jono-davies/bevegelser">GitHub</a>
+</nav>
+</header>
+<main>
+<p class="crumb"><a href="index.html">Modules</a></p>
+<h1>Skiddaw</h1>
+<p class="tagline">musical stones</p>
+<aside class="status" aria-label="Release"><p><strong>Not yet in the VCV Library.</strong> The <a href="https://library.vcvrack.com/RaskeldModular">VCV Library</a> has version 2.4.0, which does not have this module. It can be <a href="index.html#build-and-install">built from source</a> now.</p></aside>
+<figure class="panel mid"><div class="scroll" tabindex="0"><img src="../img/skiddaw.png" alt="The Skiddaw panel" width="1260" height="1140"></div><figcaption>Scroll sideways for the rest of the panel.</figcaption></figure>
+<p>Skiddaw is a frame of sixty-one tuned slabs of rock, struck by mallets, after the musical stones of Skiddaw: the great lithophones made in Keswick from the hornfels of the fell. Every sound is made as it plays; nothing is a recording.</p>
+<p>Four things make such an instrument what it is, and the module is built on them. Each note is a different object: a slab's overtones sit where its shape puts them, so the stone next along is not the same stone a semitone higher. The set changes from one end of the frame to the other, because every stone is the same thickness: the low ones are long and thin, the high ones short and stubby. Nothing stops a stone: there are no dampers, and a tune leaves every stone it has touched ringing. And some stones are poor: a set made of what the fell gave has dull notes in it.</p>
+<p>Patch a V/OCT and a gate in and take LEFT and RIGHT to a mixer. Each gate is a stroke.</p>
+<p><strong>The set.</strong> There are sixty-one stones, a semitone apart: five octaves, from C3 to C8 as it comes, with 0 V at V/OCT as C4. A note under the frame or over it is played on the nearest stone of the same name. The screen shows the frame from the player's side, the naturals in the lower row and the sharps above, each stone drawn to its length. A stone lights when it is struck and fades as its ring dies, a red mark is under the one last struck, and under the frame are the rock, that stone's note, pitch and length, and how many stones are ringing.</p>
+<ul>
+<li><strong>TUNE</strong> moves the whole set two octaves either way, and does it by the stones' size. Turned down, every slab is larger in every way: an octave down they are twice as long and ring twice as long. The menu has a fine tune of a semitone either way.</li>
+<li><strong>FOUND</strong> is how the set was come by. At nothing every stone is sawn true and chosen: all sixty-one alike, dead on their notes. Turned up they are more and more as the fell left them. Each stone's overtones move off where a true bar's would be, by up to a quarter at the top of the knob. Each stone's note is a little out, by up to 35 cents. Each rings for longer or shorter than its neighbours, from half as long to twice. From the middle of the knob upward some stones are <strong>dull</strong>: five of them at the middle, fifteen at the top. A dull stone has a hairline crack. It rings a tenth as long as it should, and struck with any force it rattles.</li>
+<li><strong>Which set of stones</strong>, in the menu, is one of eight. A set is the same every time: the same stones are dull and the same one is sharp, so a tune has the same unevenness tomorrow. Turning FOUND up adds dull stones and takes none back.</li>
+<li><strong>ROCK</strong> has four places.</li>
+</ul>
+<table class="controls wide">
+<thead><tr>
+<th>ROCK</th>
+<th>A slab is</th>
+<th>It rings, at C4</th>
+<th>Character</th>
+</tr></thead>
+<tbody>
+<tr>
+<th scope="row" data-label="ROCK">HORNFELS</th>
+<td data-label="A slab is">2.75 cm thick</td>
+<td data-label="It rings, at C4">4.9 s</td>
+<td data-label="Character">The stone of Skiddaw: bright, clear, the longest ring</td>
+</tr>
+<tr>
+<th scope="row" data-label="ROCK">LIMESTONE</th>
+<td data-label="A slab is">3 cm</td>
+<td data-label="It rings, at C4">2.9 s</td>
+<td data-label="Character">Softer at the top, a rounder note</td>
+</tr>
+<tr>
+<th scope="row" data-label="ROCK">GRANITE</th>
+<td data-label="A slab is">3.5 cm</td>
+<td data-label="It rings, at C4">2.0 s</td>
+<td data-label="Character">Hard at the stroke and soon gone; the stubbiest stones at the top</td>
+</tr>
+<tr>
+<th scope="row" data-label="ROCK">SLATE</th>
+<td data-label="A slab is">1.2 cm</td>
+<td data-label="It rings, at C4">1.5 s</td>
+<td data-label="Character">Thin slabs, shorter for their note: a clack with a note in it</td>
+</tr>
+</tbody></table>
+<p><strong>The stone.</strong> Each stone rings in seven ways at once, each a pitch of its own that dies at its own pace: five of bending and two of twisting.</p>
+<ul>
+<li><strong>Bending.</strong> A bar free at both ends rings at 1, 2.76, 5.40, 8.93 and 13.3 times its note, which is no chord: the second is an octave and a sharp fourth over the first. A long thin stone is such a bar. A short stubby one bends less freely and its overtones come lower: in hornfels the stone at C8 has its second at 2.46 times its note.</li>
+<li><strong>Twisting.</strong> A slab also twists along its length, and the twist is heard when it is struck off its middle line. The bending note goes as one over the length squared and the twisting note as one over the length, so the two do not keep step along the frame. In hornfels the twist is 6.7 times the note on the lowest stone, 4.9 at C4, 2.7 at C6 and 1.5 at C8. So the low stones have a high bright ring over them, and the top stones have a second pitch close to the note: a clang.</li>
+<li><strong>CHIP</strong> is how the set was tuned. A stone brought down to its note by taking stone from its middle has its overtones left high; one brought up by chipping its ends has them left low. Fully left, every stone's second overtone is two octaves over its note, which is the sweet tuning of a marimba. Fully right it is 2.2 times, and clangorous. In the middle the stones are as a plain bar. The higher overtones go with it, less far, and the twist stays where it was.</li>
+<li><strong>RING</strong> is how long the stones ring, from a tenth of what the rock gives to three times it. A pitch rings for a time that goes as one over that pitch, so low stones ring longest and every stone's overtones die before its note. As it comes, in hornfels, C3 rings for ten seconds, C4 for five, C6 for one and C8 for a fifth of a second.</li>
+<li><strong>REST</strong> is what the stones lie on. At nothing they are on ropes under the two places where a bar's note does not move, and lose nothing. Turned up they lie flatter and flatter on a bench: the note is damped most, the ring is short, and near the top a hard stroke makes the stone chatter.</li>
+</ul>
+<p><strong>The stroke.</strong></p>
+<ul>
+<li><strong>HARD</strong> is the mallet's head, from felt through wood to steel. Felt stays on the stone at C4 for three thousandths of a second and wakes little but the note; steel is off it in a fifth of one thousandth and wakes everything the stone has. A harder stroke is also a shorter one, so velocity brightens. A small stone throws the head back sooner than a great one, so one mallet serves the whole frame, though felt is still dull at the top. The head itself is heard, as a thud or a tick.</li>
+<li><strong>WHERE</strong> is the place along the stone, from its middle to its end. The middle gives the note with none of the second overtone. A fifth of the way in from the end is where the note itself does not move: struck there, a stone gives almost no note and all overtone. The end gives everything. As it comes it is a fifth of the way out from the middle.</li>
+<li><strong>EDGE</strong> is how far from the middle line, and so how much of the twist is heard. At the middle of the stone's length the first twist is not woken wherever EDGE is.</li>
+<li><strong>VEL</strong> is how hard, 0 to 10 V, and with no cable every stroke is at 7 V. From 1 V to 10 V is a wide span of loudness, and tone goes with it.</li>
+</ul>
+<p><strong>The players.</strong></p>
+<ul>
+<li><strong>GATE</strong> strikes the stone that V/OCT names, at each rise. V/OCT, GATE and VEL take polyphonic cables of up to sixteen channels, a mallet to each channel. One gate with several channels at V/OCT strikes them all together; several gates with one channel at V/OCT each strike that stone.</li>
+<li><strong>Stones ring on.</strong> As it comes a gate's length means nothing. A stone struck again while it rings is added to, as a real one is: the second stroke may come with its swing or against it, and be louder or softer for it. All sixty-one can ring; above thirty-two at once the quietest is let go.</li>
+<li><strong>GATES</strong> is a switch. At RING, stones ring on. At DAMP, a stone is stopped when its gate falls, as by the player's other hand, and the frame plays as a damped keyboard does.</li>
+<li><strong>DAMP</strong> is a gate jack: while it is high a hand is laid over the whole frame and everything dies in a few hundredths of a second. A stroke made under the hand is a dead knock.</li>
+<li><strong>ROLL</strong> is a gate jack and a knob. While the gate is high the stone at V/OCT is rolled with two mallets, hand to hand, at the knob's pace of 6 to 24 strokes a second: how a player holds a note on a thing that only dies away. The second hand is a little softer and a little late, the same each time. A louder roll is a faster one: VEL moves the pace by a fifth either way. With GATES at DAMP the stone is stopped when the roll ends.</li>
+</ul>
+<p><strong>DULL</strong> fires a trigger each time a dull stone is struck. It is the hole in the tune as a rhythm: a sequence that crosses the dull stones fires it at the same notes every time round, and it moves when the tune is transposed. As it comes FOUND is under the middle and no stone is dull.</p>
+<table class="controls">
+<thead><tr>
+<th>Control</th>
+<th>What it does</th>
+</tr></thead>
+<tbody>
+<tr>
+<th scope="row" data-label="Control">TUNE</th>
+<td data-label="What it does">The whole set, two octaves either way, by the stones' size. As it comes, C3 to C8</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">FOUND</th>
+<td data-label="What it does">Sawn and chosen, to as the fell left them. As it comes, a third</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">ROCK</th>
+<td data-label="What it does">HORNFELS, LIMESTONE, GRANITE or SLATE</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">CHIP, and its jack</th>
+<td data-label="What it does">Tuned from the middle (sweet) to from the ends (clangorous). As it comes, a plain bar</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">RING, and its jack</th>
+<td data-label="What it does">A tenth to three times the rock's ring. As it comes, the rock's own</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">REST</th>
+<td data-label="What it does">On ropes, to flat on a bench. As it comes, on ropes</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">WIDTH</th>
+<td data-label="What it does">One point, to the frame from left to right with the low stones at the left</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">LEVEL</th>
+<td data-label="What it does">The whole frame</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">HARD, and its jack</th>
+<td data-label="What it does">Felt, wood, steel. As it comes, wood</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">WHERE, and its jack</th>
+<td data-label="What it does">The middle of the stone to its end</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">EDGE</th>
+<td data-label="What it does">On the middle line to the stone's edge. As it comes, a little off the line</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">ROLL (knob)</th>
+<td data-label="What it does">The roll's pace, 6 to 24 a second. As it comes, 12</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">GATES</th>
+<td data-label="What it does">RING: stones ring on. DAMP: a gate's fall stops its stone</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">V/OCT</th>
+<td data-label="What it does">Which stone. 0 V is C4. Polyphonic</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">GATE</th>
+<td data-label="What it does">A stroke at each rise. Polyphonic</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">VEL</th>
+<td data-label="What it does">How hard, 0 to 10 V. Polyphonic. With no cable, 7 V</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">ROLL (jack)</th>
+<td data-label="What it does">A gate: the stone at V/OCT is rolled while it is high</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">DAMP (jack)</th>
+<td data-label="What it does">A gate: a hand on the whole frame while it is high</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">LEFT, RIGHT</th>
+<td data-label="What it does">The frame in stereo. With no cable at RIGHT, LEFT is the two together</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">ENV</th>
+<td data-label="What it does">How loud the frame is, 0 to 10 V</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">DULL</th>
+<td data-label="What it does">A trigger when a dull stone is struck</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control"><em>Which set of stones</em> (menu)</th>
+<td data-label="What it does">One of eight</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control"><em>Fine tune</em> (menu)</th>
+<td data-label="What it does">A semitone either way</td>
+</tr>
+</tbody></table>
+<p>The four CV jacks add to their knobs, and 10 V is the whole knob. Every gate jack is high from 1 V and low again at 0.1 V, and the trigger at DULL is 10 V for a millisecond. A gate that is already high when its cable goes in is not a stroke; its next rise is. The patch keeps the set and the fine tune.</p>
+<p><strong>Patched to other things.</strong> A slow sequence with RING up, so that each note is laid over what is left of the last five. The same sequence with GATES at DAMP and felt, for something near a marimba. A chord from a polyphonic cable, struck with one gate and rolled with another. An envelope or an LFO at WHERE, so that the mallet walks along the stone and the tone opens and closes. A slow voltage at CHIP, which bends the overtones of stones that are already ringing. DULL to a drum with FOUND at the top, for a rhythm that only that tune on that set has. A gate at DAMP on the last beat of the bar, to clear the frame. ENV to a filter elsewhere.</p>
+<p><strong>What to expect.</strong> The stones are reckoned from their sizes and from the physics of a bar, and the sizes are those of the stones at Keswick: the stone at C#3 is about as long as the longest there, and the one at C8 as the shortest. It is a likeness made by reckoning, not the Keswick stones sampled, and it will not match a recording of them stone for stone. The speed of sound in each rock, how long each rings and how a crack sounds are estimates. A real set is one set of one rock; eight sets and four rocks are the module's own. A single stroke at 7 V reaches about 4.5 V and a full one about 9 V; many stones together are bent in at 12 V. It costs under one per cent of a processor with thirty-two stones ringing.</p>
+<nav class="pager" aria-label="Other modules">
+<a class="prev" href="piob.html"><span>Before</span> Pìob</a>
+<span></span>
+</nav>
+</main>
+<footer class="site">
+<p>Copyright © 2026 Jonathan Davies (Raskeld Modular). <a href="index.html#licence">Licence</a>.</p>
+<p>These pages are made from the <a href="https://github.com/jono-davies/bevegelser/blob/main/README.md">README</a> on <a href="https://github.com/jono-davies/bevegelser">GitHub</a>.</p>
+</footer>
+</body>
+</html>

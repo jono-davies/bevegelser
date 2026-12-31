@@ -8,7 +8,7 @@ BUILD := build
 ENGINE_SRC := ../src/core/Compiled.cpp ../src/core/Engine.cpp
 ENGINE_HDR := $(wildcard ../src/core/*.hpp) check.hpp
 
-all: engine json guthan endebyrdnes hearm hearmvoices resonans blandan brecan snaed swearm stilk draen folm bede wanian stefn stede brosnian eft scraef weder outdoors aethm windhearpe woh belhring tid wrixl ryne grund salm piob
+all: engine json guthan endebyrdnes hearm hearmvoices resonans blandan brecan snaed swearm stilk draen folm bede wanian stefn stede brosnian eft scraef weder outdoors aethm windhearpe woh belhring tid wrixl ryne grund salm piob skiddaw
 
 engine: $(BUILD)/test_engine
 	./$(BUILD)/test_engine
@@ -266,6 +266,16 @@ $(BUILD)/test_grund: test_grund.cpp $(GRUND_SRC) $(GRUND_HDR) check.hpp
 	@mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) -o $@ test_grund.cpp $(GRUND_SRC)
 
+SKIDDAW_SRC = ../src/skiddaw/Stones.cpp
+SKIDDAW_HDR = ../src/skiddaw/Stones.hpp
+
+skiddaw: $(BUILD)/test_skiddaw
+	./$(BUILD)/test_skiddaw
+
+$(BUILD)/test_skiddaw: test_skiddaw.cpp $(SKIDDAW_SRC) $(SKIDDAW_HDR) check.hpp
+	@mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) -o $@ test_skiddaw.cpp $(SKIDDAW_SRC)
+
 SALM_SRC = ../src/salm/Lining.cpp
 SALM_HDR = ../src/salm/Lining.hpp
 
@@ -286,7 +296,7 @@ $(BUILD)/test_piob: test_piob.cpp $(PIOB_SRC) $(PIOB_HDR) check.hpp
 	@mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) -o $@ test_piob.cpp $(PIOB_SRC)
 
-.PHONY: all engine json guthan endebyrdnes hearm outdoors resonans blandan brecan snaed swearm stilk draen folm bede wanian stefn stede brosnian eft scraef weder aethm windhearpe woh belhring tid wrixl ryne grund salm piob clean
+.PHONY: all engine json guthan endebyrdnes hearm outdoors resonans blandan brecan snaed swearm stilk draen folm bede wanian stefn stede brosnian eft scraef weder aethm windhearpe woh belhring tid wrixl ryne grund salm piob skiddaw clean
 
 stilk: $(BUILD)/test_stilk
 	./$(BUILD)/test_stilk

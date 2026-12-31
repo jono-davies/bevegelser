@@ -412,6 +412,18 @@
         "Physical modeling",
         "Quantizer"
       ]
+    },
+    {
+      "slug": "Skiddaw",
+      "name": "Skiddaw",
+      "description": "Musical stones: a frame of sixty-one tuned slabs of rock, five octaves, struck by mallets. Each note is a stone of its own, with overtones where its size and shape put them, its own length of ring, and here and there a dull one. Stones ring on until they die, or are damped by the gate or by a hand laid on the frame. With four rocks, the tuning by chipping as a knob, the mallet's hardness and where it strikes, a roll, polyphonic inputs, and a trigger when a dull stone is struck",
+      "manualUrl": "https://raskeld.com/modules/skiddaw.html",
+      "tags": [
+        "Synth voice",
+        "Physical modeling",
+        "Polyphonic",
+        "Drum"
+      ]
     }
   ]
 }

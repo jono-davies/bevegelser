@@ -1964,6 +1964,85 @@ The GRACE jack adds to its knob, and 10 V is the whole of it.
 
 What a piper will find wrong with it: the gracing is chosen by a rule from the notes, where a piper chooses it by the tune and its tradition, and it starts on the beat, where a grip or a taorluath is played ahead of it. Strikes, throws, birls and the doublings on the top notes are made as the table says, and there is more than one way to play each. There is no crunluath. The tone of the chanter and the drones, how far each reed moves with pressure, that the drones move against the chanter, and the warming's rate are set by reasoning and not from measurements of an instrument.
 
+## Skiddaw: musical stones
+
+Skiddaw is a frame of sixty-one tuned slabs of rock, struck by mallets, after the musical stones of Skiddaw: the great lithophones made in Keswick from the hornfels of the fell. Every sound is made as it plays; nothing is a recording.
+
+Four things make such an instrument what it is, and the module is built on them. Each note is a different object: a slab's overtones sit where its shape puts them, so the stone next along is not the same stone a semitone higher. The set changes from one end of the frame to the other, because every stone is the same thickness: the low ones are long and thin, the high ones short and stubby. Nothing stops a stone: there are no dampers, and a tune leaves every stone it has touched ringing. And some stones are poor: a set made of what the fell gave has dull notes in it.
+
+Patch a V/OCT and a gate in and take LEFT and RIGHT to a mixer. Each gate is a stroke.
+
+**The set.** There are sixty-one stones, a semitone apart: five octaves, from C3 to C8 as it comes, with 0 V at V/OCT as C4. A note under the frame or over it is played on the nearest stone of the same name. The screen shows the frame from the player's side, the naturals in the lower row and the sharps above, each stone drawn to its length. A stone lights when it is struck and fades as its ring dies, a red mark is under the one last struck, and under the frame are the rock, that stone's note, pitch and length, and how many stones are ringing.
+
+- **TUNE** moves the whole set two octaves either way, and does it by the stones' size. Turned down, every slab is larger in every way: an octave down they are twice as long and ring twice as long. The menu has a fine tune of a semitone either way.
+- **FOUND** is how the set was come by. At nothing every stone is sawn true and chosen: all sixty-one alike, dead on their notes. Turned up they are more and more as the fell left them. Each stone's overtones move off where a true bar's would be, by up to a quarter at the top of the knob. Each stone's note is a little out, by up to 35 cents. Each rings for longer or shorter than its neighbours, from half as long to twice. From the middle of the knob upward some stones are **dull**: five of them at the middle, fifteen at the top. A dull stone has a hairline crack. It rings a tenth as long as it should, and struck with any force it rattles.
+- **Which set of stones**, in the menu, is one of eight. A set is the same every time: the same stones are dull and the same one is sharp, so a tune has the same unevenness tomorrow. Turning FOUND up adds dull stones and takes none back.
+- **ROCK** has four places.
+
+| ROCK | A slab is | It rings, at C4 | Character |
+|---|---|---|---|
+| HORNFELS | 2.75 cm thick | 4.9 s | The stone of Skiddaw: bright, clear, the longest ring |
+| LIMESTONE | 3 cm | 2.9 s | Softer at the top, a rounder note |
+| GRANITE | 3.5 cm | 2.0 s | Hard at the stroke and soon gone; the stubbiest stones at the top |
+| SLATE | 1.2 cm | 1.5 s | Thin slabs, shorter for their note: a clack with a note in it |
+
+**The stone.** Each stone rings in seven ways at once, each a pitch of its own that dies at its own pace: five of bending and two of twisting.
+
+- **Bending.** A bar free at both ends rings at 1, 2.76, 5.40, 8.93 and 13.3 times its note, which is no chord: the second is an octave and a sharp fourth over the first. A long thin stone is such a bar. A short stubby one bends less freely and its overtones come lower: in hornfels the stone at C8 has its second at 2.46 times its note.
+- **Twisting.** A slab also twists along its length, and the twist is heard when it is struck off its middle line. The bending note goes as one over the length squared and the twisting note as one over the length, so the two do not keep step along the frame. In hornfels the twist is 6.7 times the note on the lowest stone, 4.9 at C4, 2.7 at C6 and 1.5 at C8. So the low stones have a high bright ring over them, and the top stones have a second pitch close to the note: a clang.
+- **CHIP** is how the set was tuned. A stone brought down to its note by taking stone from its middle has its overtones left high; one brought up by chipping its ends has them left low. Fully left, every stone's second overtone is two octaves over its note, which is the sweet tuning of a marimba. Fully right it is 2.2 times, and clangorous. In the middle the stones are as a plain bar. The higher overtones go with it, less far, and the twist stays where it was.
+- **RING** is how long the stones ring, from a tenth of what the rock gives to three times it. A pitch rings for a time that goes as one over that pitch, so low stones ring longest and every stone's overtones die before its note. As it comes, in hornfels, C3 rings for ten seconds, C4 for five, C6 for one and C8 for a fifth of a second.
+- **REST** is what the stones lie on. At nothing they are on ropes under the two places where a bar's note does not move, and lose nothing. Turned up they lie flatter and flatter on a bench: the note is damped most, the ring is short, and near the top a hard stroke makes the stone chatter.
+
+**The stroke.**
+
+- **HARD** is the mallet's head, from felt through wood to steel. Felt stays on the stone at C4 for three thousandths of a second and wakes little but the note; steel is off it in a fifth of one thousandth and wakes everything the stone has. A harder stroke is also a shorter one, so velocity brightens. A small stone throws the head back sooner than a great one, so one mallet serves the whole frame, though felt is still dull at the top. The head itself is heard, as a thud or a tick.
+- **WHERE** is the place along the stone, from its middle to its end. The middle gives the note with none of the second overtone. A fifth of the way in from the end is where the note itself does not move: struck there, a stone gives almost no note and all overtone. The end gives everything. As it comes it is a fifth of the way out from the middle.
+- **EDGE** is how far from the middle line, and so how much of the twist is heard. At the middle of the stone's length the first twist is not woken wherever EDGE is.
+- **VEL** is how hard, 0 to 10 V, and with no cable every stroke is at 7 V. From 1 V to 10 V is a wide span of loudness, and tone goes with it.
+
+**The players.**
+
+- **GATE** strikes the stone that V/OCT names, at each rise. V/OCT, GATE and VEL take polyphonic cables of up to sixteen channels, a mallet to each channel. One gate with several channels at V/OCT strikes them all together; several gates with one channel at V/OCT each strike that stone.
+- **Stones ring on.** As it comes a gate's length means nothing. A stone struck again while it rings is added to, as a real one is: the second stroke may come with its swing or against it, and be louder or softer for it. All sixty-one can ring; above thirty-two at once the quietest is let go.
+- **GATES** is a switch. At RING, stones ring on. At DAMP, a stone is stopped when its gate falls, as by the player's other hand, and the frame plays as a damped keyboard does.
+- **DAMP** is a gate jack: while it is high a hand is laid over the whole frame and everything dies in a few hundredths of a second. A stroke made under the hand is a dead knock.
+- **ROLL** is a gate jack and a knob. While the gate is high the stone at V/OCT is rolled with two mallets, hand to hand, at the knob's pace of 6 to 24 strokes a second: how a player holds a note on a thing that only dies away. The second hand is a little softer and a little late, the same each time. A louder roll is a faster one: VEL moves the pace by a fifth either way. With GATES at DAMP the stone is stopped when the roll ends.
+
+**DULL** fires a trigger each time a dull stone is struck. It is the hole in the tune as a rhythm: a sequence that crosses the dull stones fires it at the same notes every time round, and it moves when the tune is transposed. As it comes FOUND is under the middle and no stone is dull.
+
+| Control | What it does |
+|---|---|
+| TUNE | The whole set, two octaves either way, by the stones' size. As it comes, C3 to C8 |
+| FOUND | Sawn and chosen, to as the fell left them. As it comes, a third |
+| ROCK | HORNFELS, LIMESTONE, GRANITE or SLATE |
+| CHIP, and its jack | Tuned from the middle (sweet) to from the ends (clangorous). As it comes, a plain bar |
+| RING, and its jack | A tenth to three times the rock's ring. As it comes, the rock's own |
+| REST | On ropes, to flat on a bench. As it comes, on ropes |
+| WIDTH | One point, to the frame from left to right with the low stones at the left |
+| LEVEL | The whole frame |
+| HARD, and its jack | Felt, wood, steel. As it comes, wood |
+| WHERE, and its jack | The middle of the stone to its end |
+| EDGE | On the middle line to the stone's edge. As it comes, a little off the line |
+| ROLL (knob) | The roll's pace, 6 to 24 a second. As it comes, 12 |
+| GATES | RING: stones ring on. DAMP: a gate's fall stops its stone |
+| V/OCT | Which stone. 0 V is C4. Polyphonic |
+| GATE | A stroke at each rise. Polyphonic |
+| VEL | How hard, 0 to 10 V. Polyphonic. With no cable, 7 V |
+| ROLL (jack) | A gate: the stone at V/OCT is rolled while it is high |
+| DAMP (jack) | A gate: a hand on the whole frame while it is high |
+| LEFT, RIGHT | The frame in stereo. With no cable at RIGHT, LEFT is the two together |
+| ENV | How loud the frame is, 0 to 10 V |
+| DULL | A trigger when a dull stone is struck |
+| *Which set of stones* (menu) | One of eight |
+| *Fine tune* (menu) | A semitone either way |
+
+The four CV jacks add to their knobs, and 10 V is the whole knob. Every gate jack is high from 1 V and low again at 0.1 V, and the trigger at DULL is 10 V for a millisecond. A gate that is already high when its cable goes in is not a stroke; its next rise is. The patch keeps the set and the fine tune.
+
+**Patched to other things.** A slow sequence with RING up, so that each note is laid over what is left of the last five. The same sequence with GATES at DAMP and felt, for something near a marimba. A chord from a polyphonic cable, struck with one gate and rolled with another. An envelope or an LFO at WHERE, so that the mallet walks along the stone and the tone opens and closes. A slow voltage at CHIP, which bends the overtones of stones that are already ringing. DULL to a drum with FOUND at the top, for a rhythm that only that tune on that set has. A gate at DAMP on the last beat of the bar, to clear the frame. ENV to a filter elsewhere.
+
+**What to expect.** The stones are reckoned from their sizes and from the physics of a bar, and the sizes are those of the stones at Keswick: the stone at C#3 is about as long as the longest there, and the one at C8 as the shortest. It is a likeness made by reckoning, not the Keswick stones sampled, and it will not match a recording of them stone for stone. The speed of sound in each rock, how long each rings and how a crack sounds are estimates. A real set is one set of one rock; eight sets and four rocks are the module's own. A single stroke at 7 V reaches about 4.5 V and a full one about 9 V; many stones together are bent in at 12 V. It costs under one per cent of a processor with thirty-two stones ringing.
+
 ## Layout
 
 | Path | Contents |
@@ -2038,7 +2117,9 @@ What a piper will find wrong with it: the gracing is chosen by a rule from the n
 | `src/Salm.cpp` | The Salm module: panel, screen and jacks |
 | `src/piob/` | Pìob's engine: the nine notes and their scales, the rule that chooses the gracing, the bag and its pressure, and the four reeds (`Pipes`). No Rack dependencies; unit-tested in `test/test_piob.cpp` |
 | `src/Piob.cpp` | The Pìob module: panel, screen and jacks |
-| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/EndebyrdnesExpander.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg`, `res/Swearm.svg`, `res/Stilk.svg`, `res/Draen.svg`, `res/Folm.svg`, `res/FolmExpander.svg`, `res/Bede.svg`, `res/Wanian.svg`, `res/Stefn.svg`, `res/Stede.svg`, `res/Brosnian.svg`, `res/Eft.svg`, `res/Scraef.svg`, `res/Weder.svg`, `res/WederExpander.svg`, `res/Aethm.svg`, `res/Windhearpe.svg`, `res/Woh.svg`, `res/Belhring.svg`, `res/Tid.svg`, `res/Wrixl.svg`, `res/Ryne.svg`, `res/Grund.svg`, `res/Salm.svg`, `res/Piob.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
+| `src/skiddaw/` | Skiddaw's engine: the eight sets, each stone's modes from its size and rock, the mallet, the roll and the frame that rings them (`Stones`). No Rack dependencies; unit-tested in `test/test_skiddaw.cpp` |
+| `src/Skiddaw.cpp` | The Skiddaw module: panel, screen and jacks |
+| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/EndebyrdnesExpander.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg`, `res/Swearm.svg`, `res/Stilk.svg`, `res/Draen.svg`, `res/Folm.svg`, `res/FolmExpander.svg`, `res/Bede.svg`, `res/Wanian.svg`, `res/Stefn.svg`, `res/Stede.svg`, `res/Brosnian.svg`, `res/Eft.svg`, `res/Scraef.svg`, `res/Weder.svg`, `res/WederExpander.svg`, `res/Aethm.svg`, `res/Windhearpe.svg`, `res/Woh.svg`, `res/Belhring.svg`, `res/Tid.svg`, `res/Wrixl.svg`, `res/Ryne.svg`, `res/Grund.svg`, `res/Salm.svg`, `res/Piob.svg`, `res/Skiddaw.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
 | `res/bevegelser-tree.png` | The linoprint behind Bevegelser's lanes (by Jonathan Davies), prepared and drawn the same way |
 | `res/endebyrdnes-landscape.png` | The linoprint behind Endebyrdnes's grid (by Jonathan Davies), prepared and drawn the same way |
 | `res/hearm-bird.png` | The linoprint behind Hearm's panel (by Jonathan Davies), prepared and drawn the same way |

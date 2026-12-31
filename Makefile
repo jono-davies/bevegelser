@@ -46,6 +46,7 @@ SOURCES += $(wildcard src/ryne/*.cpp)
 SOURCES += $(wildcard src/grund/*.cpp)
 SOURCES += $(wildcard src/salm/*.cpp)
 SOURCES += $(wildcard src/piob/*.cpp)
+SOURCES += $(wildcard src/skiddaw/*.cpp)
 
 DISTRIBUTABLES += res
 DISTRIBUTABLES += $(wildcard LICENSE*)

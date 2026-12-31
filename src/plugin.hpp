@@ -39,3 +39,4 @@ extern Model* modelRyne;
 extern Model* modelGrund;
 extern Model* modelSalm;
 extern Model* modelPiob;
+extern Model* modelSkiddaw;
