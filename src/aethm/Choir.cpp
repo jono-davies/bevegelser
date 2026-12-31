@@ -144,6 +144,7 @@ void Choir::reset(uint32_t seed) {
 	tick = 0;
 	tired = flat = 0.f;
 	air = 10.f;
+	share = 0.f;
 	breatheNow = gaspNow = false;
 	for (int p = 0; p < PARTS; p++) {
 		gateWas[p] = false;
@@ -233,7 +234,13 @@ void Choir::control(const Controls& c, const PartIn in[PARTS]) {
 	const float vibrato = clampf(c.vibrato, 0.f, 400.f) * (1.f + 0.6f * tired);
 	const float lungs = clampf(c.lungs, 0.5f, 600.f) * (1.f - 0.4f * tired);
 	const float width = clampf(c.width, 0.f, 1.f);
-	const float norm = GAIN / std::sqrt((float) n);
+	// more singers are each quieter. Their number may be turned by a voltage: the share follows it in a moment,
+	// not at once, so that those who go on singing do not jump. It rises no faster than those who step out fade.
+	{
+		const float to = 1.f / std::sqrt((float) n);
+		share = share <= 0.f ? to : share + (to - share) * (1.f - std::exp(-dt / (to > share ? 0.18f : 0.06f)));
+	}
+	const float norm = GAIN * share;
 	const float pulses = norm * rate / 48000.f; // a pulse is one sample long: at a higher rate it has less in it
 	const bool all = breatheNow;
 	breatheNow = false;
@@ -264,13 +271,19 @@ void Choir::control(const Controls& c, const PartIn in[PARTS]) {
 		int singingCount = 0, breathing = 0;
 		for (int k = 0; k < SINGERS; k++) {
 			Singer& s = singers[p][k];
+			const bool was = s.member;
 			s.member = patched && k < n;
 			if (!s.member) {
+				// one who has stepped out stops, and rests
 				s.singing = false;
 				s.startIn = s.stopIn = -1.f;
+				s.breathLeft = 0.f;
+				if (s.level < 0.3f)
+					s.lung = std::min(1.f, s.lung + dt / REST_FILLS);
 			}
 			else {
-				if (rise) {
+				// one who steps in while the part is singing comes in on its note
+				if (rise || (!was && high)) {
 					s.startIn = entry * (0.4f * s.late + 0.6f * chance());
 					s.stopIn = -1.f;
 					// they land wide of the note, more often under it, and then close in

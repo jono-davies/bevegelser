@@ -642,6 +642,70 @@ TEST(how_many_sing) {
 	CHECK(g.finite && g.choir.seen(0, 0).member && !g.choir.seen(0, 1).member);
 }
 
+TEST(more_and_fewer_in_the_middle_of_a_note) {
+	// the number of singers may be turned by a voltage while a part sings
+	Rig g;
+	g.c.singers = 4;
+	g.sing(0, 0.f);
+	g.run(1.0);
+	g.c.singers = 12;
+	g.run(0.6);
+	int singing = 0;
+	for (int k = 0; k < 16; k++)
+		singing += g.choir.seen(0, k).member && g.choir.seen(0, k).level > 0.3f;
+	check(singing >= 11, f("turned up from four to twelve in the middle of a note, the eight who step in sing (%d are singing)", singing));
+	bool near = true;
+	for (int k = 4; k < 12; k++)
+		near = near && std::fabs(cents(g.choir.seen(0, k).hz, C4)) < 120.f;
+	check(near, "and they are on the part's note");
+
+	// one who steps out rests: they come back with their lungs full
+	Rig tired;
+	tired.c.singers = 8;
+	tired.c.lungs = 3.f;
+	tired.c.together = 0.f;
+	tired.sing(0, 0.f);
+	tired.run(2.0);
+	tired.c.singers = 1;
+	tired.run(1.5);
+	bool rested = true;
+	for (int k = 1; k < 8; k++)
+		rested = rested && tired.choir.seen(0, k).lung > 0.99f && !tired.choir.seen(0, k).breathing;
+	check(rested, "those who step out have their breath back a second and a half later");
+
+	// those who go on singing do not jump when the number changes
+	Rig one;
+	one.solo();
+	one.sing(0, 0.f);
+	one.run(1.0);
+	one.keep = true;
+	one.run(0.02);
+	const float before = rms(one.rec[0]);
+	one.forget();
+	one.c.singers = 16;
+	one.run(0.02);
+	const float after = rms(one.rec[0]);
+	one.forget();
+	one.run(1.0);
+	one.forget();
+	one.run(0.5);
+	const float settled = rms(one.rec[0]);
+	std::printf("  (one singer joined by fifteen in the middle of a note: the fiftieth of a second after is %.0f%% as loud as the one before; sixteen settle at %.2f V rms against the one's %.2f)\n", 100.f * after / before, settled, before);
+	check(after > 0.7f * before && after < 1.3f * before, f("one singer joined by fifteen: the fiftieth of a second after is %.0f%% as loud as the one before", 100.f * after / before));
+	check(settled > 0.5f * before && settled < 2.f * before, f("and sixteen are about as loud as one was (%.2f V rms against %.2f)", settled, before));
+
+	// swept up and down, fast, for a while
+	Rig sweep;
+	sweep.sing(0, 0.f);
+	sweep.sing(1, 0.5f);
+	sweep.keep = true;
+	for (int i = 0; i < 4000; i++) {
+		sweep.c.singers = 1 + (int) (7.5f + 7.5f * std::sin(0.11f * (float) i));
+		sweep.run(0.002);
+	}
+	check(sweep.finite && peak(sweep.left) < 10.f && rms(sweep.left) > 0.2f, f("the number swept between one and sixteen eight times a second for eight seconds: every output a number, peaks of %.1f V", peak(sweep.left)));
+}
+
 // ------------------------------------------------------------------ breath
 
 TEST(a_breath_lasts_what_lungs_says) {
@@ -1144,6 +1208,7 @@ int main() {
 	RUN(every_note_is_about_as_loud);
 	RUN(where_they_stand);
 	RUN(how_many_sing);
+	RUN(more_and_fewer_in_the_middle_of_a_note);
 	RUN(a_breath_lasts_what_lungs_says);
 	RUN(staggered_breathing);
 	RUN(breathing_together);

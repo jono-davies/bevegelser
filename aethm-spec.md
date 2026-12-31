@@ -54,6 +54,13 @@ And when it was built:
 It did: as first built, 0 V at V/OCT was middle C and nothing on the
 panel moved that. TUNE was added the same day.
 
+And on 2026-12-31:
+
+> for aedthm (I can't type it easily), can we add cv control over the
+> number of singers?
+
+A jack under SINGERS was added that day: see **As built**.
+
 Everything else here, every control and every number, is mine.
 
 ## What it does
@@ -381,6 +388,20 @@ says so too.
   or down, three octaves either way, as the plugin's other voices have
   it. It is added to every part's V/OCT, so the throats' sizes follow
   it. In the middle, 0 V is middle C.
+- **The SINGERS jack**, asked for by the user on 2026-12-31: a voltage
+  for the number of singers, added to the knob as the other jacks are,
+  10 V across it (two thirds of a volt a singer). Three things in the
+  engine changed with it, since until then the number only moved when
+  a hand turned the knob. A singer who steps in while the part's gate
+  is high now comes in on the note, as at a gate (before, they waited
+  for the next gate). One who steps out rests, and their lungs fill.
+  And each singer's share of the part's loudness, 1 over the root of
+  the number, follows the number in a moment (0.06 s falling, 0.18 s
+  rising, which is no faster than those who step out fade) where it
+  used to jump. The module holds the number it has until the voltage
+  is 0.6 of a singer past it, so a voltage between two numbers does
+  not flicker one in and out. The logo moved from under SINGERS to
+  under LUNGS to make room.
 - GASP is one jack: four parts gasping at the same instant are one
   trigger.
 - With no cable at OUT R, OUT L is both sides.
@@ -393,13 +414,13 @@ quarters, ENTRY 40 ms, LISTEN 0.33 s, BREATH a fifth, TIRE 0, TUNE in
 the middle.
 
 **The panel.** Eight large knobs across (SINGERS, VOWEL, THROAT, LOUD,
-SCATTER, VIBRATO, TOGETHER, LUNGS) with a jack under the six that have
-one; under them WIDTH, ENTRY, LISTEN, BREATH, BREATHE with its jack, TIRE,
+SCATTER, VIBRATO, TOGETHER, LUNGS) with a jack under every one but
+LUNGS, and the logo there; under them WIDTH, ENTRY, LISTEN, BREATH, BREATHE with its jack, TIRE,
 NOTE with its jack, and TUNE; then V/OCT and GATE for each part, side by side;
 on the plate the nine outputs, with a light by GASP. The screen is 74 px
 high.
 
-**Measured** (by `test/test_aethm.cpp`, 131 checks, and a few runs
+**Measured** (by `test/test_aethm.cpp`, 137 checks, and a few runs
 beside it):
 
 - A singer alone is within half a cent of the note from two octaves
@@ -425,8 +446,15 @@ beside it):
 - **Cost:** four parts of sixteen at 48 kHz are about 1% of one core on
   this machine; 1.3% with every note sliding and the vowel turning.
   SINGERS' top stays at sixteen.
+- The number of singers changed in the middle of a note: from four to
+  twelve, the eight who step in are singing 0.6 s later. One singer
+  joined by fifteen is as loud in the fiftieth of a second after as in
+  the one before (103%), and the sixteen settle at 0.92 V rms against
+  the one's 1.04. In Rack, a voltage sweeping a part between one and
+  sixteen four times a second: 1.19 V rms and peaks of 4.5 V, as for a
+  part left alone.
 
-In Rack, by the module's self-test: 34 checks, 0 failed. Every suite in
+In Rack, by the module's self-test: 38 checks, 0 failed. Every suite in
 `test/`: 0 failed. The panel was rendered and looked at as it comes and
 with sixteen singers on EE, tired, flat and some out of breath.
 

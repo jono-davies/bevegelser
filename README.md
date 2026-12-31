@@ -1002,6 +1002,8 @@ Patch a pitch into V/OCT 1 and a gate into GATE 1, and take OUT L and OUT R. As 
 
 When a part's note moves while its gate stays high, the singers slide to it, each at their own speed. When the gate falls and rises they sing it afresh. What wanders is drawn by chance, so no two performances are the same, but each singer keeps a character: the one who is a little under the note is always that one.
 
+**SINGERS** is how many there are to a part, and it has a jack. 10 V covers the knob, so two thirds of a volt is a singer, and a voltage under nothing takes singers away. The number can change while a part is singing. Those who step in come in on the note, each in their own time, as they do at a gate. Those who step out stop and rest, and have their breath back when they return. They leave in a fixed order, so the one voice left is always the same singer. A part is about as loud whatever its number, so what changes is how many voices are heard in it and not its level. A voltage that sits between two numbers holds the one it has, and does not flicker a singer in and out.
+
 **VOWEL** goes from a closed-mouth HUM through OO, OH, AH and EH to EE, and anywhere between. Each mouth takes a moment to get there. On a note higher than a mouth's lowest resonance the singers open their mouths to the note, as real singers do, so near the top of the range the vowels come to sound alike.
 
 **LOUD** is how hard they sing: soft is quiet, dull and breathy; loud is bright and uses breath faster. The height of a part's gate says how hard that part sings beside the others: 10 V is all that LOUD allows, 5 V is about half as loud, and 1 V is the softest.
@@ -1044,7 +1046,7 @@ When a part's note moves while its gate stays high, the singers slide to it, eac
 | TIRE | How fast they tire and sink. At nothing they do not |
 | NOTE, and the jack beside it | The pitch comes back up |
 | TUNE | The whole choir up or down, three octaves either way. In the middle, 0 V is middle C |
-| The jacks under VOWEL, THROAT, LOUD, SCATTER, VIBRATO and TOGETHER | CV for each, added to the knob: 10 V covers the knob's whole range |
+| The jacks under SINGERS, VOWEL, THROAT, LOUD, SCATTER, VIBRATO and TOGETHER | CV for each, added to the knob: 10 V covers the knob's whole range |
 | V/OCT 1 to 4 | Each part's note, 1 V/oct, added to TUNE. With no cable, the note of the part before |
 | GATE 1 to 4 | Each part sings while its gate is high, as hard as the gate is high. With no cable the part is silent |
 | OUT L, OUT R | The choir. With no cable at OUT R, OUT L is both sides |
@@ -1055,7 +1057,7 @@ When a part's note moves while its gate stays high, the singers slide to it, eac
 
 Every gate and trigger jack is high from 1 V and low again at 0.1 V. A BREATHE or NOTE jack that is already high when its cable goes in is not a press; its next rise is.
 
-**Patched to other things.** FLAT into the pitch of the other voices, and TIRE up: a piece that sinks as it goes and is given the note again at each section by a trigger at NOTE. A clock's bar into BREATHE with TOGETHER at nothing, for phrases. GASP into a drum or an envelope elsewhere, so that the patch catches its breath when the choir does. AIR into a filter or a level, which closes as a long note runs on. A slow voltage at VOWEL. The four PART outputs to four strips of a mixer. A sequencer's accents as the height of a gate.
+**Patched to other things.** FLAT into the pitch of the other voices, and TIRE up: a piece that sinks as it goes and is given the note again at each section by a trigger at NOTE. A clock's bar into BREATHE with TOGETHER at nothing, for phrases. GASP into a drum or an envelope elsewhere, so that the patch catches its breath when the choir does. AIR into a filter or a level, which closes as a long note runs on. A slow voltage at VOWEL. An envelope at SINGERS with the knob at 1, so that each note begins as one voice and the rest join it; or a slow voltage there, which thins a chord to a voice a part and fills it again. The four PART outputs to four strips of a mixer. A sequencer's accents as the height of a gate.
 
 **What to expect.** It sounds like a synthetic choir: held vowels, and not a recording of people. There are no words and no consonants. Each part sings one note at a time, so four notes is the most at once. Up to four singers of a part have a throat each; beyond that they share, so sharers differ in pitch, timing and breath but not in the shape of their mouth. A note that falls between a mouth's resonances would be quiet and one that falls on them loud; the singers even that out most of the way, so the parts stay about level over four octaves, and a hum is quieter than an open mouth. A part of eight is a little over 1 V rms. Every output is held under 10 V by a soft limit that begins at 6 V, which the whole choir at full voice reaches. The resonances of the vowels are measurements of sung voices, the bass's and the soprano's from the table of formant values in the Csound manual, with every throat between the two; the hum is the module's own. Only the first channel of a polyphonic cable is used. Initialize rests the choir and puts it in tune.
 

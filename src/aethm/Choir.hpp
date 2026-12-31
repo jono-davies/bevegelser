@@ -132,6 +132,7 @@ private:
 	int startAt[PARTS] = {0, 0, 0, 0};
 	double gasped[PARTS];
 	float tired = 0.f, flat = 0.f, air = 10.f;
+	float share = 0.f; // each singer's share of a part's loudness, which follows the number of them; 0 before it is known
 	bool breatheNow = false, gaspNow = false;
 
 	float chance();   // 0 up to 1

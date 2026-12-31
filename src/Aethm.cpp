@@ -51,6 +51,7 @@ struct Aethm : Module {
 	enum InputId {
 		VOCT_1_INPUT, VOCT_2_INPUT, VOCT_3_INPUT, VOCT_4_INPUT, GATE_1_INPUT, GATE_2_INPUT, GATE_3_INPUT, GATE_4_INPUT,
 		BREATHE_INPUT, NOTE_INPUT, VOWEL_INPUT, THROAT_INPUT, LOUD_INPUT, SCATTER_INPUT, VIBRATO_INPUT, TOGETHER_INPUT,
+		SINGERS_INPUT,
 		INPUTS_LEN
 	};
 	enum OutputId { OUT_L_OUTPUT, OUT_R_OUTPUT, PART_1_OUTPUT, PART_2_OUTPUT, PART_3_OUTPUT, PART_4_OUTPUT, AIR_OUTPUT, GASP_OUTPUT, FLAT_OUTPUT, OUTPUTS_LEN };
@@ -114,6 +115,7 @@ struct Aethm : Module {
 	dsp::PulseGenerator gaspPulse;
 	float breatheShown = 0.f, noteShown = 0.f, gaspShown = 0.f;
 	int lightDivider = 0, controlDivider = 0;
+	int singersNow = 8; // as last counted: a voltage must pass a number by a little before the number changes
 
 	Aethm() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
@@ -142,6 +144,7 @@ struct Aethm : Module {
 		}
 		configInput(BREATHE_INPUT, "Breathe: a trigger, and every singer who is singing breathes now");
 		configInput(NOTE_INPUT, "Note: a trigger, and the pitch comes back up");
+		configInput(SINGERS_INPUT, "Singers CV: 0 to 10 V across the knob, added to it. Two thirds of a volt is a singer");
 		configInput(VOWEL_INPUT, "Vowel CV: 0 to 10 V across the knob, added to it");
 		configInput(THROAT_INPUT, "Throat CV: 0 to 10 V across the knob, added to it");
 		configInput(LOUD_INPUT, "Loud CV: 0 to 10 V across the knob, added to it");
@@ -181,7 +184,13 @@ struct Aethm : Module {
 		if (--controlDivider <= 0) {
 			controlDivider = 8;
 			aethm::Controls& c = controls;
-			c.singers = clamp((int) std::lround(params[SINGERS_PARAM].getValue()), 1, aethm::SINGERS);
+			{
+				// a voltage that sits between two numbers does not flicker a singer in and out
+				const float asked = knob(SINGERS_PARAM, SINGERS_INPUT, 1.f, (float) aethm::SINGERS);
+				if (std::fabs(asked - (float) singersNow) > 0.6f)
+					singersNow = (int) std::lround(asked);
+				c.singers = singersNow = clamp(singersNow, 1, aethm::SINGERS);
+			}
 			c.vowel = knob(VOWEL_PARAM, VOWEL_INPUT, 0.f, aethm::VOWEL_MOST);
 			c.throat = aethm::throatOf(knob(THROAT_PARAM, THROAT_INPUT, 0.f, 1.f));
 			c.loud = knob(LOUD_PARAM, LOUD_INPUT, 0.f, 1.f);
@@ -277,7 +286,7 @@ struct TABloodLight : TBase {
 };
 
 // Where things sit, in pixels (the panel is 450 by 380, 30 HP). The screen
-// under the title; eight columns: the eight large knobs, a jack under six
+// under the title; eight columns: the eight large knobs, a jack under seven
 // of them; under them the small knobs, with BREATHE and NOTE each a button
 // and a jack, and TUNE; then each part's V/OCT and GATE; and on the plate the nine
 // outputs.
@@ -457,7 +466,7 @@ struct AethmLabels : TransparentWidget {
 			nvgImageSize(vg, logo->handle, &iw, &ih);
 			if (iw > 0 && ih > 0) {
 				const float w = 56.f, h = w * ih / iw;
-				const float x = col(0) + 4.f - w / 2.f, y = Y_CV + 2.f - h / 2.f;
+				const float x = col(7) - 4.f - w / 2.f, y = Y_CV + 2.f - h / 2.f;
 				nvgBeginPath(vg);
 				nvgRect(vg, x, y, w, h);
 				nvgFillPaint(vg, nvgImagePattern(vg, x, y, w, h, 0.f, logo->handle, 0.92f));
@@ -522,9 +531,9 @@ struct AethmWidget : ModuleWidget {
 		screen->box.size = Vec(SCREEN_W, SCREEN_H);
 		addChild(screen);
 
-		// the eight large knobs, a jack under six of them
+		// the eight large knobs, a jack under seven of them
 		static const int big[8] = {Aethm::SINGERS_PARAM, Aethm::VOWEL_PARAM, Aethm::THROAT_PARAM, Aethm::LOUD_PARAM, Aethm::SCATTER_PARAM, Aethm::VIBRATO_PARAM, Aethm::TOGETHER_PARAM, Aethm::LUNGS_PARAM};
-		static const int jack[8] = {-1, Aethm::VOWEL_INPUT, Aethm::THROAT_INPUT, Aethm::LOUD_INPUT, Aethm::SCATTER_INPUT, Aethm::VIBRATO_INPUT, Aethm::TOGETHER_INPUT, -1};
+		static const int jack[8] = {Aethm::SINGERS_INPUT, Aethm::VOWEL_INPUT, Aethm::THROAT_INPUT, Aethm::LOUD_INPUT, Aethm::SCATTER_INPUT, Aethm::VIBRATO_INPUT, Aethm::TOGETHER_INPUT, -1};
 		for (int i = 0; i < 8; i++) {
 			addParam(createParamCentered<RoundBlackKnob>(Vec(col(i), Y_A), module, big[i]));
 			if (jack[i] >= 0)
@@ -768,6 +777,57 @@ void AethmWidget::selfTest(Aethm* m) {
 	for (int k = 0; k < aethm::SINGERS; k++)
 		alone += m->choir.seen(0, k).member;
 	check(members == 16 && alone == 1, "SINGERS at its ends: sixteen to a part, and one");
+
+	// the jack under SINGERS
+	{
+		auto count = [&](bool sounding) {
+			int n = 0;
+			for (int k = 0; k < aethm::SINGERS; k++)
+				n += m->choir.seen(0, k).member && (!sounding || m->choir.seen(0, k).level > 0.3f);
+			return n;
+		};
+		fresh();
+		plug(Aethm::GATE_1_INPUT, 10.f);
+		set(Aethm::SINGERS_PARAM, 1.f);
+		plug(Aethm::SINGERS_INPUT, 0.f);
+		run(1.0);
+		const int low = count(true);
+		plug(Aethm::SINGERS_INPUT, 10.f);
+		run(0.8);
+		const int high = count(true);
+		check(low == 1 && high >= 15, string::f("the SINGERS jack: with the knob at 1, 0 V is one singer and 10 V is sixteen, who come in while the gate is held (%d and %d singing)", low, high));
+		set(Aethm::SINGERS_PARAM, 16.f);
+		plug(Aethm::SINGERS_INPUT, -10.f);
+		run(0.1);
+		const int down = count(false);
+		set(Aethm::SINGERS_PARAM, 8.f);
+		plug(Aethm::SINGERS_INPUT, 2.f);
+		run(0.1);
+		const int added = count(false);
+		check(down == 1 && added == 11, string::f("a voltage under nothing takes singers away, and 2 V on a knob at 8 is eleven (%d and %d)", down, added));
+		// between two numbers it holds the one it has
+		plug(Aethm::SINGERS_INPUT, 0.f);
+		run(0.05);
+		plug(Aethm::SINGERS_INPUT, 0.55f / 1.5f);
+		run(0.05);
+		const int held = count(false);
+		plug(Aethm::SINGERS_INPUT, 0.7f / 1.5f);
+		run(0.05);
+		const int up = count(false);
+		plug(Aethm::SINGERS_INPUT, 0.45f / 1.5f);
+		run(0.05);
+		const int stays = count(false);
+		check(held == 8 && up == 9 && stays == 9, string::f("a voltage between two numbers does not flicker a singer in and out (%d, %d, %d)", held, up, stays));
+		// swept
+		forget();
+		float sweptMost = 0.f;
+		for (int i = 0; i < 2000; i++) {
+			plug(Aethm::SINGERS_INPUT, 5.f * std::sin(0.05f * (float) i));
+			run(0.002);
+		}
+		sweptMost = std::max(peak(Aethm::OUT_L_OUTPUT), peak(Aethm::PART_1_OUTPUT));
+		check(finite && sweptMost < 10.f && rms(Aethm::PART_1_OUTPUT, 0.5, 4.0) > 0.4f, string::f("a voltage sweeping the number of singers for four seconds: the part goes on singing, %.2f V rms, peaks of %.1f V", rms(Aethm::PART_1_OUTPUT, 0.5, 4.0), sweptMost));
+	}
 
 	// the jacks under the knobs
 	fresh();
