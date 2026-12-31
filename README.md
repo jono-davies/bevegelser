@@ -60,7 +60,7 @@ Delete, copy and paste are the grid's while the mouse is over it and a cell or a
 
 Everything is undoable with Rack's normal undo.
 
-A new section always gets a letter of its own and starts blank. While no section has a custom name, the letters are kept in order from left to right (A, B, C…) whenever sections are inserted, moved or deleted; a section's settings and colour go with it, only its letter changes. Once any section has a custom name, letters are left alone and a new section takes the next unused letter.
+A new section always gets a letter of its own and starts blank. While no section has a custom name, the letters are kept in order from left to right (A, B, C…) whenever sections are inserted, moved or deleted; a section's settings and colour go with it, only its letter changes. Once any section has a custom name, letters are left alone and a new section takes the next unused letter. A song can have up to sixty-four sections. After Z the letters go on as AA, AB and so on, to BL. With many sections each is a narrow tab with no room for its letter: the line above the tabs names the one playing, and ZOOM shows one section at a time.
 
 A section can be shorter than a bar. Its Length menu offers 1/4 bar and 1/2 bar above the whole numbers, and the box under them takes any length in quarters of a bar, typed as `0.5`, `1/2` or `1 1/2`. Bars are then counted from the start of each section, and of each repeat of it: after half a bar the next section starts on a bar line, the ruler numbers it as the next bar, and BAR fires there. A cue set to wait for the next bar waits for that line too. In a song of whole bars nothing is different. A short section is a narrow block in a long song; ZOOM shows it at full width.
 

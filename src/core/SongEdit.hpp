@@ -543,8 +543,16 @@ inline void normaliseSong(Song& s) {
 	s.songEvents.clear();
 }
 
+// A to Z, then AA, AB ... as the columns of a spreadsheet are lettered.
 inline std::string partLetter(int index) {
-	return std::string(1, char('A' + (index % 26)));
+	if (index < 0)
+		index = 0;
+	std::string out;
+	do {
+		out.insert(out.begin(), char('A' + index % 26));
+		index = index / 26 - 1;
+	} while (index >= 0);
+	return out;
 }
 
 // "A" or "A INTRO": the letter, plus the name if the part has been given one.

@@ -14,7 +14,8 @@ static const int NUM_LANES = 32;
 static const int PANEL_LANES = 8;   // lanes shown and output by one module
 static const int MAX_EXPANDERS = (NUM_LANES / PANEL_LANES) - 1;
 static const int TICKS_PER_QUARTER = 96;
-static const int MAX_PARTS = 16;
+// A section has a letter of its own, so there are as many letters as sections.
+static const int MAX_PARTS = 64;
 static const int MAX_SECTIONS = 64;
 static const int WHOLE_LENGTH = -1; // Event::length: stretch to the end of the scope
 

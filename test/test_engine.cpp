@@ -1165,12 +1165,57 @@ TEST(new_sections_get_their_own_letter) {
 	CHECK_EQ(cellValue(n, 5, 0).to, 0.f);
 	CHECK_EQ(cellValue(n, 0, 0).to, 1.f);
 
-	// Sixteen letters is the limit.
+	// Sixty-four sections, each with a letter of its own, is the limit.
 	Song full = makeDefaultSong();
-	for (int i = 0; i < 11; i++)
-		CHECK(insertNewSection(full, 0, 4) >= 0);
-	CHECK_EQ((int) full.parts.size(), MAX_PARTS);
+	const int had = (int) full.sections.size();
+	for (int i = had; i < MAX_SECTIONS; i++)
+		CHECK(insertNewSection(full, (int) full.sections.size(), 4) >= 0);
+	CHECK_EQ((int) full.sections.size(), 64);
+	CHECK_EQ((int) full.parts.size(), 64);
+	CHECK_EQ(MAX_PARTS, MAX_SECTIONS);
 	CHECK_EQ(insertNewSection(full, 0, 4), -1);
+	CHECK_EQ((int) full.sections.size(), 64);
+	// they are lettered in order, and past Z go on as AA, AB ...
+	bool inOrder = true;
+	for (int i = 0; i < 64; i++)
+		inOrder = inOrder && full.sections[i].part == i;
+	CHECK(inOrder);
+	CHECK(partLetter(0) == "A");
+	CHECK(partLetter(15) == "P");
+	CHECK(partLetter(16) == "Q");
+	CHECK(partLetter(25) == "Z");
+	CHECK(partLetter(26) == "AA");
+	CHECK(partLetter(27) == "AB");
+	CHECK(partLetter(51) == "AZ");
+	CHECK(partLetter(52) == "BA");
+	CHECK(partLetter(63) == "BL");
+	CHECK(partLetter(-3) == "A");
+	bool distinct = true;
+	for (int i = 0; i < 64; i++)
+		for (int j = i + 1; j < 64; j++)
+			distinct = distinct && partLetter(i) != partLetter(j);
+	CHECK(distinct);
+	full.parts[40].name = "DROP";
+	CHECK(partLabel(full, 40) == "AO DROP");
+
+	// and it plays: the last of the sixty-four holds its own value, and the song is as long as all of them
+	setCellHold(cellRef(full, 63, 0), 0.7f);
+	setCellHold(cellRef(full, 30, 0), 0.4f);
+	std::shared_ptr<const CompiledSong> c = compile(full);
+	CHECK_EQ((int) c->spans.size(), 64);
+	int64_t total = 0;
+	for (int i = 0; i < 64; i++)
+		total += full.partTicks(full.parts[full.sections[i].part]) * full.sections[i].repeats;
+	CHECK_EQ(c->total, total);
+	CHECK_EQ(c->spans[63].part, 63);
+	CHECK_NEAR(c->cvAt(0, (double) c->spans[63].start + 10.0), 0.7f, 1e-6);
+	CHECK_NEAR(c->cvAt(0, (double) c->spans[30].start + 10.0), 0.4f, 1e-6);
+	CHECK_NEAR(c->cvAt(0, (double) c->spans[31].start + 10.0), 0.f, 1e-6);
+	// a section in the middle can still be deleted and another put in
+	CHECK(removePart(full, 10));
+	CHECK_EQ((int) full.sections.size(), 63);
+	CHECK(insertNewSection(full, 5, 2) >= 0);
+	CHECK_EQ((int) full.sections.size(), 64);
 }
 
 TEST(copy_settings_keeps_sections_separate) {

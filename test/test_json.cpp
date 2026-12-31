@@ -87,6 +87,27 @@ TEST(round_trip) {
 // Loading runs the cell converter. A song already in cell form must come back unchanged.
 // Sections shorter than a bar are saved with how the bar is divided, and
 // whole bars are saved as they always were.
+TEST(sixty_four_sections_round_trip) {
+	Song song = makeDefaultSong();
+	while ((int) song.sections.size() < MAX_SECTIONS)
+		CHECK(insertNewSection(song, (int) song.sections.size(), 2) >= 0);
+	CHECK_EQ((int) song.parts.size(), 64);
+	setCellHold(cellRef(song, 63, 3), 0.6f);
+	setCellHold(cellRef(song, 17, 1), 0.2f);
+	json_t* j = songToJson(song);
+	Song back;
+	CHECK(songFromJson(j, back));
+	json_t* again = songToJson(back);
+	CHECK(dump(j) == dump(again));
+	json_decref(j);
+	json_decref(again);
+	CHECK_EQ((int) back.parts.size(), 64);
+	CHECK_EQ((int) back.sections.size(), 64);
+	CHECK_EQ(back.sections[63].part, 63);
+	CHECK_NEAR(cellValue(back, 63, 3).to, 0.6f, 1e-6);
+	CHECK_NEAR(cellValue(back, 17, 1).to, 0.2f, 1e-6);
+}
+
 TEST(short_sections_round_trip) {
 	Song song = makeDemoSong();
 	song.parts[0].bars = 1;
@@ -286,6 +307,7 @@ TEST(play_state_json) {
 
 int main() {
 	RUN(round_trip);
+	RUN(sixty_four_sections_round_trip);
 	RUN(short_sections_round_trip);
 	RUN(cell_song_round_trip);
 	RUN(random_cells_round_trip);

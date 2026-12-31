@@ -99,7 +99,7 @@ Overlapping gates in one lane are OR-ed. A gate that would run straight into ano
 
 ## 6. Song
 
-- Up to 16 parts, up to 64 sections.
+- Up to 64 parts, up to 64 sections. Sixteen parts until 2026-12-31, when the user reached P, could add no more, and asked for the limit to be raised: since every new section takes a letter of its own, sixteen letters was sixteen sections, and the cap of 64 sections could not be reached. `MAX_PARTS` is now 64 as `MAX_SECTIONS` is. Letters past Z are AA, AB ... BL (`partLetter`; before, the 27th would have been A again). Mine, unconfirmed: 64 and not more, and the lettering past Z. A song saved with more than sixteen letters loses those past the sixteenth if opened in an older build. INDEX at 1/12 V a letter reaches 5.25 V at the 64th; at 1 V a letter it is over 10 V from the 12th on, as it was before.
 - Part: name (8 chars), colour (from a fixed palette of 8), length 1–64 bars.
 - Section: part, repeats 1–32.
 - Name, colour and length belong to the **part**, not the section. Renaming a block in the song strip renames that part everywhere it appears. To give one appearance its own name or content, use "duplicate as new part" first.

@@ -503,6 +503,22 @@ struct MovementsSelfTest {
 			check(cell(4, 2).to == 0.f && m->song.sections.size() == 5, "the cell is put back");
 		});
 		add(2, [=]() {
+			note("sixty-four sections");
+			for (int i = 0; i < 70; i++)
+				d->insertNewSection((int) m->song.sections.size(), (int) m->song.sections.size() - 1);
+			check(m->song.sections.size() == 64 && m->song.parts.size() == 64, string::f("sections can be added up to sixty-four, each with a letter, and no further (%d sections, %d letters)", (int) m->song.sections.size(), (int) m->song.parts.size()).c_str());
+			check(partLabel(m->song, 15) == "P" && partLabel(m->song, 16) == "Q" && partLabel(m->song, 26) == "AA" && partLabel(m->song, 63) == "BL", "after P comes Q, after Z comes AA, and the last is BL");
+		});
+		add(4, [=]() {
+			check(m->compiled && m->compiled->spans.size() == 64 && m->compiled->spans[63].part == 63, "the song of sixty-four is what plays");
+			shot("shot-9-sixty-four");
+		});
+		add(3, [=]() {
+			for (int i = 0; i < 200 && m->song.sections.size() > 5; i++)
+				APP->history->undo();
+			check(m->song.sections.size() == 5 && m->song.parts.size() == 5, "undo takes them away again");
+		});
+		add(2, [=]() {
 			rightClickCell(0, 0);
 			check(choose("Use this in every section"), "Use this in every section exists");
 			bool all = true;
