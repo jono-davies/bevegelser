@@ -761,6 +761,7 @@ TEST(change_turns_at_an_hour_of_its_own) {
 struct Count {
 	int drops = 0, flashes = 0, rainingSamples = 0, dropsDry = 0;
 	std::vector<long> dropAt, flashAt;
+	std::vector<float> flashFar;
 	float thunderMost = 0.f;
 	long thunderFirst = -1;
 };
@@ -776,6 +777,7 @@ static Count run(Rig& g, long samples) {
 		if (g.o.flash) {
 			n.flashes++;
 			n.flashAt.push_back(i);
+			n.flashFar.push_back(g.o.far);
 		}
 		n.rainingSamples += g.o.raining;
 		if (g.o.thunder > 0.5f && n.thunderFirst < 0)
@@ -877,6 +879,59 @@ TEST(thunder) {
 	a.c.dayLength = b.c.dayLength = 120.f;
 	const Count na = run(a, 6000L * 120), nb = run(b, 6000L * 120);
 	check(na.flashes > 3 && na.flashAt == nb.flashAt, f("a day of two minutes has more (%d), the same each time", na.flashes));
+}
+
+TEST(a_true_day) {
+	// a day can be as long as a day
+	for (float rate : {6000.f, 48000.f}) {
+		Rig g(rate);
+		g.at(1947, 1, 1);
+		g.c.dayLength = 86400.f;
+		const long N = (long) (rate * 120.f);
+		for (long i = 0; i < N; i++)
+			g.step();
+		check(std::fabs(g.w.pos * 86400.0 / 120.0 - 1.0) < 0.002, f("at %g Hz a day of 24 hours goes by at its pace (%.3f s of it in 120 s)", rate, g.w.pos * 86400.0));
+		Rig h(rate);
+		h.at(1947, 1, 1);
+		h.c.dayLength = 400000.f;
+		for (long i = 0; i < N; i++)
+			h.step();
+		check(std::fabs(h.w.pos - g.w.pos) < 1e-9, "and no day is longer than that");
+	}
+	// its storm has its flashes, each some way off, and its drops are still a few a second
+	Sky sky;
+	sky.record = &R;
+	long day = -1;
+	for (long d = dayIndex(1975, 6, 1); d < dayIndex(1976, 1, 1) && day < 0; d++)
+		if (sky.thundery(d, 0.5f) && !sky.thundery(d - 1, 0.5f) && !sky.thundery(d + 1, 0.5f))
+			day = d;
+	CHECK(day > 0);
+	const float rate = 1000.f;
+	Rig g(rate);
+	g.c.start = (double) day;
+	g.c.dayLength = 86400.f;
+	g.step();
+	g.w.pos = (double) sky.stormHour(day) - 0.07;
+	const Count n = run(g, (long) (rate * 86400.f * 0.14f));
+	bool somewhere = n.flashFar.size() > 0, apart = false;
+	for (float far : n.flashFar) {
+		somewhere = somewhere && far >= 0.f && far <= 1.f;
+		apart = apart || far != n.flashFar[0];
+	}
+	const float seconds = (float) n.rainingSamples / rate;
+	std::printf("  (a thundery day at 24 hours: %d flashes, thunder to %.1f V, %d drops in %.0f s of rain)\n", n.flashes, n.thunderMost, n.drops, seconds);
+	check(n.flashes >= 3 && n.flashes <= STRIKES_MOST && n.thunderMost > 3.f, f("a thundery day of 24 hours has its flashes and its thunder (%d)", n.flashes));
+	check(somewhere && apart, "each stroke is some way off, 0 to 1, and not all the same way");
+	check(seconds > 60.f && n.drops >= (int) (0.5f * DROPS_LEAST * seconds) && n.drops <= (int) (1.05f * DROPS_MOST * seconds), f("and its rain has between one drop and thirty a second (%.1f)", n.drops / std::max(1.f, seconds)));
+	// and on a short day too
+	Rig q;
+	q.c.start = (double) day;
+	q.c.dayLength = 4.f;
+	const Count m = run(q, 6000L * 4);
+	bool ranged = m.flashFar.size() > 0;
+	for (float far : m.flashFar)
+		ranged = ranged && far >= 0.f && far <= 1.f;
+	check(ranged, "a stroke's distance is given on a day of 4 s as well");
 }
 
 TEST(gusts_and_storm_on_the_wind) {
@@ -1046,6 +1101,7 @@ int main() {
 	RUN(change_turns_at_an_hour_of_its_own);
 	RUN(drops);
 	RUN(thunder);
+	RUN(a_true_day);
 	RUN(gusts_and_storm_on_the_wind);
 	RUN(a_clock_leads);
 	RUN(nothing_fires_for_days_passed_over);

@@ -332,7 +332,7 @@ void Weather::look(const Controls& c, bool jumped, bool round) {
 	const long today = r.wrap((long) whole);
 	const double share = time - whole;
 	const float storm = clampf(c.storm, 0.f, 1.f);
-	const float seconds = clampf(c.dayLength, 0.02f, 36000.f);
+	const float seconds = clampf(c.dayLength, 0.02f, DAY_LONGEST);
 
 	o.drop = o.flash = o.change = o.newDay = false;
 	if (today != day || round) {
@@ -404,6 +404,7 @@ void Weather::look(const Controls& c, bool jumped, bool round) {
 	while (nextStrike < strikes && share >= (double) strikeAt[nextStrike]) {
 		const float far = strikeFar[nextStrike];
 		o.flash = true;
+		o.far = far;
 		// the rumble comes after the flash by as long as the storm is far off, and is smaller for it
 		Rumble* v = &rumble[0];
 		for (Rumble& other : rumble)
@@ -457,7 +458,7 @@ void Weather::process(const Controls& c, Output& out) {
 		const bool leading = c.pulsesToADay > 0;
 		if (!leading)
 			clocked = false;
-		const float seconds = clampf(c.dayLength, 0.02f, 36000.f);
+		const float seconds = clampf(c.dayLength, 0.02f, DAY_LONGEST);
 		if (c.run) {
 			pos += (double) every / ((double) rate * (double) seconds);
 			// with a clock, time waits at each share of the day for its pulse

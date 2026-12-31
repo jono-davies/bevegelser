@@ -1030,6 +1030,8 @@ As it comes out of the browser TODAY is lit and YEAR is at 1947, so it begins at
 
 **Time.** DAY is how long a day lasts, from a tenth of a second to ten minutes. With a clock at the jack under it, DAY is how many of the clock's pulses make a day: 1, 2, 3, 4, 6, 8, 12, 16, 24, 32 or 64. The weather then waits for the clock. It takes two pulses to know how long a day is, and if the clock stops, the weather stops at the next pulse's place in the day until it comes. SPAN is how many days go by before the weather goes back to the place and plays them again: 1, 2, 3, 7, 14, 30, 90 or 365, or never. At never it plays on to the end of 2025 and then begins again at 1772. RUN stops and starts it; a gate at RUN's jack does the opposite of the button, so with the button out the weather runs while the gate is high.
 
+**Longer days.** *A day lasts*, in the menu, stretches what DAY's knob gives. *What DAY says* is the knob as it is. *Ten times what DAY says* takes the knob from one second to a hundred minutes. *A true day of 24 hours* is that, whatever the knob says, and the weather then moves as slowly as weather does. The knob's own reading says which is chosen. A clock at the jack still leads as before.
+
 **The slow weather.** TEMP is the temperature: 0 V at -6 °C and 10 V at 29 °C, a volt for every three and a half degrees, pressed in gently at each end so that the coldest and hottest days on record still fit. Through a day it is lowest at sunrise and highest in the middle of the afternoon. GLASS is the pressure, as a barometer's glass has it: 0 V at 985 millibars and 10 V at 1035. It is high through settled weather and low through unsettled, lowest on the wettest days, and it starts to fall the day before rain. LIGHT is daylight: nothing at night, and by day the height of the sun over central England, dimmed by cloud when the weather is unsettled, when it rains, and on a day whose temperature hardly moved. A clear midsummer noon is 10 V, a clear midwinter noon under 3. FROST is a gate, high while it is under freezing. NEW DAY is a trigger at midnight.
 
 **Settled and unsettled.** The weather is unsettled when three days running are wet enough and settled when they are dry enough, and it stays as it is in between. CHANGE is a trigger when it turns from one to the other, about 37 times a year, at an hour of its own each time. The screen says which it is.
@@ -1052,6 +1054,7 @@ As it comes out of the browser TODAY is lit and YEAR is at 1947, so it begins at
 | DATE | The date of the place, 1 January to 31 December |
 | TODAY | Lit: today's date is used in place of DATE. As it comes, lit |
 | DAY | How long a day lasts, 0.1 s to 10 min; as it comes, 4 s. With a clock patched, how many pulses make a day |
+| *A day lasts* (menu) | What DAY says, ten times what DAY says, or a true day of 24 hours |
 | SPAN | How many days before it goes back to the place: 1, 2, 3, 7, 14, 30, 90, 365, or never. As it comes, never |
 | GUST | Gusts on the wind: none, natural in the middle, twice natural at full |
 | STORM | Dry at nothing, as recorded in the middle, heavy at full |
@@ -1082,6 +1085,90 @@ Every trigger is 10 V for a millisecond and every gate is 10 V. Every gate and t
 **What to expect.** The temperatures are those of central England and the rain is that of England and Wales as a whole, so it is nowhere's weather exactly. Because the wind and the glass are reckoned from temperature and rain, a day famous for its wind is only as windy here as its rain makes it: the night of 15 October 1987 is a near gale, not the storm it was. A day is the same every time it is played at the same length of day. At another length its figures are the same but its gusts and drops fall differently, because they are made to the second and not to the hour. The hours are by the sun: noon is when the sun is highest. The weather is worked out 6000 times a second or a little more, and the voltages go in a straight line from each working to the next. It costs about a tenth of one per cent of a processor.
 
 **The record** is two of the Met Office Hadley Centre's datasets: HadCET, the Central England Temperature series, and HadUKP, England and Wales precipitation. Contains Met Office data, © Crown copyright, used under the [Open Government Licence](https://www.nationalarchives.gov.uk/doc/open-government-licence/); the source is [www.metoffice.gov.uk/hadobs](https://www.metoffice.gov.uk/hadobs/). The series are described in Parker, Legg and Folland (1992), *A new daily Central England Temperature series, 1772-1991*, Int. J. Clim. 12, 317-342; Legg et al. (2025), Geoscience Data Journal, doi:10.1002/gdj3.284; and Alexander and Jones (2001), Atmospheric Science Letters, doi:10.1006/asle.2001.0025. The figures are unchanged; they have been packed into one file for the module.
+
+### Expander: nature sounds
+
+Weder Expander is the place the weather falls on, as sound: wind, trees, rain, thunder, water, birds and insects, in a wood, a garden, a field, a moor, a shore or a machair. Every sound is made as it plays; nothing is a recording. It is 32 HP wide. Place it so it touches the right-hand side of Weder and it links by itself (the light by its name comes on). Weder then tells it the weather with no cable, and more of it than Weder's jacks carry: the date and the hour, every drop of rain, every stroke of lightning and how far off it was.
+
+Take LEFT and RIGHT to a mixer. As the two come out of the browser a day lasts four seconds, which is weather at a gallop: the wind and the rain keep up, but the hours go by too fast for a dawn chorus. Turn Weder's DAY up to ten minutes, or choose a longer day in Weder's menu, and the place keeps its hours.
+
+**Two paces.** The weather can run fast; the sounds cannot. A blackbird's verse takes two or three seconds however long a day is, and a wave on a shore takes eight. So each sound takes the time it takes, and what Weder says decides what may begin and how loud. A verse, a wave or a roll of thunder that has begun is finished. When a day lasts under two minutes the hour is no longer followed: the birds are then the whole day's cast together, thinned, with the night's birds in for the share of the day that is dark. From two minutes a day upward the dawn chorus comes at dawn. With Weder stopped the weather holds where it is and the place plays on, for as long as you like, in that afternoon.
+
+**PLACE** says what stands around you: what the wind moves, what the rain falls on, what water is near and who lives there. Each layer can then be taken off the place's choice by its own knob or the menu.
+
+| PLACE | The wind moves | Rain falls on | Water | Who |
+|---|---|---|---|---|
+| WOOD | oak, with birch at its edge | leaves, and earth when the trees are bare | a burn | blackbird, robin, song thrush, wren, great tit, chiffchaff, wood pigeon, cuckoo, tawny owl, woodpecker, rook |
+| GARDEN | birch | slate | a drip | blackbird, robin, song thrush, wren, great tit, wood pigeon, tawny owl, house sparrow, swift, herring gull; bees |
+| FIELD | long grass, with an oak in the hedge | earth | a drip | skylark, yellowhammer, lapwing, rook, wood pigeon, cuckoo; bees and grasshoppers |
+| MOOR | heather | earth | a burn | curlew, lapwing, red grouse, skylark, cuckoo, wren; midges |
+| SHORE | marram grass | water | the sea on shingle | herring gull, oystercatcher, curlew |
+| MACHAIR | grass and flowers | grass | the sea on sand | corncrake, lapwing, oystercatcher, skylark; bees, grasshoppers and midges |
+
+The weather is central England's in every place, since that is the record Weder has. The place is what the weather meets, not where the weather is from.
+
+**The seven layers** stand in seven columns. Each has its LEVEL at the top, a knob of its own under that, a light that shows it sounding, and at the foot an output of its own. A layer with a cable at its output leaves LEFT and RIGHT, so one layer can go through an effect of its own, or be left out.
+
+**WIND** is the rush of air past your ears: louder and higher as the wind rises, with nothing at all in a calm. Over force 6 it buffets. Thin things in the open whistle, each at a pitch that rises with the wind: a wire of 3 mm sings near 670 Hz in a fresh breeze of 10 m/s, and thicker ones lower. OPEN is how exposed you are, from the lee of a wall, where it is duller and quieter and nothing whistles, to out on the top.
+
+**TREES** is what the wind moves. Leaves begin to rustle at force 2 and the rustle grows steeply from there. Oak and birch come into leaf through April, are in full leaf by the middle of May, and are bare by December; from October the leaves are dry, and louder and brighter for it. In winter a bare tree is its twigs, a low murmur. Birch leaves are small and bright, oak's larger and lower. Pine is needles, a sigh that is the same all year and rises in pitch with the wind. Reeds rattle; heather hisses; grass comes and goes in waves. Over force 6 the boughs of a tree creak, and in a gale, now and then, one breaks, with a crack, a thud and a shower of what it brings down: BROKE fires a trigger. KIND chooses what stands there: as the place has, OAK, BIRCH, PINE, REEDS, HEATHER or GRASS.
+
+**RAIN** is made of drops. The far ones are a patter, thicker the harder it rains; the near ones are heard one by one, and each of Weder's own drops (its DROPS output) is the nearest of all, in the middle. ON is what it falls on: as the place has, or LEAVES, EARTH, WATER (where each drop leaves a bubble that rings and rises), SLATE, TIN (which rings at pitches of its own) or GLASS. Under 1 °C the rain is snow: it makes no sound, and while it falls it takes the top off every other sound in the place. Between 1 and 3 °C it is sleet, part of each. In the heavy rain under a thunderstorm there is hail, harder and bouncing. After rain the place drips on for a minute or two, slowing.
+
+**THUNDER** takes each of Weder's strokes of lightning. A near one cracks and tears, after as long as Weder's own thunder waits; every one rolls, low, in the shape of Weder's THUNDER, darker and smaller the farther off it is. FAR puts the storm up to twice as far off as Weder says, where nothing cracks, or half as far, where most strokes do.
+
+**WATER** is what is near. A burn is a stream of bubbles, each one ringing and rising: FLOW takes it from a trickle to a spate. The rain of the last three days swells it, and a third day of hard frost stills it to the ticking of ice. A drip is a drop or two a second with an echo of its own, more when the place is wet. The sea comes in waves, one every six to twelve seconds: each rises, breaks, and draws back, over pebbles that clatter on shingle or with a long hiss on sand. FLOW and the wind make the sea higher. The menu's *Water* chooses any of the four, whatever the place.
+
+**BIRDS** are singers with seats. MANY is how many seats there are, 1 to 12, and each is taken by a bird of the place's cast, the likelier the more its kind sings at that date and hour. It sings its verses from there for a minute or a few, leaving a silence between them as its kind does, then moves on. Two of a kind take turns. Each verse is new: the blackbird never repeats one, the song thrush says each phrase two or three times, the great tit swings between two notes, the chiffchaff says its name, the wren is a fast burst with a trill in it, the wood pigeon coos in fives, the cuckoo has its two notes, the owl hoots and waits and hoots with a quaver. The woodpecker does not sing but drums.
+
+- **By the date.** The robin sings all year but least in July. The blackbird sings from February to July and the song thrush from November. The chiffchaff comes in March, the cuckoo in the middle of April and is gone by the middle of July, the swifts scream over the garden from May to August, and the corncrake rasps from May to July. The owl is heard most in autumn and winter. The curlew is the moor's in spring and the shore's in winter.
+- **By the hour.** Dawn has its order: the robin first, more than an hour before the sun, then the blackbird, the skylark, the song thrush, the wren, the pigeon, the great tit, the chiffchaff, and the sparrows not until the sun is up. The chorus is fullest until an hour and a half after sunrise and thinner through the day, and many sing again at dusk. The owl and the corncrake have the night.
+- **By the weather.** Light rain silences most of them, and the blackbird and the song thrush sing on until it rains in earnest. A wind over force 6 silences them all. Falling snow thins them.
+
+HUSH is a trigger: every bird falls silent at once, as when a hawk goes over, and they come back one by one over the next half minute. SONG fires a trigger for each note of the nearest bird, the one in the first seat, and PITCH is that note's pitch at 1 V/oct, brought down three octaves so that it lands where a voice can play it (the menu's *PITCH comes down by* sets how many, from none to five).
+
+**INSECTS** are the summer's. Bees go by one at a time, each a buzz that swells and passes, from April to September when it is over 12 °C, dry, light and not blowing above force 4. Grasshoppers scrape in the grass from June to September in warm sun, in bursts, faster the warmer it is and at half the pace on a cool day. Midges are a thin whine on a still, mild dusk from June to August. MANY is how many, down to none.
+
+**The four knobs at the right** are the place's own. PLACE is above. TUNE moves everything that has a pitch (the birds, the bubbles, the whistles, the bees) an octave either way. WIDTH takes the place from the whole width to one point. LEVEL is the whole place.
+
+**The weather by cable.** WIND, RAIN, LIGHT and TEMP are inputs in Weder's own volts, and a cable at one is used in place of what Weder says. So Weder can keep the date and the rain while an LFO is the wind. WIND is 0 to 10 V as Weder's WIND output gives it, and 10 V is a gale. RAIN is none at 0 V and a downpour at 10 V. LIGHT is 0 to 10 V as Weder's LIGHT. TEMP is 0 V at -6 °C and 10 V at 29 °C, as Weder's TEMP.
+
+**Away from Weder** it still plays, and the four inputs are all its weather: with nothing patched the day is still and dry. The month and the hour are in the menu, a May morning as it comes, with before dawn, dawn, afternoon, dusk and night to choose from. Weder's jacks can then be patched to it from across the rack.
+
+**The screen** has the place at the top, with Weder's date and hour beside it, or the menu's month and hour when it is alone. Across the middle are the notes of the nearest bird over the last twelve seconds, low to high, the newest at the right: what SONG and PITCH give out. Under that is the weather in words, such as RAIN ON LEAVES, FORCE 4 IN OAK, with the temperature; and at the foot, who is singing.
+
+| Control | What it does |
+|---|---|
+| The seven LEVELs | One for each layer, at the top of its column |
+| OPEN | Wind: from the lee to out on the top |
+| KIND | Trees: as the place has, OAK, BIRCH, PINE, REEDS, HEATHER or GRASS |
+| ON | Rain: as the place has, LEAVES, EARTH, WATER, SLATE, TIN or GLASS |
+| FAR | Thunder: half as far off as Weder says to twice as far |
+| FLOW | Water: a trickle to a spate; a calm sea to a high one |
+| MANY (birds) | How many singers, 1 to 12. As it comes, 6 |
+| MANY (insects) | How many, down to none |
+| PLACE, and the jack under it | WOOD, GARDEN, FIELD, MOOR, SHORE, MACHAIR. The jack adds to the knob: 10 V is all of it |
+| TUNE | Everything that has a pitch, an octave either way |
+| WIDTH | One point to the whole width |
+| LEVEL | The whole place |
+| MANY (jack) | Added to the birds' MANY: 10 V is the whole knob |
+| HUSH | A trigger: the birds fall silent, and come back one by one |
+| WIND, RAIN, LIGHT, TEMP (inputs) | The weather by cable, in place of what Weder says |
+| WIND, TREES, RAIN, THUNDER, WATER, BIRDS, INSECTS (outputs) | Each layer alone, in mono. With a cable here the layer leaves LEFT and RIGHT |
+| SONG | A trigger for each note of the nearest bird |
+| PITCH | That note's pitch, 1 V/oct, three octaves down as it comes |
+| BROKE | A trigger when a bough breaks |
+| ENV | How loud the whole place is, 0 to 10 V |
+| LEFT, RIGHT | The whole place in stereo. With no cable at RIGHT, LEFT is the two together |
+| *Water* (menu) | As the place has, a burn, a drip, the sea on shingle or the sea on sand |
+| *PITCH comes down by* (menu) | None to five octaves. As it comes, three |
+| *The month*, *The hour* (menu) | The date and hour when no Weder is at the left. As it comes, May and the morning |
+
+Every trigger is 10 V for a millisecond. HUSH is high from 1 V and low again at 0.1 V, and a HUSH jack that is already high when its cable goes in is not a trigger; its next rise is. The patch keeps the menu's choices.
+
+**Patched to other things.** The place under a piece of music, quietly, with a year going by in it. BIRDS alone through a long reverb and the rest dry. SONG and PITCH to a voice of your own, so that a blackbird writes its line, or SONG alone to something struck. ENV to a filter or a level elsewhere, so that the music gives way when the storm is overhead. BROKE to a drum, a few times in a gale. A sequencer at PLACE to walk from the wood to the shore. A slow LFO at WIND with Weder keeping the date, for a wind that rises on the bar. A gate at HUSH each time the kick plays.
+
+**What to expect.** The birds are likenesses made from a few figures each: how high and how low it sings, how long its notes and its silences are, and how its verse is built. They are not recordings and will not fool a birdwatcher. Weder throws no dice, and a date's weather, its drops and its thunder are the same every time; what this module adds is by chance, so the place under that weather is never twice the same: which verse, which leaf, which bubble. The temperature decides rain, sleet or snow at one moment and does not remember snow lying. Thunder is heard only beside Weder, which makes the strokes. It costs under one per cent of a processor.
 
 ## Æðm: breathing choir
 
@@ -1926,7 +2013,8 @@ What a piper will find wrong with it: the gracing is chosen by a rule from the n
 | `src/scraef/` | Scræf's engine: the three springs, each a delay there and back with a chain of all-passes for its chirp, the driver, the case, the hand and the feedback (`Tank`). No Rack dependencies; unit-tested in `test/test_scraef.cpp` |
 | `src/Scraef.cpp` | The Scræf module: panel, screen and jacks |
 | `src/weder/` | Weder's engine: the record and what is reckoned from it for every day (`Record`), and the weather through each day and the thing that plays it (`Weather`). No Rack dependencies; unit-tested in `test/test_weder.cpp` |
-| `src/Weder.cpp` | The Weder module: panel, screen and jacks |
+| `src/weder/Outdoors.*`, `src/weder/Birds.cpp`, `src/weder/Link.hpp` | Weder Expander's engine: the seven layers of a place (`Outdoors`), the birds (`Birds`), and what Weder tells its neighbour (`Link`). No Rack dependencies; unit-tested in `test/test_outdoors.cpp` |
+| `src/Weder.cpp` | The Weder and Weder Expander modules: panels, screens and jacks |
 | `res/weder/` | Weder's record, packed into one file (`weder.bin`), with a `NOTICE.txt` saying whose it is. Met Office data under the Open Government Licence, not the plugin's licence |
 | `data/weder/` | The Met Office's four files as they were fetched, with a `README.md` saying what each is and where it is from |
 | `tools/build-weder.py` | Makes `res/weder/` from `data/weder/` |
@@ -1950,7 +2038,7 @@ What a piper will find wrong with it: the gracing is chosen by a rule from the n
 | `src/Salm.cpp` | The Salm module: panel, screen and jacks |
 | `src/piob/` | Pìob's engine: the nine notes and their scales, the rule that chooses the gracing, the bag and its pressure, and the four reeds (`Pipes`). No Rack dependencies; unit-tested in `test/test_piob.cpp` |
 | `src/Piob.cpp` | The Pìob module: panel, screen and jacks |
-| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/EndebyrdnesExpander.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg`, `res/Swearm.svg`, `res/Stilk.svg`, `res/Draen.svg`, `res/Folm.svg`, `res/FolmExpander.svg`, `res/Bede.svg`, `res/Wanian.svg`, `res/Stefn.svg`, `res/Stede.svg`, `res/Brosnian.svg`, `res/Eft.svg`, `res/Scraef.svg`, `res/Weder.svg`, `res/Aethm.svg`, `res/Windhearpe.svg`, `res/Woh.svg`, `res/Belhring.svg`, `res/Tid.svg`, `res/Wrixl.svg`, `res/Ryne.svg`, `res/Grund.svg`, `res/Salm.svg`, `res/Piob.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
+| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/EndebyrdnesExpander.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg`, `res/Swearm.svg`, `res/Stilk.svg`, `res/Draen.svg`, `res/Folm.svg`, `res/FolmExpander.svg`, `res/Bede.svg`, `res/Wanian.svg`, `res/Stefn.svg`, `res/Stede.svg`, `res/Brosnian.svg`, `res/Eft.svg`, `res/Scraef.svg`, `res/Weder.svg`, `res/WederExpander.svg`, `res/Aethm.svg`, `res/Windhearpe.svg`, `res/Woh.svg`, `res/Belhring.svg`, `res/Tid.svg`, `res/Wrixl.svg`, `res/Ryne.svg`, `res/Grund.svg`, `res/Salm.svg`, `res/Piob.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
 | `res/bevegelser-tree.png` | The linoprint behind Bevegelser's lanes (by Jonathan Davies), prepared and drawn the same way |
 | `res/endebyrdnes-landscape.png` | The linoprint behind Endebyrdnes's grid (by Jonathan Davies), prepared and drawn the same way |
 | `res/hearm-bird.png` | The linoprint behind Hearm's panel (by Jonathan Davies), prepared and drawn the same way |

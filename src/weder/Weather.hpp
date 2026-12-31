@@ -12,7 +12,8 @@
 
 namespace weder {
 
-const float DAY_LEAST = 0.1f, DAY_MOST = 600.f; // seconds a day can last
+const float DAY_LEAST = 0.1f, DAY_MOST = 600.f; // seconds a day can last, by the knob
+const float DAY_LONGEST = 86400.f;              // and by any means: a true day
 const float TEMP_LOW = -6.f, TEMP_HIGH = 29.f;  // degrees C at 0 V and 10 V
 const float GLASS_LOW = 985.f, GLASS_HIGH = 1035.f; // mb at 0 V and 10 V
 const float GALE_OVER = 8.5f, GALE_UNDER = 8.f;  // the wind's speed, as WIND gives it
@@ -65,6 +66,7 @@ struct Output {
 	float temp = 0.f, light = 0.f, glass = 0.f, wind = 0.f, west = 0.f, south = 0.f, thunder = 0.f; // volts
 	bool drop = false, flash = false, change = false, newDay = false; // true for the one sample
 	bool raining = false, gale = false, frost = false;
+	float far = 0.f; // how far off the stroke that flashed is, 0 to 1
 	// for the screen
 	float degrees = 0.f, millibars = 1013.f, speed = 0.f, from = 0.f, falling = 0.f;
 	bool fair = true;

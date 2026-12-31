@@ -292,6 +292,17 @@
       ]
     },
     {
+      "slug": "WederExpander",
+      "name": "Weder Expander",
+      "manualUrl": "https://raskeld.com/modules/weder.html#expander-nature-sounds",
+      "description": "The place the weather falls on, as sound, all of it made in code: wind, trees, rain, thunder, water, twenty-one British birds, and insects, in a wood, a garden, a field, a moor, a shore or a machair. Touching the right-hand side of Weder it is told the weather with no cable: the wind moves the leaves and whistles, each drop and each stroke of lightning is heard, the date says whether the trees are in leaf and which birds are here, and the hour brings the dawn chorus, the bees at noon and the owl at night. A level, a control and an output for each of the seven layers; the whole place in stereo; a trigger and a pitch for each note of the nearest bird; an envelope; and a trigger when a bough breaks. Away from Weder its four inputs are its weather",
+      "tags": [
+        "Expander",
+        "Noise",
+        "Synth voice"
+      ]
+    },
+    {
       "slug": "Aethm",
       "name": "Æðm",
       "description": "Breathing choir: up to sixty-four synthesised singers in four parts, each a little off the note, who run out of breath, breathe in turn or together, and tire and sink flat. A V/OCT and gate for each part, vowels from a hum to EE, and the air in their lungs, their gasps and how far they have sunk as outputs",

@@ -28,6 +28,7 @@ extern Model* modelBrosnian;
 extern Model* modelEft;
 extern Model* modelScraef;
 extern Model* modelWeder;
+extern Model* modelWederExpander;
 extern Model* modelAethm;
 extern Model* modelWindhearpe;
 extern Model* modelWoh;
