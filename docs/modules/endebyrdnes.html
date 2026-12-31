@@ -20,6 +20,7 @@
 <p class="crumb"><a href="index.html">Modules</a></p>
 <h1>Endebyrdnes</h1>
 <p class="tagline">a note sequencer drawn as a grid, with ratchets and chance</p>
+<aside class="status" aria-label="Release"><p><strong>Some of this page is not yet in the VCV Library.</strong> The <a href="https://library.vcvrack.com/RaskeldModular">VCV Library</a> has version 2.4.0 of this module, which does not have:</p><ul><li>Eight patterns, with Pattern and Clear every pattern in the menu. The release has the one pattern.</li><li>Endebyrdnes Expander, the buttons and jacks for the patterns.</li></ul><p>The plugin can be <a href="index.html#build-and-install">built from source</a> for these now.</p></aside>
 <figure class="panel mid"><div class="scroll" tabindex="0"><img src="../img/endebyrdnes.png" alt="The Endebyrdnes panel" width="1260" height="1140"></div><figcaption>Scroll sideways for the rest of the panel.</figcaption></figure>
 <p>Endebyrdnes is a sixteen-step note sequencer drawn as a grid: steps run left to right, the twelve notes of one octave bottom to top, and each step holds one note or a rest. (The name is Old English for order or sequence.)</p>
 <table class="controls">
@@ -82,6 +83,7 @@
 <p>Other inputs: CLOCK (each pulse plays the next step, at the RATE) and RESET (the next step played is the first, and the clock division starts again). Outputs: V/OCT, GATE, TRIG and VEL (0 to 10 V). Edits can be undone with Rack's undo. The module's menu has Clear sequence and Reset every step's settings; Rack's Randomize makes a pattern in the scale and octave on show.</p>
 <p>Endebyrdnes holds eight such patterns. The grid and the bars under it show one of them, and every edit, Clear sequence and Randomize go into that one. The module's menu has Pattern, which puts one of the eight on show and chooses it to play, and Clear every pattern. ROOT, SCALE, STEPS, RATE, GATE and PLAY are one setting for all eight, and a change of root or scale moves the notes of all eight. When more than the first pattern is in use, the top corner of the grid names the pattern on show, and in red the one playing when that is another. The expander below gives the patterns buttons and jacks, and chains them.</p>
 <h2 id="expander-eight-patterns">Expander: eight patterns</h2>
+<p class="status">Not yet in the VCV Library.</p>
 <figure class="panel tall"><img src="../img/endebyrdnes-expander.png" alt="The Endebyrdnes Expander" width="360" height="1140"></figure>
 <p>Endebyrdnes Expander is the buttons and jacks for Endebyrdnes's eight patterns: choose one by hand, by a voltage or by triggers, or chain them into one sequence of up to 128 steps. It is 8 HP wide. Place it so it touches the right-hand side of Endebyrdnes and it links by itself (the light by its name comes on). The patterns are kept by Endebyrdnes, so they stay in the patch if the expander is taken away.</p>
 <table class="controls">

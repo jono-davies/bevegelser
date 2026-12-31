@@ -15,6 +15,12 @@ README.md is the source of truth. This script reads it and writes:
 It does not touch docs/index.html (the front page) or docs/style.css, which
 are written by hand.
 
+The pages are kept up with the source, which runs ahead of the release in the
+VCV Library. tools/release-status.json says what the library has, and from it
+the pages say what is not released yet: a line on the index, a note at the
+top of a module's page, and a note under a section's heading. That file is
+kept by hand and says in itself how.
+
 How README.md is read:
 
   * Everything before the first module's own heading is Bevegelser's page:
@@ -31,6 +37,7 @@ Standard library only. Nothing is fetched and nothing is sent anywhere.
 """
 
 import html
+import json
 import re
 import shutil
 import struct
@@ -45,6 +52,7 @@ MODULES = DOCS / "modules"
 IMG = DOCS / "img"
 SCREENSHOTS = ROOT / "screenshots"
 LOGO = ROOT / "res" / "raskeld-logo.png"
+STATUS = ROOT / "tools" / "release-status.json"
 # Pictures the hand-written pages use, copied from res/ as they are.
 FROM_RES = [LOGO, ROOT / "res" / "bevegelser-tree.png"]
 
@@ -70,6 +78,13 @@ SECTION_PICTURES = {
     "Expander: a jack for each note": ("folm-expander.png", "The Folm Expander"),
     "Expander: eight patterns": ("endebyrdnes-expander.png", "The Endebyrdnes Expander"),
 }
+
+
+# What the VCV Library has (see tools/release-status.json). With no such file
+# the pages say nothing about it.
+RELEASE = json.loads(STATUS.read_text(encoding="utf-8")) if STATUS.exists() else None
+SECTIONS_NOT_RELEASED = set(RELEASE["sections_not_in_release"]) if RELEASE else set()
+SECTION_NOTE = '<p class="status">Not yet in the VCV Library.</p>'
 
 
 # --------------------------------------------------------------------------
@@ -269,6 +284,8 @@ class Renderer:
             m = re.match(r"^(#{1,6})\s+(.*?)\s*$", line)
             if m:
                 out.append(self.heading(m.group(2), min(6, len(m.group(1)) + shift)))
+                if m.group(2) in SECTIONS_NOT_RELEASED:
+                    out.append(SECTION_NOTE)
                 # a heading inside a module's section can have a picture of its own
                 if m.group(2) in SECTION_PICTURES and (IMG / SECTION_PICTURES[m.group(2)][0]).exists():
                     out.append(figure(*SECTION_PICTURES[m.group(2)]))
@@ -422,6 +439,35 @@ def figure(src, alt):
             f"<figcaption>Scroll sideways for the rest of the panel.</figcaption></figure>")
 
 
+def release_state(mod):
+    """'out' for a module the library does not have, 'part' for one it has
+    without everything on its page, and None where there is nothing to say."""
+    if not RELEASE:
+        return None
+    if mod.name not in RELEASE["released"]:
+        return "out"
+    return "part" if RELEASE["not_in_release"].get(mod.name) else None
+
+
+def release_note(mod, r):
+    """The note at the top of a module's page, or nothing."""
+    state = release_state(mod)
+    if not state:
+        return ""
+    version = html.escape(RELEASE["version"])
+    library = f'<a href="{html.escape(RELEASE["library"], quote=True)}">VCV Library</a>'
+    source = '<a href="index.html#build-and-install">built from source</a>'
+    if state == "out":
+        return ('<aside class="status" aria-label="Release">'
+                f"<p><strong>Not yet in the VCV Library.</strong> The {library} has version {version}, "
+                f"which does not have this module. It can be {source} now.</p></aside>")
+    items = "".join(f"<li>{r.inline(line)}</li>" for line in RELEASE["not_in_release"][mod.name])
+    return ('<aside class="status" aria-label="Release">'
+            f"<p><strong>Some of this page is not yet in the VCV Library.</strong> The {library} has "
+            f"version {version} of this module, which does not have:</p><ul>{items}</ul>"
+            f"<p>The plugin can be {source} for these now.</p></aside>")
+
+
 def write_page(path, title, description, body, copyright_line, modules_current=False):
     path.write_text(PAGE.format(
         title=html.escape(title, quote=False),
@@ -508,6 +554,9 @@ def build():
         body = ['<p class="crumb"><a href="index.html">Modules</a></p>',
                 f"<h1>{html.escape(mod.name, quote=False)}</h1>",
                 f'<p class="tagline">{r.inline(mod.tagline)}</p>']
+        note = release_note(mod, r)
+        if note:
+            body.append(note)
         if mod.picture:
             body.append(figure(mod.picture, f"The {mod.name} panel"))
         if len([p for p in mod.parts if p[0]]) > 1:
@@ -518,6 +567,8 @@ def build():
         for heading, lines in mod.parts:
             if heading:
                 body.append(r.heading(heading, 2))
+                if heading in SECTIONS_NOT_RELEASED:
+                    body.append(SECTION_NOTE)
                 if heading in SECTION_PICTURES and (IMG / SECTION_PICTURES[heading][0]).exists():
                     body.append(figure(*SECTION_PICTURES[heading]))
                 body.append(r.blocks(lines, shift=0))
@@ -540,12 +591,27 @@ def build():
     # ---- the index -------------------------------------------------------
     r = Renderer(anchors, "index.html")
     body = ["<h1>Modules</h1>",
-            '<p class="tagline">Raskeld Modular for VCV Rack 2</p>',
-            '<ul class="modules">']
+            '<p class="tagline">Raskeld Modular for VCV Rack 2</p>']
+    if RELEASE:
+        names = {mod.name for mod in modules}
+        for name in list(RELEASE["released"]) + list(RELEASE["not_in_release"]):
+            if name not in names:
+                warn(f'tools/release-status.json names "{name}", which is not a module in the README')
+        body.append('<aside class="status" aria-label="Release">'
+                    f'<p>Version {html.escape(RELEASE["version"])} is in the '
+                    f'<a href="{html.escape(RELEASE["library"], quote=True)}">VCV Library</a>. '
+                    "These pages are kept up with the source, which is ahead of it. A module marked "
+                    "<em>not yet in the library</em> has not been released, and where a released module "
+                    "has gained something since, its page says what. All of it can be "
+                    '<a href="#build-and-install">built from source</a> now.</p></aside>')
+    body.append('<ul class="modules">')
+    tags = {"out": "Not yet in the library", "part": "Some of it not yet in the library"}
     for mod in modules:
+        state = release_state(mod)
+        tag = f' <span class="soon">{tags[state]}</span>' if state else ""
         body.append(f'<li><a href="{mod.slug}.html">'
                     f'<span class="name">{html.escape(mod.name, quote=False)}</span>'
-                    f'<span class="what">{r.inline(mod.tagline)}</span></a></li>')
+                    f'<span class="what">{r.inline(mod.tagline)}{tag}</span></a></li>')
     body.append("</ul>")
     for name in INDEX_SECTIONS:
         if name in by_title:

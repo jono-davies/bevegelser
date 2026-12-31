@@ -20,6 +20,7 @@
 <p class="crumb"><a href="index.html">Modules</a></p>
 <h1>Folm</h1>
 <p class="tagline">playing hand</p>
+<aside class="status" aria-label="Release"><p><strong>Some of this page is not yet in the VCV Library.</strong> The <a href="https://library.vcvrack.com/RaskeldModular">VCV Library</a> has version 2.4.0 of this module, which does not have:</p><ul><li>Folm Expander, with a trigger and a pitch for each note.</li></ul><p>The plugin can be <a href="index.html#build-and-install">built from source</a> for these now.</p></aside>
 <figure class="panel tall"><img src="../img/folm.png" alt="The Folm panel" width="1035" height="1140"></figure>
 <p>Folm makes no sound. It is a hand, 23 HP wide: it takes a chord, or a line of single notes, and plays it as a hand would for other modules to sound, with a pitch, a gate and a velocity for each note on polyphonic cables. (The name is Old English: the hand, the palm.) A chord sent straight to a voice sounds all at once and all alike; through Folm it is rolled or strummed, one note brought out over the rest, the soft notes speaking a little later than the loud ones as they do on a piano, each finger with its own small habits, and no two chords quite the same.</p>
 <p>Patch a chord into V/OCT, up to eight channels, and a gate or a trigger into GATE; take V/OCT, GATE and VEL to any polyphonic voice (Guthan and Swearm are two; Dræn takes the pitches alone, at its V/OCT). With one note at V/OCT, CHORD builds the chord over it from a list of twenty; with CHORD off, a single line is played, and gets the same touch.</p>
@@ -117,6 +118,7 @@
 </tbody></table>
 <p>The module's menu sets how many channels the notes are given, 1 to 8 (with 1 everything is on one channel, a note at a time, for a voice that plays one); and <strong>A different player</strong> deals a new hand, with other habits. The player is kept with the patch.</p>
 <h2 id="expander-a-jack-for-each-note">Expander: a jack for each note</h2>
+<p class="status">Not yet in the VCV Library.</p>
 <figure class="panel tall"><img src="../img/folm-expander.png" alt="The Folm Expander" width="270" height="1140"></figure>
 <p>Folm Expander gives each note of a roll jacks of its own: eight pairs, a trigger and a pitch, for voices that take one note each, or for drums. It is 6 HP wide. Place it so it touches the right-hand side of Folm and it links by itself (the light by its name comes on).</p>
 <p>The pairs are numbered in the order the notes are played. The first note struck in each roll or strum fires TRIG 1 and sets V/OCT 1, the second TRIG 2 and V/OCT 2, and so on up to eight, whichever way the roll goes: on a rising roll pair 1 is the lowest note, and on a falling one or a back stroke it is the highest. Where notes are struck together they keep the order the roll would give them.</p>

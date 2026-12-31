@@ -1,0 +1,54 @@
+{
+  "about": "What the VCV Library has, against what the website's pages describe. tools/build-site.py reads this and puts a note on the modules index, on the page of every module that is not in the release, and on the page of a released module for anything on it that the release lacks. Names are the modules' names as the README's headings have them. At each release: set the version, add the modules it brings to 'released', and take out of the other two lists whatever it now has. When a released module gains something, add a line for it under 'not_in_release'.",
+  "library": "https://library.vcvrack.com/RaskeldModular",
+  "version": "2.4.0",
+  "released": [
+    "Bevegelser",
+    "Guthan",
+    "Endebyrdnes",
+    "Hearm",
+    "Resonans",
+    "Blandan",
+    "Brecan",
+    "Snæd",
+    "Swearm",
+    "Stilk",
+    "Dræn",
+    "Folm",
+    "Bede"
+  ],
+  "not_in_release": {
+    "Bevegelser": [
+      "Up to sixty-four sections, lettered on past Z as AA, AB and so on. The release stops at sixteen.",
+      "A ramp chosen from a cell's menu joins the sections either side of it. In the release it starts from the cell's own voltage.",
+      "Delete, copy and paste by the keyboard in the grid. In the release those keys are Rack's own all over the module: copy and paste are the whole module's settings, and Delete removes it.",
+      "Every output at 0 V while it is not running. In the release the outputs hold where they were."
+    ],
+    "Endebyrdnes": [
+      "Eight patterns, with Pattern and Clear every pattern in the menu. The release has the one pattern.",
+      "Endebyrdnes Expander, the buttons and jacks for the patterns."
+    ],
+    "Hearm": [
+      "The fourth column of each voice: FM, CUTOFF, CLICK and HOLD.",
+      "The CHOKE and IN jacks, and the RND output.",
+      "RUST's knob as a chorus, a flanger or a phaser.",
+      "REC, which keeps hits played by hand.",
+      "A length and a division for each lane of the sequencer.",
+      "Ratchets: a step that sounds more than once.",
+      "The panel is 69 HP wide with these; the release's is 59."
+    ],
+    "Blandan": [
+      "The MASTER CV jack."
+    ],
+    "Dræn": [
+      "The RESET jack."
+    ],
+    "Folm": [
+      "Folm Expander, with a trigger and a pitch for each note."
+    ]
+  },
+  "sections_not_in_release": [
+    "Expander: eight patterns",
+    "Expander: a jack for each note"
+  ]
+}

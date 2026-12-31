@@ -324,6 +324,30 @@ ul.modules .name { letter-spacing: 0.3em; font-size: 1rem; }
 ul.modules .what { color: var(--ash); }
 ul.modules a:hover .what, ul.modules a:focus-visible .what { color: var(--bone); }
 
+/* ---- what is not in the VCV Library yet -------------------------------- */
+
+.status {
+  margin: 1.75rem 0 2rem;
+  padding: 0.15rem 0 0.15rem 1rem;
+  border-left: 2px solid var(--blood);
+  font-size: 0.95rem;
+}
+.status p:last-child, .status ul:last-child { margin-bottom: 0; }
+.status ul { margin-bottom: 0.7rem; }
+p.status { margin: 0 0 1.5rem; }
+ul.modules .soon {
+  display: inline-block;
+  margin-left: 0.6rem;
+  padding: 0.05rem 0.45rem;
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  color: var(--bone);
+  font-size: 0.7rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
 /* ---- a module's page -------------------------------------------------- */
 
 figure.panel { margin: 2rem 0 2.5rem; }
