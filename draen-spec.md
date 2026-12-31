@@ -365,6 +365,21 @@ their own. There is no picture behind it.
   rise at 1 V. Mine, unconfirmed: that they go round all eight (from the
   eighth to the first) with no way yet to make the round shorter, that the
   jacks take triggers and not a voltage, and where they sit.
+- RESET (asked for on 2026-12-31: "add a cv input to draen to reset the
+  chord position to 1"): a trigger jack in the bottom row, to the right
+  of NEXT CHORD's. A trigger lights the first chord as pressing its
+  button would, so the knobs go there over GLIDE and CHORD's jack is
+  still added. It is watched every sample and rises at 1 V, as PREV's and
+  NEXT's are. Mine, unconfirmed: that with the first chord lit already it
+  does nothing (pressing the lit button brings the stored chord back over
+  knobs turned by hand, and a reset arriving every few bars should not do
+  that to someone who is turning them); that a trigger at PREV or NEXT in
+  the same sample, or within a millisecond after, is not counted, and
+  steps counted before it in the same turn are dropped, so that a clock
+  and a reset sent together are the first chord and not the second; that
+  it is a jack with no button, since the first chord's own button is
+  that; and the word on the panel. In Rack, by the module's self-test:
+  52 checks, 0 failed, four of them this jack's.
 - The patch keeps the eight chords, which is lit, and the pattern of DRIFT.
 
 **Pitch.** With nothing at V/OCT the jack reads 0 V and TUNE starts two

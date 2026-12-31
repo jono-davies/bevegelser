@@ -38,6 +38,7 @@ struct Draen : Module {
 		BEAT_INPUT = SAW_INPUT + SAWS,
 		TANGLE_INPUT, STARVE_INPUT, CUTOFF_INPUT, RES_INPUT, DRIVE_INPUT, LEVEL_INPUT,
 		PREV_INPUT, NEXT_INPUT,
+		RESET_INPUT,
 		INPUTS_LEN
 	};
 	enum OutputId { LEFT_OUTPUT, RIGHT_OUTPUT, LFO_OUTPUT, OUTPUTS_LEN = LFO_OUTPUT + NUM_LFOS };
@@ -124,8 +125,10 @@ struct Draen : Module {
 	int chordDivider = 0, lightDivider = 0;
 	float stored = 0.f;       // how long ago STORE was pressed, for its light
 	dsp::BooleanTrigger chordButton[CHORDS], storeButton, prevButton, nextButton;
-	dsp::SchmittTrigger prevTrigger, nextTrigger;
+	dsp::SchmittTrigger prevTrigger, nextTrigger, resetTrigger;
 	int stepWanted = 0;       // triggers at PREV and NEXT since the chords were last moved: so many chords on, or back
+	bool resetWanted = false; // a trigger at RESET since then: the first chord, and the steps counted are those after it
+	float sinceReset = 1.f;   // seconds since a trigger at RESET: PREV and NEXT are not heeded for a millisecond after one
 	// asked for from the menu, done between two samples
 	int presetWanted = -1;
 	int presetInto = -1;      // which chord it is for; -1, the one the buttons and the jack point at
@@ -218,6 +221,7 @@ struct Draen : Module {
 		configInput(CLOCK_INPUT, "Clock, a pulse a beat: for IN TIME and the LFOs' SYNC");
 		configInput(PREV_INPUT, "Previous chord: a trigger lights the chord before (before the first, the eighth)");
 		configInput(NEXT_INPUT, "Next chord: a trigger lights the chord after (after the eighth, the first)");
+		configInput(RESET_INPUT, "Reset: a trigger lights the first chord. A trigger at PREV or NEXT with it, or within a millisecond after, is not counted");
 		configInput(BEAT_INPUT, "Beat CV (10 V = the whole knob)");
 		configInput(TANGLE_INPUT, "Tangle CV (10 V = the whole knob)");
 		configInput(STARVE_INPUT, "Starve CV (10 V = the whole knob)");
@@ -320,6 +324,19 @@ struct Draen : Module {
 				chords.go(to, glide, now); // the same button again: the chord comes back
 			position = to;
 		}
+		// RESET: as pressing the first chord's button, but with the first
+		// chord lit already it does nothing, so that knobs turned since are
+		// not put back by a trigger.
+		if (resetWanted) {
+			resetWanted = false;
+			if (lit != 0) {
+				lit = 0;
+				const float to = clamp((float) lit + cv, 0.f, (float) (CHORDS - 1));
+				if (to == position)
+					chords.go(to, glide, now);
+				position = to;
+			}
+		}
 		// PREV and NEXT: as pressing the button before the lit one, or after
 		// it, and round from the eighth to the first.
 		int step = stepWanted;
@@ -385,9 +402,19 @@ struct Draen : Module {
 		const int tuning = clamp((int) std::round(params[TUNING_PARAM].getValue()), 0, NUM_TUNINGS - 1);
 		// A trigger can be shorter than the time between two looks at the
 		// chords, so the jacks are watched every sample.
-		if (prevTrigger.process(inputs[PREV_INPUT].getVoltage(), 0.1f, 1.f))
+		// RESET is the first chord. A clock that arrives with it, or just
+		// after, is the same moment and not a step on from it.
+		if (resetTrigger.process(inputs[RESET_INPUT].getVoltage(), 0.1f, 1.f)) {
+			resetWanted = true;
+			stepWanted = 0;
+			sinceReset = 0.f;
+		}
+		const bool heeded = sinceReset >= 1e-3f;
+		if (sinceReset < 1.f)
+			sinceReset += args.sampleTime;
+		if (prevTrigger.process(inputs[PREV_INPUT].getVoltage(), 0.1f, 1.f) && heeded)
 			stepWanted--;
-		if (nextTrigger.process(inputs[NEXT_INPUT].getVoltage(), 0.1f, 1.f))
+		if (nextTrigger.process(inputs[NEXT_INPUT].getVoltage(), 0.1f, 1.f) && heeded)
 			stepWanted++;
 		if (++chordDivider >= BLOCK) {
 			chordDivider = 0;
@@ -792,7 +819,7 @@ struct DraenLabels : TransparentWidget {
 			{C_CUTOFF, Y_B - 21.f, "DRIVE"}, {C_RES, Y_B - 21.f, "SPLIT"}, {C_OUT, Y_B - 21.f, "WIDTH"},
 			{C_PITCH, Y_C - 14.f, "ROOT"}, {C_BEAT, Y_C - 14.f, "IN TIME"}, {C_CUTOFF, Y_C - 14.f, "MODE"}, {C_RES, Y_C - 14.f, "KEY"},
 			{C_PITCH, Y_JACK - 16.f, "V/OCT"},
-			{C_PITCH, ROW_IO - 17.5f, "CLOCK"}, {C_STARVE, ROW_IO - 17.5f, "SYNC"}, {C_CUTOFF, ROW_IO - 17.5f, "DRIVE"},
+			{C_PITCH, ROW_IO - 17.5f, "CLOCK"}, {C_BEAT, ROW_IO - 17.5f, "RESET"}, {C_STARVE, ROW_IO - 17.5f, "SYNC"}, {C_CUTOFF, ROW_IO - 17.5f, "DRIVE"},
 		};
 		for (const auto& n : names)
 			nvgText(vg, col(n.c) + 0.75f, n.y, n.text, NULL);
@@ -939,6 +966,7 @@ struct DraenWidget : ModuleWidget {
 		addParam(createParamCentered<VCVButton>(Vec(col(C_SAW + 2), ROW_IO), module, Draen::PREV_PARAM));
 		addParam(createParamCentered<VCVButton>(Vec(col(C_SAW + 3), ROW_IO), module, Draen::NEXT_PARAM));
 		addInput(createInputCentered<PJ301MPort>(Vec(col(C_SAW + 4), ROW_IO), module, Draen::NEXT_INPUT));
+		addInput(createInputCentered<PJ301MPort>(Vec(col(C_BEAT), ROW_IO), module, Draen::RESET_INPUT));
 		addParam(createLightParamCentered<VCVLightLatch<MediumSimpleLight<TRBoneLight<>>>>(Vec(col(C_STARVE), ROW_IO), module, Draen::SYNC_PARAM, Draen::SYNC_LIGHT));
 		addInput(createInputCentered<PJ301MPort>(Vec(col(C_CUTOFF), ROW_IO), module, Draen::DRIVE_INPUT));
 		addOutput(createOutputCentered<PJ301MPort>(Vec(col(C_RES), ROW_IO), module, Draen::LEFT_OUTPUT));
@@ -1282,6 +1310,82 @@ struct DraenWidget : ModuleWidget {
 		unplug(Draen::CHORD_INPUT);
 		unplug(Draen::NEXT_INPUT);
 		unplug(Draen::PREV_INPUT);
+
+		// RESET's jack
+		press(Draen::CHORD_PARAM + 4);
+		play(4 * BLOCK);
+		const bool fifth = m->lit == 4;
+		plug(Draen::RESET_INPUT, 10.f);
+		play(2);
+		plug(Draen::RESET_INPUT, 0.f);
+		play(4 * BLOCK);
+		check(fifth && m->lit == 0 && tune(4) == 24.f && m->lights[Draen::CHORD_LIGHT].getBrightness() == 1.f, "a trigger of two samples at RESET's jack lights the first chord and the knobs go to it");
+		// held high it is one reset, and NEXT goes on from it
+		press(Draen::CHORD_PARAM + 5);
+		play(4 * BLOCK);
+		plug(Draen::RESET_INPUT, 10.f);
+		play(4800);
+		const bool there = m->lit == 0;
+		plug(Draen::NEXT_INPUT, 10.f);
+		play(4 * BLOCK);
+		plug(Draen::NEXT_INPUT, 0.f);
+		play(4 * BLOCK);
+		check(there && m->lit == 1, "RESET held high is one reset, and a trigger at NEXT goes on from the first chord while it is held");
+		plug(Draen::RESET_INPUT, 0.f);
+		play(4 * BLOCK);
+		// a clock with the reset is the same moment
+		press(Draen::CHORD_PARAM + 3);
+		play(4 * BLOCK);
+		plug(Draen::RESET_INPUT, 10.f);
+		plug(Draen::NEXT_INPUT, 10.f);
+		play(48);
+		plug(Draen::RESET_INPUT, 0.f);
+		plug(Draen::NEXT_INPUT, 0.f);
+		play(4 * BLOCK);
+		const bool together = m->lit == 0;
+		press(Draen::CHORD_PARAM + 3);
+		play(4 * BLOCK);
+		plug(Draen::NEXT_INPUT, 10.f);
+		play(1);
+		plug(Draen::RESET_INPUT, 10.f);
+		play(20);
+		plug(Draen::NEXT_INPUT, 0.f);
+		play(4);
+		plug(Draen::NEXT_INPUT, 10.f);
+		play(48);
+		plug(Draen::RESET_INPUT, 0.f);
+		plug(Draen::NEXT_INPUT, 0.f);
+		play(4 * BLOCK);
+		const bool about = m->lit == 0;
+		plug(Draen::NEXT_INPUT, 10.f);
+		play(48);
+		plug(Draen::NEXT_INPUT, 0.f);
+		play(4 * BLOCK);
+		check(together && about && m->lit == 1, "a trigger at NEXT with the reset, a sample before it or within a millisecond after it is not a step on; the next one is");
+		// with the first chord lit already, knobs turned since are left alone
+		press(Draen::CHORD_PARAM);
+		play(4 * BLOCK);
+		set(Draen::SAW_TUNE_PARAM + 2, 3.f);
+		play(4 * BLOCK);
+		plug(Draen::RESET_INPUT, 10.f);
+		play(48);
+		plug(Draen::RESET_INPUT, 0.f);
+		play(4 * BLOCK);
+		const bool leftAlone = m->lit == 0 && tune(2) == 3.f;
+		// and with a volt at CHORD's jack the jack is still added
+		press(Draen::CHORD_PARAM);
+		play(4 * BLOCK);
+		press(Draen::CHORD_PARAM + 6);
+		play(4 * BLOCK);
+		plug(Draen::CHORD_INPUT, 1.f);
+		plug(Draen::RESET_INPUT, 10.f);
+		play(48);
+		plug(Draen::RESET_INPUT, 0.f);
+		play(4 * BLOCK);
+		check(leftAlone && m->lit == 0 && tune(2) == 7.f && m->lights[Draen::CHORD_LIGHT + 1].getBrightness() == 1.f, "with the first chord lit already RESET leaves turned knobs alone; with a volt at CHORD's jack it lights the first button and the jack is added");
+		unplug(Draen::CHORD_INPUT);
+		unplug(Draen::RESET_INPUT);
+		unplug(Draen::NEXT_INPUT);
 		press(Draen::CHORD_PARAM);
 		play(4 * BLOCK);
 
