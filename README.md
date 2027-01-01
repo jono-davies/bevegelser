@@ -2165,6 +2165,59 @@ REACH's jack adds to its knob, and 10 V is the whole knob; a voltage that change
 
 **What to expect.** The tune is in key and it does not repeat itself inside a round, and that it has used every move is not something the ear counts. Síð has no leaning toward home beyond where its phrases begin and end. No note comes more often for being home; the notes in the middle of the set come most, having the most moves. So the sense of a key comes from HOME's trigger, from BREATH, and from what is played under it. With REACH wide it leaps, and a round of every move has as many sevenths as seconds; keep REACH at 2 or 3 for a tune that sings. Round lengths seldom fit bars of four. As it comes a round is 24 clocks, and seven notes with every move and BREATH is 48, which do; most others do not, and RESET from a bar clock, or the drift against the bar, is the way to live with them. With REACH at 1 there is only the scale, up and down. It costs next to nothing to run.
 
+## Sife: partial sieve
+
+Sife is a stereo effect that can afford only so much of a sound. It takes the sound a moment at a time, parts each moment into its partials, and lets through the loudest of them, as many as its budget affords. The rest do not get through. What got through comes out at KEPT and what did not comes out at LOST, and the two added together are the sound that went in. So it is a way of thinning a sound to its loudest partials, and also a way of parting a sound in two by loudness: the strong partials at one pair of jacks and everything under them at another.
+
+Patch a sound to IN L, or to IN L and IN R, and listen at KEPT L and KEPT R. As it comes, 32 partials of 1026 get through. Turn BUDGET down and the sound thins to a few wavering tones; turn it up and it fills in, and at the top all of it gets through and nothing is changed.
+
+**The budget.** **BUDGET** is how many partials get through, from one at the bottom to every one at the top. The two sides are reckoned together and share the one budget, so a loud left takes partials from a quiet right. Each tenth of the knob is about twice as many:
+
+| BUDGET at | the bottom | a quarter | half | three quarters | the top |
+|---|---|---|---|---|---|
+| Partials that get through, of 1026 | 1 | 6 | 32 | 181 | 1026 |
+
+**SIZE** is how long a moment is: 5, 11, 21, 43 or 85 ms. A long moment has more partials, closer together in pitch, and holds a steady sound well, but it blurs anything sudden, and a drum hit is smeared over the length of it. A short moment keeps time and loses pitch: its partials are far apart, and a thinned sound turns rough and garbled. SIZE is also how late the outputs are, since a whole moment has to come in before it can be parted. A turn of SIZE empties the sieve, with a short gap.
+
+**Which partials.** The loudest get through, and three knobs bend what loudest means and what getting through means. **WEIGH** says which partials count for most. At the bottom the low ones do, and a thinned sound keeps its body and loses its top. At the top the high ones do, and what gets through is the air and edge of the sound without its body. A quarter of the way up every partial counts as it is; in the middle, as it comes, a partial counts for a little more with each octave it is higher, which suits the many sounds whose highs are quieter than their lows. **EDGE** is how sharp the line is. At the bottom a partial gets through whole or not at all. Turned up, a partial just under the line gets through in part, by as much as it is near the line, and the sound wavers less as partials cross it. **GRAIN** is how coarsely the loudness of each partial that gets through is written down: at the bottom exactly, and at the top in steps of 24 dB, always the step at or under what it was. Coarse steps are a roughness of their own, and they lose some of the sound even when every partial gets through.
+
+**SIDE.** A sound at the **SIDE** jack bids for the same budget and is not heard. Its partials are ranked with the input's, and each one that is loud enough takes a place that one of the input's would have had. The places it takes are the input's weakest, so the sound at IN is thinned while the other sound is loud and fills in again when it stops, with no pumping of its loudness. The **SIDE** knob is how loud the other sound is reckoned: at nothing it takes no places, in the middle it is reckoned as it is, and at the top as twice that.
+
+**SPARE** lets what did not get through back in. At the bottom none of it; at the top all of it, and KEPT is then the whole sound again. Since the outputs are late by a SIZE, mixing KEPT with the sound that went in would not line up, and SPARE is the way to have less of the effect: it mixes the two in time. What SPARE lets through is no longer at LOST.
+
+**AGAIN** sends what got through round to be sieved again with what comes in, a SIZE later. Each time round it is thinned once more, so what goes round wears away to its strongest partials and then to nothing. With SIZE long it is an echo every 43 or 85 ms. With SIZE short the echoes run together into a ring at a pitch of their own, which falls an octave with each step of SIZE. At the top of the knob a sound takes forty-five times round to fall to a tenth when BUDGET lets all of it through, and fewer when it does not.
+
+**DROP.** While the **DROP** button is held, or a gate at the **DROP** jack is high, nothing gets through: KEPT is silent and all of the sound is at LOST. **FILL** chooses what is heard instead. At GAP, nothing. At HOLD, the last moment that got through rings on, each of its partials at the loudness and pitch it had, for as long as the drop lasts. **FADE** is how long a held moment takes to die away, from a twentieth of a second to twenty seconds, and at the top it never does. A drop comes and goes over about a SIZE, without a click. A trigger shorter than a SIZE is a dip and not a gap.
+
+**What comes out.** **KEPT L** and **KEPT R** are what got through, and **LOST L** and **LOST R** are what did not. With no cable at a right output, the left one carries the two sides together. **LOSS** is how much of the sound's power did not get through, 0 V when nothing is lost and 10 V when everything is.
+
+**The screen.** The sound from low on the left to high on the right, in 64 bands. What got through stands up from the line in bone, and what did not hangs down from it in red. Under it are how many partials get through and how much of the power was lost, and how late the outputs are.
+
+| Control | What it does |
+|---|---|
+| BUDGET, and its jack | How many of the loudest partials get through, one to all. As it comes, 32 of 1026 |
+| WEIGH, and its jack | Which partials count for most, the low or the high. As it comes, the middle |
+| EDGE, and its jack | Hard, where a partial gets through or does not, to soft. As it comes, hard |
+| GRAIN, and its jack | How coarsely a partial's loudness is written down. As it comes, exactly |
+| SIZE | How long a moment is, and how late the outputs are: 5, 11, 21, 43 or 85 ms. As it comes, 21 ms |
+| SIDE (knob) | How loud the sound at SIDE is reckoned, nothing to twice. As it comes, as it is |
+| SPARE | How much of what did not get through is let through after all. As it comes, none |
+| AGAIN | How much of what got through goes round to be sieved again. As it comes, none |
+| FILL | What fills a drop: a GAP, or the last moment on HOLD. As it comes, GAP |
+| FADE | How long a held moment takes to die, or never. As it comes, never |
+| DROP (button and jack) | While held or high, nothing gets through |
+| IN L, IN R | The sound. With no cable at IN R, IN L goes to both sides |
+| SIDE (jack) | A sound that bids for the budget and is not heard |
+| KEPT L, KEPT R | What got through |
+| LOST L, LOST R | What did not |
+| LOSS | How much of the sound's power did not get through, 0 to 10 V |
+
+The four jacks under the knobs add to them, and 10 V is the whole knob. DROP's jack is high from 1 V and low again at 0.1 V. The sizes are as given at 44.1 and 48 kHz, and are kept about the same at higher rates. A moment starts every quarter of a SIZE, so BUDGET and the other knobs are read that often, and LOSS moves in steps that long. The partials counted are both sides' together, 513 a side at 21 ms; a sound at IN L alone goes to both sides, and each of its partials is then counted twice. KEPT and LOST add back to the sound exactly so long as neither is over 9 V, where the outputs begin to bend; they do not pass 12 V. A held moment is sound added to KEPT and is not part of that sum. With SPARE at the top a drop drops nothing. What goes round by AGAIN is bent at 12 V and is always less than what came out, so it cannot run away. Bypassed, IN goes to KEPT with no lateness. Nothing in Sife is left to chance: the same sound and the same settings give the same outputs.
+
+**Patched to other things.** KEPT to the mix and LOST to a reverb or a delay, so that the strong partials stay dry and only what lies under them is sent away; or the other way about. KEPT and LOST panned apart. LOST alone: the sound with its loudest partials taken out, which is what is left of a chord when its notes are gone. A pad at IN and the drums at SIDE, so that the pad thins where the drums are and makes room for them. An envelope at BUDGET's jack, so that a note opens whole and thins as it dies, or the other way. A clock or a pattern of gates at DROP with FILL at HOLD, for freezes that land where they are put; FADE turned down makes each one a tail. LOSS to a filter, a level or a send on something else, which then moves with how hard the sieve is working. AGAIN with SIZE at 85 ms for an echo that loses a little more of itself each time. Two in a row, the first with SIZE long and the second short.
+
+**What to expect.** With BUDGET low the sound is a handful of pure tones that waver and flicker as partials cross the line, glassy on held sounds and watery on busy ones; it is the sound of too few numbers, and it is not subtle. It suits pads, choirs, drones and long reverb tails, which it turns into a wash. It is hard on drums and on anything with a sharp front: at the longer sizes a hit is smeared, and a faint copy of it comes a moment early. Use SIZE at 5 or 11 ms for those, or keep them out of it. Bass loses its weight when WEIGH is high and keeps it when WEIGH is low. LOST by itself is often quiet and noisy, since it is what was weakest in the sound. The outputs are late by a SIZE, up to 85 ms, which matters when Sife sits beside the same sound untreated: use SPARE, or mix KEPT with LOST, and not the dry sound. A loud, wide sound at SIDE, a snare or noise, takes nearly every place until BUDGET is well up, so SIDE wants BUDGET at three quarters or more. AGAIN at the shorter sizes is a ring at a fixed pitch and not an echo, and that pitch is not in any key. It costs little to run, about the same at every SIZE.
+
 ## Layout
 
 | Path | Contents |
@@ -2245,7 +2298,9 @@ REACH's jack adds to its knob, and 10 V is the whole knob; a voltage that change
 | `src/Sweng.cpp` | The Sweng module: panel, screen and jacks |
 | `src/sith/` | Síð's engine: the round in which every move is made once, and the scales (`Round`). No Rack dependencies; unit-tested in `test/test_sith.cpp` |
 | `src/Sith.cpp` | The Síð module: panel, screen and jacks |
-| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/EndebyrdnesExpander.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg`, `res/Swearm.svg`, `res/Stilk.svg`, `res/Draen.svg`, `res/Folm.svg`, `res/FolmExpander.svg`, `res/Bede.svg`, `res/Wanian.svg`, `res/Stefn.svg`, `res/Stede.svg`, `res/Brosnian.svg`, `res/Eft.svg`, `res/Scraef.svg`, `res/Weder.svg`, `res/WederExpander.svg`, `res/Aethm.svg`, `res/Windhearpe.svg`, `res/Woh.svg`, `res/Belhring.svg`, `res/Tid.svg`, `res/Wrixl.svg`, `res/Ryne.svg`, `res/Grund.svg`, `res/Salm.svg`, `res/Piob.svg`, `res/Skiddaw.svg`, `res/Sweng.svg`, `res/Sith.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
+| `src/sife/` | Sife's engine: the sieve that parts a sound's partials into those that get through and those that do not (`Sieve`). No Rack dependencies; unit-tested in `test/test_sife.cpp` |
+| `src/Sife.cpp` | The Sife module: panel, screen and jacks |
+| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/EndebyrdnesExpander.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg`, `res/Swearm.svg`, `res/Stilk.svg`, `res/Draen.svg`, `res/Folm.svg`, `res/FolmExpander.svg`, `res/Bede.svg`, `res/Wanian.svg`, `res/Stefn.svg`, `res/Stede.svg`, `res/Brosnian.svg`, `res/Eft.svg`, `res/Scraef.svg`, `res/Weder.svg`, `res/WederExpander.svg`, `res/Aethm.svg`, `res/Windhearpe.svg`, `res/Woh.svg`, `res/Belhring.svg`, `res/Tid.svg`, `res/Wrixl.svg`, `res/Ryne.svg`, `res/Grund.svg`, `res/Salm.svg`, `res/Piob.svg`, `res/Skiddaw.svg`, `res/Sweng.svg`, `res/Sith.svg`, `res/Sife.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
 | `res/bevegelser-tree.png` | The linoprint behind Bevegelser's lanes (by Jonathan Davies), prepared and drawn the same way |
 | `res/endebyrdnes-landscape.png` | The linoprint behind Endebyrdnes's grid (by Jonathan Davies), prepared and drawn the same way |
 | `res/hearm-bird.png` | The linoprint behind Hearm's panel (by Jonathan Davies), prepared and drawn the same way |

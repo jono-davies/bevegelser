@@ -42,3 +42,4 @@ extern Model* modelPiob;
 extern Model* modelSkiddaw;
 extern Model* modelSweng;
 extern Model* modelSith;
+extern Model* modelSife;

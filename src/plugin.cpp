@@ -42,4 +42,5 @@ void init(Plugin* p) {
 	p->addModel(modelSkiddaw);
 	p->addModel(modelSweng);
 	p->addModel(modelSith);
+	p->addModel(modelSife);
 }

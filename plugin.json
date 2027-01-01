@@ -447,6 +447,18 @@
         "Quantizer",
         "Arpeggiator"
       ]
+    },
+    {
+      "slug": "Sife",
+      "name": "Sife",
+      "description": "Partial sieve: a stereo effect that can afford only so many of a sound's partials. The loudest get through and the rest do not, and the two come out at separate outputs that add back to the sound. A low budget leaves a glassy wash; a second sound at SIDE bids for the same budget and thins the first where the two overlap. A gate drops everything, leaving a gap or the last moment ringing on, and what gets through can be sieved again and again. With how much was lost as a voltage",
+      "manualUrl": "https://raskeld.com/modules/sife.html",
+      "tags": [
+        "Effect",
+        "Digital",
+        "Dynamics",
+        "Delay"
+      ]
     }
   ]
 }
