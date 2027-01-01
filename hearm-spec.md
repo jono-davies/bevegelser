@@ -334,6 +334,40 @@ Not done, and not asked for: a chance for a ratchet, a ratchet on only
 some passes (Endebyrdnes has both), a quicker way to set one than the
 menu, and the number under a voltage.
 
+## SHIFT (2027-01-01)
+
+The user asked on 2027-01-01 for "the ability to 'shift' a pattern back
+or forth on the grid (so take all the programmed hits and move them
+backwards or forwards on the grid one space)", wrapping in either
+direction, so as to shift the beat without moving everything by hand.
+Built the same day.
+
+- **Two small buttons**, SHIFT, under REC at the left of the
+  sequencer's jacks: the left one moves the pattern on show a step
+  earlier, the right one a step later. One press is one step. The
+  module's menu has the same two as entries.
+- **What moves.** Every step of every lane of the pattern on show,
+  each with its number of hits. The other three patterns are left.
+- **Round the end.** A step that goes off one end comes on at the
+  other. A lane with a length of its own goes round that length; steps
+  set past its end are not played and are left where they are. A lane
+  one step long does not change.
+- **The expanders.** Hearm's message to its row carries the shift, and
+  each expander moves its own lane, round its own length, a sample
+  later. A bypassed expander does not read the message and is not
+  moved.
+- **The place in the bar is not moved.** Only the steps are; the
+  sequencer plays on from where it was.
+
+`Sequencer::shift()` and `Lane::shift()` in `src/drum/Hearm.hpp`; the
+two buttons are new parameters at the end of Hearm's list, so patches
+made before keep every setting. `test_hearm`: 733 checks, none failed.
+In Rack, six checks in Hearm's self-test and four in the expander
+row's.
+
+Not done, and not asked for: shifting one lane by itself; shifting by a
+trigger or a voltage; shifting all four patterns at once.
+
 ## Not in Hearm
 
 **The send effect.** A delay with a pitch shifter in its feedback, so each

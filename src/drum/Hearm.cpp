@@ -798,6 +798,32 @@ void Sequencer::copy(int from, int to) {
 		}
 }
 
+// Turns the first `length` of a lane's steps round by `by` places: what was at step i is at step i + by.
+static void turn(bool* on, unsigned char* hits, int length, int by) {
+	if (length < 2 || length > NUM_STEPS)
+		return;
+	by = ((by % length) + length) % length;
+	if (by == 0)
+		return;
+	bool wasOn[NUM_STEPS];
+	unsigned char wasHits[NUM_STEPS];
+	for (int i = 0; i < length; i++) {
+		wasOn[i] = on[i];
+		wasHits[i] = hits[i];
+	}
+	for (int i = 0; i < length; i++) {
+		on[(i + by) % length] = wasOn[i];
+		hits[(i + by) % length] = wasHits[i];
+	}
+}
+
+void Sequencer::shift(int p, int by) {
+	if (p < 0 || p >= NUM_PATTERNS)
+		return;
+	for (int k = 0; k < NUM_VOICES; k++)
+		turn(on[p][k], hits[p][k], length[k], by);
+}
+
 bool Sequencer::isEmpty(int p) const {
 	if (p < 0 || p >= NUM_PATTERNS)
 		return false;
@@ -975,6 +1001,12 @@ void Lane::plain(int p) {
 		return;
 	for (int i = 0; i < NUM_STEPS; i++)
 		hits[p][i] = 1;
+}
+
+void Lane::shift(int p, int by) {
+	if (p < 0 || p >= NUM_PATTERNS)
+		return;
+	turn(on[p], hits[p], length, by);
 }
 
 bool Lane::isEmpty(int p) const {

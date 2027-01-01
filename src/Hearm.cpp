@@ -33,6 +33,7 @@ struct HearmToRow {
 	bool second = false;     // the step it is on is the held-back one of its pair
 	bool recording = false, later = false;
 	int count = -1, pattern = 0, shown = 0, upcoming = 0;
+	int shift = 0, shiftPattern = 0; // SHIFT was pressed: that pattern's steps move this many places later
 	float period = 0.f, swing = 0.f;
 	// the faults, the duck and the solos
 	float droop = 0.f, sagging = 1.f, misfire = 0.f, dropout = 0.f, ducked = 1.f;
@@ -71,6 +72,7 @@ struct Hearm : Module {
 		// a voice bent by its neighbour, its filter and the click that opens it, and HOLD
 		ENUMS(FM_PARAM, NUM_VOICES), ENUMS(CUTOFF_PARAM, NUM_VOICES), ENUMS(CLICK_PARAM, NUM_VOICES), ENUMS(HOLD_PARAM, NUM_VOICES),
 		REC_PARAM, // hits played by hand are put into the pattern
+		SHIFT_BACK_PARAM, SHIFT_ON_PARAM, // the pattern on show, a step earlier or later
 		PARAMS_LEN
 	};
 	enum InputId {
@@ -154,7 +156,8 @@ struct Hearm : Module {
 	bool stepDropped = false; // that step was not played, because it was stopped
 	bool wasRunning = true;
 	dsp::SchmittTrigger clockTrigger, runTrigger, prevTrigger, nextTrigger;
-	dsp::BooleanTrigger patternButtons[NUM_PATTERNS], stepButtons[NUM_VOICES * NUM_STEPS];
+	dsp::BooleanTrigger patternButtons[NUM_PATTERNS], stepButtons[NUM_VOICES * NUM_STEPS], shiftButtons[2];
+	std::atomic<int> shiftAsk{0}; // the menu's shifts, waiting for the next sample: steps later, or earlier below 0
 	int lightDivider = 0;
 	// The row of expanders at the right.
 	HearmToRow toRow[2];
@@ -288,6 +291,10 @@ struct Hearm : Module {
 			"On, while the sequencer runs: a hit played at a voice's TRIG jack or HIT button is put on the nearest step of the pattern playing. "
 			"Steps are only added";
 		getParamQuantity(REC_PARAM)->randomizeEnabled = false;
+		configButton(SHIFT_BACK_PARAM, "Shift: the pattern on show, a step earlier")->description =
+			"Every step moves one place earlier and the first comes round to the end. A lane with a length of its own goes round that length";
+		configButton(SHIFT_ON_PARAM, "Shift: the pattern on show, a step later")->description =
+			"Every step moves one place later and the last comes round to the start. A lane with a length of its own goes round that length";
 		for (int p = 0; p < NUM_PATTERNS; p++)
 			configButton(PATTERN_PARAM + p, string::f("Pattern %d", p + 1));
 		for (int k = 0; k < NUM_VOICES; k++) {
@@ -590,6 +597,16 @@ struct Hearm : Module {
 		for (int b = 0; b < NUM_VOICES * NUM_STEPS; b++)
 			if (stepButtons[b].process(params[STEP_PARAM + b].getValue() > 0.5f))
 				seq.toggle(b / NUM_STEPS, b % NUM_STEPS);
+		// SHIFT: the pattern on show moves a step earlier or later, each lane round its own length.
+		// The expanders are told further down, and move their lanes with it.
+		int shiftBy = shiftAsk.exchange(0);
+		if (shiftButtons[0].process(params[SHIFT_BACK_PARAM].getValue() > 0.5f))
+			shiftBy--;
+		if (shiftButtons[1].process(params[SHIFT_ON_PARAM].getValue() > 0.5f))
+			shiftBy++;
+		const int shiftOf = seq.shown();
+		if (shiftBy != 0)
+			seq.shift(shiftOf, shiftBy);
 
 		// The RUN input, as on Endebyrdnes and Bevegelser.
 		if (inputs[RUN_INPUT].isConnected()) {
@@ -800,6 +817,8 @@ struct Hearm : Module {
 			to->pattern = seq.pattern;
 			to->shown = seq.shown();
 			to->upcoming = seq.upcoming();
+			to->shift = shiftBy;
+			to->shiftPattern = shiftOf;
 			to->period = swing.period;
 			to->swing = params[SWING_PARAM].getValue();
 			to->droop = droop;
@@ -1242,6 +1261,8 @@ struct HearmExpander : Module {
 		for (int i = 0; i < NUM_STEPS; i++)
 			if (stepButtons[i].process(params[STEP_PARAM + i].getValue() > 0.5f) && linked)
 				lane.toggle(shown, i);
+		if (h->shift != 0) // Hearm's SHIFT moves this lane with its own
+			lane.shift(h->shiftPattern, h->shift);
 		if (h->restarted) {
 			lane.restart();
 			ratchets.reset();
@@ -1515,6 +1536,7 @@ const float SEQ_TOP[3] = {165.f, 203.f, 243.f};        // RUN and SWING over the
 const float COLUMN_X = 14.f + SEQ_W, COLUMN_W = 150.f;
 const float SLOT_DX[4] = {21.f, 57.f, 93.f, 129.f};
 const float OUT_DX[3] = {39.f, 75.f, 111.f}; // a voice's three outputs, side by side on its plate
+const float SHIFT_DX = 10.f;                 // SHIFT's two buttons, either side of REC's place, a row down
 const float REC_X = 30.f;                    // REC, at the left of the sequencer's first row of jacks
 const float NAME_Y = 42.5f;
 const float KNOB_Y[5] = {70.f, 106.f, 142.f, 178.f, 214.f};
@@ -1634,6 +1656,17 @@ struct HearmLabels : TransparentWidget {
 		nvgText(vg, STEP_X + 1.5f * STEP_DX + 0.75f, KNOB_Y[0] - 16.5f, "PATTERN", NULL);
 		nvgText(vg, SEQ_TOP[0] + 0.75f, KNOB_Y[0] - 16.5f, "RUN", NULL);
 		nvgText(vg, REC_X + 0.75f, ROW_TRIG - 17.5f, "REC", NULL);
+		nvgText(vg, REC_X + 0.75f, ROW_CV - 17.5f, "SHIFT", NULL);
+		// an arrow under each of SHIFT's two buttons: earlier, later
+		nvgBeginPath(vg);
+		for (int side = -1; side <= 1; side += 2) {
+			const float x = REC_X + side * SHIFT_DX, y = ROW_CV + 13.5f;
+			nvgMoveTo(vg, x + side * 3.f, y);
+			nvgLineTo(vg, x - side * 2.f, y - 2.8f);
+			nvgLineTo(vg, x - side * 2.f, y + 2.8f);
+			nvgClosePath(vg);
+		}
+		nvgFill(vg);
 		nvgText(vg, SEQ_TOP[2] + 0.75f, KNOB_Y[0] - 16.5f, "SWING", NULL);
 		// the clock rate as it stands with its CV added, in red like the loops' settings
 		std::string rateText = std::string("RATE ") + endeb::rateName(module ? module->rate() : endeb::RATE_STRAIGHT);
@@ -1867,6 +1900,8 @@ struct HearmWidget : ModuleWidget {
 		}
 		addParam(createLightParamCentered<VCVLightLatch<MediumSimpleLight<TABloodLight<>>>>(
 			Vec(REC_X, ROW_TRIG), module, Hearm::REC_PARAM, Hearm::REC_LIGHT));
+		addParam(createParamCentered<TL1105>(Vec(REC_X - SHIFT_DX, ROW_CV), module, Hearm::SHIFT_BACK_PARAM));
+		addParam(createParamCentered<TL1105>(Vec(REC_X + SHIFT_DX, ROW_CV), module, Hearm::SHIFT_ON_PARAM));
 		static const int transport[4] = {Hearm::CLOCK_INPUT, Hearm::RESET_INPUT, Hearm::RUN_INPUT, Hearm::RATE_INPUT};
 		static const int choosing[3] = {Hearm::PREV_INPUT, Hearm::NEXT_INPUT, Hearm::PATTERN_INPUT};
 		for (int i = 0; i < 4; i++)
@@ -1893,6 +1928,8 @@ struct HearmWidget : ModuleWidget {
 			[=](size_t i) { copyPattern(m, m->seq.shown(), (int) i); }));
 		// These three reach the lanes of the expanders in the row too.
 		menu->addChild(createMenuItem("Clear this pattern", "", [=]() { clearPattern(m, m->seq.shown()); }));
+		menu->addChild(createMenuItem("Shift this pattern a step earlier", "", [=]() { m->shiftAsk--; }));
+		menu->addChild(createMenuItem("Shift this pattern a step later", "", [=]() { m->shiftAsk++; }));
 		menu->addChild(createMenuItem("Take the ratchets off this pattern", "", [=]() { plainPattern(m, m->seq.shown()); }));
 		// Each voice's own choices, which are also on its lane's name, its RUST knob and its IN jack.
 		menu->addChild(new MenuSeparator);
@@ -3149,6 +3186,42 @@ struct HearmWidget : ModuleWidget {
 			m->inputs[Hearm::CLOCK_INPUT].channels = 0;
 			m->outputs[Hearm::TRIG_OUTPUT + KICK].channels = 0;
 		}
+		// SHIFT: the pattern on show a step earlier or later, round the end.
+		{
+			silence();
+			auto only = [&](int p, int k, int i) {
+				bool ok = true;
+				for (int j = 0; j < NUM_STEPS; j++)
+					ok = ok && m->seq.on[p][k][j] == (j == i);
+				return ok;
+			};
+			stepButton(KICK, 0);
+			stepButton(HAT, 7);
+			m->seq.setHits(HAT, 7, 3);
+			press(Hearm::SHIFT_ON_PARAM);
+			check(only(0, KICK, 1) && only(0, HAT, 0) && m->seq.hits[0][HAT][0] == 3 && m->seq.hits[0][HAT][7] == 1,
+			      "shift: the right-hand button moves the pattern a step later, the last step round to the first with its ratchet");
+			press(Hearm::SHIFT_BACK_PARAM);
+			press(Hearm::SHIFT_BACK_PARAM);
+			check(only(0, KICK, 7) && only(0, HAT, 6), "shift: the left-hand button moves it earlier, the first step round to the last");
+			m->shiftAsk++;
+			run(4);
+			check(only(0, KICK, 0) && only(0, HAT, 7), "shift: the menu's entry does as the button does");
+			m->params[Hearm::SHIFT_ON_PARAM].setValue(1.f);
+			run(4800);
+			m->params[Hearm::SHIFT_ON_PARAM].setValue(0.f);
+			run(4);
+			check(only(0, KICK, 1), "shift: a button held down is one step and no more");
+			press(Hearm::PATTERN_PARAM + 1);
+			stepButton(SNARE, 2);
+			press(Hearm::SHIFT_ON_PARAM);
+			check(only(1, SNARE, 3) && only(0, KICK, 1) && only(0, HAT, 0), "shift: only the pattern on show moves");
+			m->seq.setLength(SNARE, 4);
+			press(Hearm::SHIFT_ON_PARAM);
+			check(only(1, SNARE, 0), "shift: a lane four steps long goes round its four");
+			m->seq.setLength(SNARE, NUM_STEPS);
+			press(Hearm::PATTERN_PARAM + 0);
+		}
 		silence();
 		std::fprintf(log, "SELFTEST DONE: %d checks, %d failed\n", checks, failures);
 		std::fclose(log);
@@ -3792,6 +3865,34 @@ struct HearmExpanderWidget : ModuleWidget {
 			check(row[1]->lane.on[0][3] && row[1]->lane.hitsAt(0, 3) == 1 && row[1]->lane.hitsAt(2, 3) == 5, "Take the ratchets off reaches them");
 			clearPattern(h, 2);
 			check(row[1]->lane.isEmpty(2) && row[6]->lane.isEmpty(2) && h->seq.isEmpty(2) && !row[1]->lane.isEmpty(0), "Clear this pattern clears them");
+			// SHIFT on Hearm moves the expanders' lanes with its own. Pattern 1 has the hat on 6,
+			// the second expander's step 3 and the seventh's step 0.
+			h->seq.choose(0);
+			more(8);
+			auto shift = [&](int param) {
+				h->params[param].setValue(1.f);
+				more(4);
+				h->params[param].setValue(0.f);
+				more(4);
+			};
+			shift(Hearm::SHIFT_ON_PARAM);
+			check(h->seq.on[0][HAT][7] && !h->seq.on[0][HAT][6] && row[1]->lane.on[0][4] && !row[1]->lane.on[0][3] && row[6]->lane.on[0][1] && !row[6]->lane.on[0][0],
+			      "SHIFT moves the expanders' lanes a step later with Hearm's");
+			shift(Hearm::SHIFT_BACK_PARAM);
+			shift(Hearm::SHIFT_BACK_PARAM);
+			check(h->seq.on[0][HAT][5] && row[1]->lane.on[0][2] && row[6]->lane.on[0][7] && !row[6]->lane.on[0][0] && !row[6]->lane.on[0][1],
+			      "and earlier, the seventh's first step going round to its last");
+			h->shiftAsk += 2;
+			more(8);
+			check(h->seq.on[0][HAT][7] && row[1]->lane.on[0][4] && row[6]->lane.on[0][1], "and so do the menu's entries");
+			bool once = true;
+			for (X* x : row) {
+				int n = 0;
+				for (int i = 0; i < NUM_STEPS; i++)
+					n += x->lane.on[0][i];
+				once = once && n <= 1;
+			}
+			check(once && row[1]->lane.isEmpty(2), "each lane moved once for each press, and in no other pattern");
 			// the ninth's buttons do nothing
 			row[8]->params[X::STEP_PARAM + 3].setValue(1.f);
 			more(4);

@@ -275,6 +275,7 @@ On the left of the panel: four patterns of eight steps, with a lane of eight but
 | RATE | Divides or multiplies the clock, from one step every 16 clocks to 16 steps per clock. Its setting, with the CV added, is written above it |
 | SWING | Holds back every second step (2, 4, 6 and 8), counted as drum machines count it: 50% is even, about 66% is a triplet feel, 75% is half a step late. The delay is a share of the time between the clock's steps, so it follows the tempo and the RATE. Triggers at the TRIG jacks are not swung |
 | REC | On, while the sequencer runs, hits played by hand are kept: a press of a voice's HIT button, or a trigger at its TRIG jack, sets the nearest step of the pattern playing, and is heard as it is played. A hit up to halfway to the next step belongs to the step playing, and after that to the next one, which then does not play it a second time. With SWING on, halfway moves with the swung steps. Steps are only added; taking one off is a press of its button. The light is dim while the sequencer is stopped, when nothing is taken down |
+| SHIFT (two buttons) | Moves the pattern on show a step earlier, by the left button, or a step later, by the right. Every step of every lane moves one place with its ratchet, and the step that falls off one end comes round to the other. A lane with a length of its own goes round that length, and any steps set past its end stay where they are. Only the steps move: the sequencer plays on from where it is. The module's menu has the same two as entries |
 
 | Jack | What it does |
 |---|---|
@@ -286,7 +287,7 @@ On the left of the panel: four patterns of eight steps, with a lane of eight but
 | PATTERN | Chooses a pattern by voltage: 0 to 10 V in four equal parts, so under 2.5 V is the first and 7.5 V or more the fourth. While plugged in, it decides |
 | MUTE (one per voice) | While high, the sequencer's steps for that voice are left out. Its lane dims. The voice's own TRIG jack and HIT button still play it |
 
-A newly chosen pattern takes over at the next step, carrying on from the same place in the bar; the module's menu can make it wait until the pattern playing ends, and then the waiting pattern's button is red. The menu also has Copy this pattern to and Clear this pattern, and an entry for each voice with its lane's settings, what its RUST knob is and what its IN does. Rack's Randomize fills the pattern on show.
+A newly chosen pattern takes over at the next step, carrying on from the same place in the bar; the module's menu can make it wait until the pattern playing ends, and then the waiting pattern's button is red. The menu also has Copy this pattern to, Clear this pattern and the two shifts that the SHIFT buttons do, and an entry for each voice with its lane's settings, what its RUST knob is and what its IN does. Rack's Randomize fills the pattern on show.
 
 Each lane can go round on its own. Right-click a lane's name, at the left of its buttons, for two settings:
 
@@ -349,7 +350,7 @@ The lane is the column of eight buttons, the first step at the top. It is one mo
 - Length and Takes are in the module's menu, and are written beside the voice's name on the screen when either is set (1-5, /2).
 - Hearm's clock, RATE, RUN, RESET, SWING and CHAIN, and a pattern waiting its turn, are all followed.
 - With Hearm's REC on, a hit played at the expander's HIT button or TRIG jack is put on the lane's nearest step.
-- Copy this pattern to, Clear this pattern and Take the ratchets off this pattern, in Hearm's menu, act on the expanders' lanes too, and so does Copy to the next empty pattern on Hearm's pattern buttons. A pattern with steps only in an expander's lane counts as one with steps in it.
+- Copy this pattern to, Clear this pattern and Take the ratchets off this pattern, in Hearm's menu, act on the expanders' lanes too, and so does Copy to the next empty pattern on Hearm's pattern buttons. Hearm's SHIFT buttons move the expanders' lanes with its own, each round its own length; an expander that is bypassed is not moved. A pattern with steps only in an expander's lane counts as one with steps in it.
 - The lane, its ratchets, its length and its division are the expander's own and are saved with it. Duplicating an expander duplicates its part, and moving it along the row moves its part with it. Clear the lane is in its menu.
 
 The voice has its place in everything of Hearm's that the four voices share:

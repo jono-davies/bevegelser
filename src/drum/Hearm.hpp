@@ -346,6 +346,9 @@ struct Sequencer {
 	void clearAll();
 	void clear(int p);
 	void copy(int from, int to);
+	// Moves every step of a pattern `by` steps later (earlier, below 0), each lane round its own length.
+	// A step takes its number of hits with it. Steps past a lane's length stay where they are.
+	void shift(int p, int by);
 	bool isEmpty(int p) const;
 	int nextEmpty(int from) const;    // the first empty pattern after `from`, round the end; -1 if there is none
 	int shown() const { return chain ? view : pattern; }
@@ -378,6 +381,7 @@ struct Lane {
 	void clear(int p);
 	void copy(int from, int to);
 	void plain(int p);       // every step of the pattern sounds once
+	void shift(int p, int by); // as Sequencer::shift(), round the lane's length
 	bool isEmpty(int p) const;
 	void toggle(int p, int s);
 	void setHits(int p, int s, int n);

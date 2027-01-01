@@ -20,7 +20,7 @@
 <p class="crumb"><a href="index.html">Modules</a></p>
 <h1>Hearm</h1>
 <p class="tagline">industrial drums</p>
-<aside class="status" aria-label="Release"><p><strong>Some of this page is not yet in the VCV Library.</strong> The <a href="https://library.vcvrack.com/RaskeldModular">VCV Library</a> has version 2.4.0 of this module, which does not have:</p><ul><li>The fourth column of each voice: FM, CUTOFF, CLICK and HOLD.</li><li>The CHOKE and IN jacks, and the RND output.</li><li>RUST's knob as a chorus, a flanger, a phaser or a worn tape (AGE).</li><li>REC, which keeps hits played by hand.</li><li>A length and a division for each lane of the sequencer.</li><li>Ratchets: a step that sounds more than once.</li><li>The panel is 69 HP wide with these; the release's is 59.</li><li>Hearm Expander, which adds a drum voice of a choice of eight with a lane of its own. Up to eight stand beside Hearm.</li></ul><p>The plugin can be <a href="index.html#build-and-install">built from source</a> for these now.</p></aside>
+<aside class="status" aria-label="Release"><p><strong>Some of this page is not yet in the VCV Library.</strong> The <a href="https://library.vcvrack.com/RaskeldModular">VCV Library</a> has version 2.4.0 of this module, which does not have:</p><ul><li>The fourth column of each voice: FM, CUTOFF, CLICK and HOLD.</li><li>The CHOKE and IN jacks, and the RND output.</li><li>RUST's knob as a chorus, a flanger, a phaser or a worn tape (AGE).</li><li>REC, which keeps hits played by hand.</li><li>A length and a division for each lane of the sequencer.</li><li>Ratchets: a step that sounds more than once.</li><li>SHIFT: two buttons that move the pattern on show a step earlier or later, round the end.</li><li>The panel is 69 HP wide with these; the release's is 59.</li><li>Hearm Expander, which adds a drum voice of a choice of eight with a lane of its own. Up to eight stand beside Hearm.</li></ul><p>The plugin can be <a href="index.html#build-and-install">built from source</a> for these now.</p></aside>
 <figure class="panel wide"><div class="scroll" tabindex="0"><img src="../img/hearm.png" alt="The Hearm panel" width="3105" height="1140"></div><figcaption>Scroll sideways for the rest of the panel.</figcaption></figure>
 <p>Hearm is four drum voices side by side (a kick, a snare, a hat and a metal voice) with a step sequencer to play them on the left. (The name is Old English for harm.) Each is a simple source followed by damage, after the way industrial drum sounds were made: plain drum machine and sampler sounds, overdriven and played back at low sample rates.</p>
 <table class="controls wide">
@@ -215,6 +215,10 @@
 <th scope="row" data-label="Control">REC</th>
 <td data-label="What it does">On, while the sequencer runs, hits played by hand are kept: a press of a voice's HIT button, or a trigger at its TRIG jack, sets the nearest step of the pattern playing, and is heard as it is played. A hit up to halfway to the next step belongs to the step playing, and after that to the next one, which then does not play it a second time. With SWING on, halfway moves with the swung steps. Steps are only added; taking one off is a press of its button. The light is dim while the sequencer is stopped, when nothing is taken down</td>
 </tr>
+<tr>
+<th scope="row" data-label="Control">SHIFT (two buttons)</th>
+<td data-label="What it does">Moves the pattern on show a step earlier, by the left button, or a step later, by the right. Every step of every lane moves one place with its ratchet, and the step that falls off one end comes round to the other. A lane with a length of its own goes round that length, and any steps set past its end stay where they are. Only the steps move: the sequencer plays on from where it is. The module's menu has the same two as entries</td>
+</tr>
 </tbody></table>
 <table class="controls">
 <thead><tr>
@@ -251,7 +255,7 @@
 <td data-label="What it does">While high, the sequencer's steps for that voice are left out. Its lane dims. The voice's own TRIG jack and HIT button still play it</td>
 </tr>
 </tbody></table>
-<p>A newly chosen pattern takes over at the next step, carrying on from the same place in the bar; the module's menu can make it wait until the pattern playing ends, and then the waiting pattern's button is red. The menu also has Copy this pattern to and Clear this pattern, and an entry for each voice with its lane's settings, what its RUST knob is and what its IN does. Rack's Randomize fills the pattern on show.</p>
+<p>A newly chosen pattern takes over at the next step, carrying on from the same place in the bar; the module's menu can make it wait until the pattern playing ends, and then the waiting pattern's button is red. The menu also has Copy this pattern to, Clear this pattern and the two shifts that the SHIFT buttons do, and an entry for each voice with its lane's settings, what its RUST knob is and what its IN does. Rack's Randomize fills the pattern on show.</p>
 <p>Each lane can go round on its own. Right-click a lane's name, at the left of its buttons, for two settings:</p>
 <table class="controls">
 <thead><tr>
@@ -384,7 +388,7 @@
 <li>Length and Takes are in the module's menu, and are written beside the voice's name on the screen when either is set (1-5, /2).</li>
 <li>Hearm's clock, RATE, RUN, RESET, SWING and CHAIN, and a pattern waiting its turn, are all followed.</li>
 <li>With Hearm's REC on, a hit played at the expander's HIT button or TRIG jack is put on the lane's nearest step.</li>
-<li>Copy this pattern to, Clear this pattern and Take the ratchets off this pattern, in Hearm's menu, act on the expanders' lanes too, and so does Copy to the next empty pattern on Hearm's pattern buttons. A pattern with steps only in an expander's lane counts as one with steps in it.</li>
+<li>Copy this pattern to, Clear this pattern and Take the ratchets off this pattern, in Hearm's menu, act on the expanders' lanes too, and so does Copy to the next empty pattern on Hearm's pattern buttons. Hearm's SHIFT buttons move the expanders' lanes with its own, each round its own length; an expander that is bypassed is not moved. A pattern with steps only in an expander's lane counts as one with steps in it.</li>
 <li>The lane, its ratchets, its length and its division are the expander's own and are saved with it. Duplicating an expander duplicates its part, and moving it along the row moves its part with it. Clear the lane is in its menu.</li>
 </ul>
 <p>The voice has its place in everything of Hearm's that the four voices share:</p>

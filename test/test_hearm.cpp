@@ -2303,6 +2303,92 @@ static void testAge() {
 }
 
 // A lane on its own plays what a lane of the sequencer's does.
+// SHIFT: a pattern's steps a place earlier or later, round the end.
+static void testShift() {
+	Sequencer q;
+	q.toggle(KICK, 0);
+	q.toggle(KICK, 4);
+	q.setHits(SNARE, 2, 3);
+	q.toggle(HAT, 7);
+	q.choose(1);
+	q.toggle(METAL, 5); // in the second pattern, which is to be left alone
+	q.choose(0);
+	const Sequencer was = q;
+	auto same = [](const Sequencer& a, const Sequencer& b, int p) {
+		bool ok = true;
+		for (int k = 0; k < NUM_VOICES; k++)
+			for (int i = 0; i < NUM_STEPS; i++)
+				ok = ok && a.on[p][k][i] == b.on[p][k][i] && a.hits[p][k][i] == b.hits[p][k][i];
+		return ok;
+	};
+	auto count = [](const Sequencer& a, int p, int k) {
+		int n = 0;
+		for (int i = 0; i < NUM_STEPS; i++)
+			n += a.on[p][k][i];
+		return n;
+	};
+	q.shift(0, 1);
+	check(q.on[0][KICK][1] && q.on[0][KICK][5] && count(q, 0, KICK) == 2, "shift: a step later puts every hit one place on");
+	check(q.on[0][SNARE][3] && q.hits[0][SNARE][3] == 3 && q.hits[0][SNARE][2] == 1 && count(q, 0, SNARE) == 1, "shift: a step's ratchet goes with it");
+	check(q.on[0][HAT][0] && count(q, 0, HAT) == 1, "shift: the last step comes round to the first");
+	check(same(q, was, 1) && same(q, was, 2) && same(q, was, 3), "shift: the other patterns are left as they were");
+	q.restart();
+	const unsigned first = q.clock(), second = q.clock();
+	check(first == (1u << HAT) && second == (1u << KICK), "shift: and it plays so, the kick now on the second step");
+	q.shift(0, -1);
+	check(same(q, was, 0), "shift: a step earlier puts it back");
+	q.shift(0, -1);
+	check(q.on[0][KICK][7] && q.on[0][KICK][3] && count(q, 0, KICK) == 2 && q.on[0][HAT][6], "shift: earlier again, the first step goes round to the last");
+	q.shift(0, 1);
+	for (int n = 0; n < NUM_STEPS; n++)
+		q.shift(0, 1);
+	check(same(q, was, 0), "shift: eight steps later is where it began");
+	q.shift(0, 9);
+	Sequencer one = was;
+	one.shift(0, 1);
+	check(same(q, one, 0), "shift: nine places is one");
+	q.shift(0, -17);
+	q.shift(0, 8);
+	check(same(q, was, 0), "shift: and seventeen back is one back");
+	q.shift(-1, 1);
+	q.shift(NUM_PATTERNS, 1);
+	q.shift(0, 0);
+	check(same(q, was, 0) && same(q, was, 1), "shift: a pattern that does not exist, or no places, changes nothing");
+
+	// A lane with a length of its own goes round that length, and what lies past it stays.
+	Sequencer s;
+	s.setLength(HAT, 3);
+	s.toggle(HAT, 2);
+	s.toggle(HAT, 6);
+	s.toggle(KICK, 7);
+	s.shift(0, 1);
+	check(s.on[0][HAT][0] && !s.on[0][HAT][2] && !s.on[0][HAT][3] && s.on[0][HAT][6] && count(s, 0, HAT) == 2, "shift: a lane of three steps goes round its three, and a step past its end stays");
+	check(s.on[0][KICK][0] && count(s, 0, KICK) == 1, "shift: while a lane of eight beside it goes round eight");
+	s.shift(0, -1);
+	s.shift(0, -1);
+	check(s.on[0][HAT][1] && s.on[0][HAT][6] && count(s, 0, HAT) == 2 && s.on[0][KICK][6], "shift: and the same going earlier");
+	s.setLength(SNARE, 1);
+	s.toggle(SNARE, 0);
+	s.shift(0, 1);
+	check(s.on[0][SNARE][0] && count(s, 0, SNARE) == 1, "shift: a lane of one step has nowhere to go");
+
+	// An expander's lane does the same.
+	Lane lane;
+	lane.toggle(2, 7);
+	lane.setHits(2, 7, 4);
+	lane.toggle(0, 3);
+	lane.shift(2, 1);
+	check(lane.on[2][0] && lane.hitsAt(2, 0) == 4 && !lane.on[2][7] && lane.hitsAt(2, 7) == 1 && lane.on[0][3], "shift: a lane on its own goes round too, with its ratchets, one pattern at a time");
+	lane.shift(2, -2);
+	check(lane.on[2][6] && lane.hitsAt(2, 6) == 4 && !lane.on[2][0], "shift: and earlier");
+	lane.setLength(4);
+	lane.shift(0, 1);
+	check(lane.on[0][0] && !lane.on[0][3], "shift: round its own length");
+	lane.shift(9, 1);
+	lane.shift(-1, 1);
+	check(lane.on[0][0] && lane.on[2][6], "shift: a pattern that does not exist changes nothing");
+}
+
 static void testLane() {
 	Lane fresh;
 	bool empty = true;
@@ -2337,6 +2423,7 @@ static void testLane() {
 				}
 				case 9: { const int from = (x >> 8) % 4, to = (x >> 10) % 4; q.copy(from, to); one.copy(from, to); break; }
 				case 10: if ((x >> 8) % 24 == 0) { const int c = (x >> 14) % 4; q.clear(c); one.clear(c); } break;
+				case 11: { const int c = (x >> 8) % 4, by = (int) ((x >> 10) % 21) - 10; q.shift(c, by); one.shift(c, by); break; }
 				default: {
 					q.clock();
 					const int struck = one.clock(q.count, q.pattern);
@@ -2392,6 +2479,7 @@ int main(int argc, char** argv) {
 	testRatchets();
 	testAge();
 	testLane();
+	testShift();
 	if (argc > 1 && std::strcmp(argv[1], "-v") == 0)
 		loudness();
 	std::printf("%d checks, %d failed\n", checks, failures);
