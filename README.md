@@ -2043,6 +2043,61 @@ The four CV jacks add to their knobs, and 10 V is the whole knob. Every gate jac
 
 **What to expect.** The stones are reckoned from their sizes and from the physics of a bar, and the sizes are those of the stones at Keswick: the stone at C#3 is about as long as the longest there, and the one at C8 as the shortest. It is a likeness made by reckoning, not the Keswick stones sampled, and it will not match a recording of them stone for stone. The speed of sound in each rock, how long each rings and how a crack sounds are estimates. A real set is one set of one rock; eight sets and four rocks are the module's own. A single stroke at 7 V reaches about 4.5 V and a full one about 9 V; many stones together are bent in at 12 V. It costs under one per cent of a processor with thirty-two stones ringing.
 
+## Sweng: sprung filters
+
+Sweng is five filters in a row whose cutoffs are tied to one another by springs. Think of each cutoff as a weight on a line of pitch. The first weight is held: it goes where CUTOFF, its voltage or the loudness of a sound puts it. The second hangs from the first by a spring, the third from the second, and so on to the fifth, whose far side is free. Move the first and the others do not come at once. Each starts late, overshoots, swings back, and settles, so one move of one filter becomes a ripple that runs down the row and dies away.
+
+Patch a sound to IN and listen at LEFT and RIGHT, then turn CUTOFF or press HIT. As it comes the filters are five resonant peaks a major third apart from C3, the row swings a little over twice a second, and a ripple is gone in about a second and a half.
+
+**Where the filters rest.** **CUTOFF** is where the first filter is led, C0 to C9. **SPAN** is how far apart the five rest, and **REST** is a switch that says how it is read. At NOTES the first filter is put on the nearest semitone and SPAN chooses one of nine sets of steps for the rest: minor thirds; a minor chord; a major chord; major thirds; fourths; fifths and octaves; the harmonics, first to fifth; fifths; octaves. At FREE the first filter is wherever it is led and SPAN is the gap from each filter to the next, from none, with all five on one pitch, to two octaves. Where they rest is only where they come back to: once the row is moving each filter is wherever its weight is, on a note or between.
+
+**The swing.** **PACE** is how fast the row swings, from one swing in ten seconds to fifty a second. With a cable at **CLOCK** it is counted in beats instead, and the knob has eight places: a swing every 8, 4, 2 or 1 beats, or every half, third, quarter or eighth of a beat. The clock sets how long a swing is, from the time between its last two pulses; when a swing begins is when the row is moved. **DAMP** is how soon it dies, counted in swings. At the bottom a ripple lasts nearly forty swings before it is down to a tenth. In the middle it takes about three, three quarters of the way up in one, and at the top the filters follow the first without once swinging past it.
+
+PACE names the slowest swing of the row, the one in which all four hanging filters go the same way. A row of springs has quicker ways to move as well, and a sharp move sets them off: a shiver about three to five times as fast rides on the main swing and dies in the same time.
+
+**What moves the row.** Anything that moves the first filter.
+
+- **CUTOFF**, turned by hand, and the **CUTOFF** jack under it, by as much as the **BY** knob says: up to an octave a volt, either way.
+- A note at **V/OCT**, which is added to CUTOFF. The **V/OCT** switch says how. At LEADS the note leads the first filter, so every new note sends a ripple down the row. At ALL the note moves all five at once by the same amount, with no ripple, and ripples are left to the other things in this list.
+- A blow. A trigger at **STRIKE**, or the **HIT** button, knocks the four hanging filters, the far one hardest. The **STRIKE** knob is how far and which way: up to three octaves up or down for the far filter with DAMP at the bottom, less as DAMP rises, and nothing in the middle.
+- Loudness. **PUSH** is how far the loudness of the sound at IN moves the first filter, up or down: four octaves for a sound that reaches 5 V, and more for a louder one. It rises in a few thousandths of a second and falls back in a few tenths. With a cable at **SIDE** it is that sound's loudness that pushes, so a kick drum can throw the filters on a pad.
+
+**The filters.** **KIND** is what the five are: PEAKS, five band-pass filters; LOW, five low-pass filters; HIGH, five high-pass filters. **RES** is how resonant, from broad to nearly singing; in LOW and HIGH it is a peak at the edge. In PEAKS the row is a chord of five formants that sway. In LOW and HIGH the five edges open and close one after another. **LEVEL** is how loud.
+
+**What comes out.** **LEFT** and **RIGHT** carry all five: the first filter in the middle, the second and fourth to the left, the third and fifth to the right, so a ripple crosses from side to side as it goes up the row. With no cable at RIGHT, LEFT is the two together. **OUT 1** to **OUT 5** are each filter by itself. **POS 1** to **POS 5** are where each filter is, at 1 V an octave with 0 V at C4: five voltages that move together but not alike, to play five oscillators, or to take the ripple anywhere else in a patch. In the menu, *POS outputs give* changes them to how far each filter is from where it would rest, at 1 V an octave: 0 V when the row is still, swinging either way when it is not, and ready as modulation.
+
+**The screen** is a line of pitch from 15 Hz to 19 kHz with a mark at each C. Each filter is a post where its cutoff is, brighter the louder it is; the first, which is led, is red. A tick under the line shows where each would rest, and a line across the tops joins them. Under it are the set of steps or the gap, and how fast the row swings.
+
+| Control | What it does |
+|---|---|
+| CUTOFF, and the jack under it | Where the first filter is led, C0 to C9. As it comes, C3 |
+| BY | How far the CUTOFF jack moves it: an octave a volt either way. As it comes, nothing |
+| SPAN, and its jack | How far apart the filters rest: nine sets of steps at NOTES, none to two octaves each at FREE. As it comes, major thirds |
+| RES, and its jack | Broad to nearly singing. As it comes, half way |
+| PACE, and its jack | One swing in ten seconds to fifty a second; with a clock, 8 beats to an eighth of a beat. As it comes, 2.2 a second |
+| DAMP, and its jack | Swinging on and on, to no swing at all. As it comes, about three swings |
+| STRIKE (knob) | How far a blow throws the row, down or up: three octaves either way. As it comes, an octave up |
+| STRIKE (jack), HIT | A trigger or the button: a blow |
+| PUSH | How far loudness moves the first filter, down or up: four octaves at 5 V. As it comes, nothing |
+| SIDE | The sound whose loudness pushes, in place of the one at IN |
+| LEVEL | How loud. As it comes, half way |
+| KIND | PEAKS, LOW or HIGH. As it comes, PEAKS |
+| REST | NOTES or FREE. As it comes, NOTES |
+| V/OCT (switch) | LEADS: a note leads the first filter and ripples. ALL: it moves the whole row at once. As it comes, LEADS |
+| CLOCK | Holds the swing to a count of beats |
+| IN | The sound |
+| V/OCT (jack) | 1 V an octave, added to CUTOFF |
+| LEFT, RIGHT | All five filters in stereo. With no cable at RIGHT, LEFT is the two together |
+| OUT 1 to 5 | Each filter by itself |
+| POS 1 to 5 | Where each filter is, 1 V an octave, 0 V at C4; or by the menu how far from rest |
+| *POS outputs give* (menu) | Where each filter is, or how far each is from rest |
+
+The jacks under SPAN, RES, PACE and DAMP add to their knobs, and 10 V is the whole knob. The trigger and clock jacks are high from 1 V and low again at 0.1 V. The clock's time is kept if the clock stops and dropped when its cable is taken out. Bypassed, the sound at IN goes to LEFT and RIGHT. Nothing in Sweng is left to chance: the same sound and the same moves give the same ripples.
+
+**Patched to other things.** A held chord or a drone at IN with RES well up, and a hand on CUTOFF. A sequence at V/OCT with the switch at LEADS and a clock, PACE at a beat, so that each note's ripple is in time with the next note. The same with the switch at ALL and a kick drum at STRIKE, so that the filters follow the tune and ring only when the drum hits. A drum loop at IN with PUSH up and PACE quick, where each hit throws the filters that shape it. A pad at IN and a kick at SIDE. The five POS outputs to five oscillators at REST NOTES: a chord that comes apart and back together each time it is moved. POS 5, by the menu as far from rest, to anything that wants a wobble that starts when you play and stops by itself. PACE near the top, where the swing is fast enough to be heard as a growl in the filters.
+
+**What to expect.** With RES low and the filters close together the motion is hard to hear; it wants resonance and some room between the peaks. With REST at NOTES the filters come to rest on notes, but a resonant peak that is swinging sings wherever it is, so a long swing with DAMP low and RES high is out of tune until it settles: turn DAMP up, or RES down, where that matters. Without a clock the swing keeps its own time and not the music's. As it comes, a big move carries the far filter most of the way again past where it is going before it comes back. A 5 V saw comes out at about 5 V with the knobs as they come; each filter's own output bends toward 10 V and does not pass it, and LEFT and RIGHT do not pass 11 V. It costs about a quarter of one per cent of a processor.
+
 ## Layout
 
 | Path | Contents |
@@ -2119,7 +2174,9 @@ The four CV jacks add to their knobs, and 10 V is the whole knob. Every gate jac
 | `src/Piob.cpp` | The Pìob module: panel, screen and jacks |
 | `src/skiddaw/` | Skiddaw's engine: the eight sets, each stone's modes from its size and rock, the mallet, the roll and the frame that rings them (`Stones`). No Rack dependencies; unit-tested in `test/test_skiddaw.cpp` |
 | `src/Skiddaw.cpp` | The Skiddaw module: panel, screen and jacks |
-| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/EndebyrdnesExpander.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg`, `res/Swearm.svg`, `res/Stilk.svg`, `res/Draen.svg`, `res/Folm.svg`, `res/FolmExpander.svg`, `res/Bede.svg`, `res/Wanian.svg`, `res/Stefn.svg`, `res/Stede.svg`, `res/Brosnian.svg`, `res/Eft.svg`, `res/Scraef.svg`, `res/Weder.svg`, `res/WederExpander.svg`, `res/Aethm.svg`, `res/Windhearpe.svg`, `res/Woh.svg`, `res/Belhring.svg`, `res/Tid.svg`, `res/Wrixl.svg`, `res/Ryne.svg`, `res/Grund.svg`, `res/Salm.svg`, `res/Piob.svg`, `res/Skiddaw.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
+| `src/sweng/` | Sweng's engine: the row of weights and springs, and the five filters that sit where the weights are (`Chain`). No Rack dependencies; unit-tested in `test/test_sweng.cpp` |
+| `src/Sweng.cpp` | The Sweng module: panel, screen and jacks |
+| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/EndebyrdnesExpander.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg`, `res/Swearm.svg`, `res/Stilk.svg`, `res/Draen.svg`, `res/Folm.svg`, `res/FolmExpander.svg`, `res/Bede.svg`, `res/Wanian.svg`, `res/Stefn.svg`, `res/Stede.svg`, `res/Brosnian.svg`, `res/Eft.svg`, `res/Scraef.svg`, `res/Weder.svg`, `res/WederExpander.svg`, `res/Aethm.svg`, `res/Windhearpe.svg`, `res/Woh.svg`, `res/Belhring.svg`, `res/Tid.svg`, `res/Wrixl.svg`, `res/Ryne.svg`, `res/Grund.svg`, `res/Salm.svg`, `res/Piob.svg`, `res/Skiddaw.svg`, `res/Sweng.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
 | `res/bevegelser-tree.png` | The linoprint behind Bevegelser's lanes (by Jonathan Davies), prepared and drawn the same way |
 | `res/endebyrdnes-landscape.png` | The linoprint behind Endebyrdnes's grid (by Jonathan Davies), prepared and drawn the same way |
 | `res/hearm-bird.png` | The linoprint behind Hearm's panel (by Jonathan Davies), prepared and drawn the same way |

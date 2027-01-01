@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sweng: sprung filters · Raskeld Modular</title>
+<meta name="description" content="Sweng is five filters in a row whose cutoffs are tied to one another by springs.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body id="top">
+<header class="site">
+<a class="brand" href="../index.html">Raskeld</a>
+<nav>
+<a href="../index.html#music">Music</a>
+<a href="index.html">Modules</a>
+<a href="https://github.com/jono-davies/bevegelser">GitHub</a>
+</nav>
+</header>
+<main>
+<p class="crumb"><a href="index.html">Modules</a></p>
+<h1>Sweng</h1>
+<p class="tagline">sprung filters</p>
+<aside class="status" aria-label="Release"><p><strong>Not yet in the VCV Library.</strong> The <a href="https://library.vcvrack.com/RaskeldModular">VCV Library</a> has version 2.4.0, which does not have this module. It can be <a href="index.html#build-and-install">built from source</a> now.</p></aside>
+<figure class="panel mid"><div class="scroll" tabindex="0"><img src="../img/sweng.png" alt="The Sweng panel" width="1350" height="1140"></div><figcaption>Scroll sideways for the rest of the panel.</figcaption></figure>
+<p>Sweng is five filters in a row whose cutoffs are tied to one another by springs. Think of each cutoff as a weight on a line of pitch. The first weight is held: it goes where CUTOFF, its voltage or the loudness of a sound puts it. The second hangs from the first by a spring, the third from the second, and so on to the fifth, whose far side is free. Move the first and the others do not come at once. Each starts late, overshoots, swings back, and settles, so one move of one filter becomes a ripple that runs down the row and dies away.</p>
+<p>Patch a sound to IN and listen at LEFT and RIGHT, then turn CUTOFF or press HIT. As it comes the filters are five resonant peaks a major third apart from C3, the row swings a little over twice a second, and a ripple is gone in about a second and a half.</p>
+<p><strong>Where the filters rest.</strong> <strong>CUTOFF</strong> is where the first filter is led, C0 to C9. <strong>SPAN</strong> is how far apart the five rest, and <strong>REST</strong> is a switch that says how it is read. At NOTES the first filter is put on the nearest semitone and SPAN chooses one of nine sets of steps for the rest: minor thirds; a minor chord; a major chord; major thirds; fourths; fifths and octaves; the harmonics, first to fifth; fifths; octaves. At FREE the first filter is wherever it is led and SPAN is the gap from each filter to the next, from none, with all five on one pitch, to two octaves. Where they rest is only where they come back to: once the row is moving each filter is wherever its weight is, on a note or between.</p>
+<p><strong>The swing.</strong> <strong>PACE</strong> is how fast the row swings, from one swing in ten seconds to fifty a second. With a cable at <strong>CLOCK</strong> it is counted in beats instead, and the knob has eight places: a swing every 8, 4, 2 or 1 beats, or every half, third, quarter or eighth of a beat. The clock sets how long a swing is, from the time between its last two pulses; when a swing begins is when the row is moved. <strong>DAMP</strong> is how soon it dies, counted in swings. At the bottom a ripple lasts nearly forty swings before it is down to a tenth. In the middle it takes about three, three quarters of the way up in one, and at the top the filters follow the first without once swinging past it.</p>
+<p>PACE names the slowest swing of the row, the one in which all four hanging filters go the same way. A row of springs has quicker ways to move as well, and a sharp move sets them off: a shiver about three to five times as fast rides on the main swing and dies in the same time.</p>
+<p><strong>What moves the row.</strong> Anything that moves the first filter.</p>
+<ul>
+<li><strong>CUTOFF</strong>, turned by hand, and the <strong>CUTOFF</strong> jack under it, by as much as the <strong>BY</strong> knob says: up to an octave a volt, either way.</li>
+<li>A note at <strong>V/OCT</strong>, which is added to CUTOFF. The <strong>V/OCT</strong> switch says how. At LEADS the note leads the first filter, so every new note sends a ripple down the row. At ALL the note moves all five at once by the same amount, with no ripple, and ripples are left to the other things in this list.</li>
+<li>A blow. A trigger at <strong>STRIKE</strong>, or the <strong>HIT</strong> button, knocks the four hanging filters, the far one hardest. The <strong>STRIKE</strong> knob is how far and which way: up to three octaves up or down for the far filter with DAMP at the bottom, less as DAMP rises, and nothing in the middle.</li>
+<li>Loudness. <strong>PUSH</strong> is how far the loudness of the sound at IN moves the first filter, up or down: four octaves for a sound that reaches 5 V, and more for a louder one. It rises in a few thousandths of a second and falls back in a few tenths. With a cable at <strong>SIDE</strong> it is that sound's loudness that pushes, so a kick drum can throw the filters on a pad.</li>
+</ul>
+<p><strong>The filters.</strong> <strong>KIND</strong> is what the five are: PEAKS, five band-pass filters; LOW, five low-pass filters; HIGH, five high-pass filters. <strong>RES</strong> is how resonant, from broad to nearly singing; in LOW and HIGH it is a peak at the edge. In PEAKS the row is a chord of five formants that sway. In LOW and HIGH the five edges open and close one after another. <strong>LEVEL</strong> is how loud.</p>
+<p><strong>What comes out.</strong> <strong>LEFT</strong> and <strong>RIGHT</strong> carry all five: the first filter in the middle, the second and fourth to the left, the third and fifth to the right, so a ripple crosses from side to side as it goes up the row. With no cable at RIGHT, LEFT is the two together. <strong>OUT 1</strong> to <strong>OUT 5</strong> are each filter by itself. <strong>POS 1</strong> to <strong>POS 5</strong> are where each filter is, at 1 V an octave with 0 V at C4: five voltages that move together but not alike, to play five oscillators, or to take the ripple anywhere else in a patch. In the menu, <em>POS outputs give</em> changes them to how far each filter is from where it would rest, at 1 V an octave: 0 V when the row is still, swinging either way when it is not, and ready as modulation.</p>
+<p><strong>The screen</strong> is a line of pitch from 15 Hz to 19 kHz with a mark at each C. Each filter is a post where its cutoff is, brighter the louder it is; the first, which is led, is red. A tick under the line shows where each would rest, and a line across the tops joins them. Under it are the set of steps or the gap, and how fast the row swings.</p>
+<table class="controls">
+<thead><tr>
+<th>Control</th>
+<th>What it does</th>
+</tr></thead>
+<tbody>
+<tr>
+<th scope="row" data-label="Control">CUTOFF, and the jack under it</th>
+<td data-label="What it does">Where the first filter is led, C0 to C9. As it comes, C3</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">BY</th>
+<td data-label="What it does">How far the CUTOFF jack moves it: an octave a volt either way. As it comes, nothing</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">SPAN, and its jack</th>
+<td data-label="What it does">How far apart the filters rest: nine sets of steps at NOTES, none to two octaves each at FREE. As it comes, major thirds</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">RES, and its jack</th>
+<td data-label="What it does">Broad to nearly singing. As it comes, half way</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">PACE, and its jack</th>
+<td data-label="What it does">One swing in ten seconds to fifty a second; with a clock, 8 beats to an eighth of a beat. As it comes, 2.2 a second</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">DAMP, and its jack</th>
+<td data-label="What it does">Swinging on and on, to no swing at all. As it comes, about three swings</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">STRIKE (knob)</th>
+<td data-label="What it does">How far a blow throws the row, down or up: three octaves either way. As it comes, an octave up</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">STRIKE (jack), HIT</th>
+<td data-label="What it does">A trigger or the button: a blow</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">PUSH</th>
+<td data-label="What it does">How far loudness moves the first filter, down or up: four octaves at 5 V. As it comes, nothing</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">SIDE</th>
+<td data-label="What it does">The sound whose loudness pushes, in place of the one at IN</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">LEVEL</th>
+<td data-label="What it does">How loud. As it comes, half way</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">KIND</th>
+<td data-label="What it does">PEAKS, LOW or HIGH. As it comes, PEAKS</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">REST</th>
+<td data-label="What it does">NOTES or FREE. As it comes, NOTES</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">V/OCT (switch)</th>
+<td data-label="What it does">LEADS: a note leads the first filter and ripples. ALL: it moves the whole row at once. As it comes, LEADS</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">CLOCK</th>
+<td data-label="What it does">Holds the swing to a count of beats</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">IN</th>
+<td data-label="What it does">The sound</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">V/OCT (jack)</th>
+<td data-label="What it does">1 V an octave, added to CUTOFF</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">LEFT, RIGHT</th>
+<td data-label="What it does">All five filters in stereo. With no cable at RIGHT, LEFT is the two together</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">OUT 1 to 5</th>
+<td data-label="What it does">Each filter by itself</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control">POS 1 to 5</th>
+<td data-label="What it does">Where each filter is, 1 V an octave, 0 V at C4; or by the menu how far from rest</td>
+</tr>
+<tr>
+<th scope="row" data-label="Control"><em>POS outputs give</em> (menu)</th>
+<td data-label="What it does">Where each filter is, or how far each is from rest</td>
+</tr>
+</tbody></table>
+<p>The jacks under SPAN, RES, PACE and DAMP add to their knobs, and 10 V is the whole knob. The trigger and clock jacks are high from 1 V and low again at 0.1 V. The clock's time is kept if the clock stops and dropped when its cable is taken out. Bypassed, the sound at IN goes to LEFT and RIGHT. Nothing in Sweng is left to chance: the same sound and the same moves give the same ripples.</p>
+<p><strong>Patched to other things.</strong> A held chord or a drone at IN with RES well up, and a hand on CUTOFF. A sequence at V/OCT with the switch at LEADS and a clock, PACE at a beat, so that each note's ripple is in time with the next note. The same with the switch at ALL and a kick drum at STRIKE, so that the filters follow the tune and ring only when the drum hits. A drum loop at IN with PUSH up and PACE quick, where each hit throws the filters that shape it. A pad at IN and a kick at SIDE. The five POS outputs to five oscillators at REST NOTES: a chord that comes apart and back together each time it is moved. POS 5, by the menu as far from rest, to anything that wants a wobble that starts when you play and stops by itself. PACE near the top, where the swing is fast enough to be heard as a growl in the filters.</p>
+<p><strong>What to expect.</strong> With RES low and the filters close together the motion is hard to hear; it wants resonance and some room between the peaks. With REST at NOTES the filters come to rest on notes, but a resonant peak that is swinging sings wherever it is, so a long swing with DAMP low and RES high is out of tune until it settles: turn DAMP up, or RES down, where that matters. Without a clock the swing keeps its own time and not the music's. As it comes, a big move carries the far filter most of the way again past where it is going before it comes back. A 5 V saw comes out at about 5 V with the knobs as they come; each filter's own output bends toward 10 V and does not pass it, and LEFT and RIGHT do not pass 11 V. It costs about a quarter of one per cent of a processor.</p>
+<nav class="pager" aria-label="Other modules">
+<a class="prev" href="skiddaw.html"><span>Before</span> Skiddaw</a>
+<span></span>
+</nav>
+</main>
+<footer class="site">
+<p>Copyright © 2026 Jonathan Davies (Raskeld Modular). <a href="index.html#licence">Licence</a>.</p>
+<p>These pages are made from the <a href="https://github.com/jono-davies/bevegelser/blob/main/README.md">README</a> on <a href="https://github.com/jono-davies/bevegelser">GitHub</a>.</p>
+</footer>
+</body>
+</html>

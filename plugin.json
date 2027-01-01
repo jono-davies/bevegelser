@@ -424,6 +424,18 @@
         "Polyphonic",
         "Drum"
       ]
+    },
+    {
+      "slug": "Sweng",
+      "name": "Sweng",
+      "description": "Sprung filters: five filters whose cutoffs are weights on a line, each tied to the next by a spring. The first is led by the knob, a voltage or the sound's own loudness; the rest follow late and swing past, so one move becomes a ripple down the row. The swing can be held to a clock and the filters rest on notes. As peaks, low-pass or high-pass, with a trigger that strikes the row, an output for each filter and each filter's place as a voltage",
+      "manualUrl": "https://raskeld.com/modules/sweng.html",
+      "tags": [
+        "Filter",
+        "Dual",
+        "Clock modulator",
+        "Envelope follower"
+      ]
     }
   ]
 }
