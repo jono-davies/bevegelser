@@ -2099,6 +2099,72 @@ The jacks under SPAN, RES, PACE and DAMP add to their knobs, and 10 V is the who
 
 **What to expect.** With RES low and the filters close together the motion is hard to hear; it wants resonance and some room between the peaks. With REST at NOTES the filters come to rest on notes, but a resonant peak that is swinging sings wherever it is, so a long swing with DAMP low and RES high is out of tune until it settles: turn DAMP up, or RES down, where that matters. Without a clock the swing keeps its own time and not the music's. As it comes, a big move carries the far filter most of the way again past where it is going before it comes back. A 5 V saw comes out at about 5 V with the knobs as they come; each filter's own output bends toward 10 V and does not pass it, and LEFT and RIGHT do not pass 11 V. It costs about a quarter of one per cent of a processor.
 
+## Síð: melody round
+
+Síð is a sequencer that makes its own tune. Give it some notes, a scale or a chord, and it plays a melody in which every move from one note to another is made once, and once only, before the whole thing comes round and begins again. C to D is one move and D to C is another; a round of seven notes with every move allowed has all forty-two of them, and is forty-two notes long. Because no move comes twice, the tune never falls into going over the same few notes, and because every move comes once, nothing the notes can do is left out.
+
+Patch a clock to CLOCK, and V/OCT and GATE to a voice. As it comes it plays C major from C4, seven notes, by steps and thirds: a round of twenty-two notes in two phrases, with a rest before each return to C.
+
+**The notes.** **ROOT** and **SCALE** choose them, **NOTES** is how many, from 2 to 12, and **OCTAVE** moves them all. The scales are major, minor, dorian, major pentatonic, minor pentatonic, harmonic minor, whole tone, and two chords, a major seventh and a minor seventh; past the top of a scale the notes go on into the next octave. **HOME** is which of the notes is the root, the note the round starts from and comes back to. At 1 it is the lowest and the tune lies above it. At 4, with seven notes, three of them lie under the root and three over.
+
+A polyphonic cable at the **NOTES** jack, with two or more pitches on it, takes the place of all five knobs. The pitches are put in order, lowest first, and the cable's first channel is home. So a chord from a keyboard or another sequencer becomes an arpeggio that makes every move between the chord's notes once. Up to twelve channels are read.
+
+**The moves.** **REACH** is the furthest a move may go, counted in notes and not in semitones. At 1 only steps are allowed, and the round is the scale up and down. At 2 it is steps and thirds, and so on; at or past the number of notes every move is allowed. It is the knob that takes the tune from smooth to angular, and it sets how long the round is:
+
+| Seven notes, REACH at | 1 | 2 | 3 | 4 | 5 | 6 |
+|---|---|---|---|---|---|---|
+| Notes in the round | 12 | 22 | 30 | 36 | 40 | 42 |
+
+With every move allowed, a round of five notes is 20 long, of eight 56, and of twelve 132.
+
+**FIRST** is the size of move that is spent first, with the others following, nearest in size first. At 1 the round opens by steps and its wide leaps come late; at 4 it opens in fifths and its steps come late. **WAY** says which of two moves the same size goes first, the one up or the one down. **REPEATS** makes a note to itself a move too, so that each note is played twice running once in the round, which is then longer by the number of notes.
+
+**Phrases.** Each time the tune reaches home a phrase ends and another begins. **PHRASE** is about how many notes a phrase runs before it turns for home: once that many have gone by, it goes home from the first note that still has its way home to spend. At 0 it never turns: the round opens with a long wander, and later has stubs of two notes that go out from home and straight back. How many phrases there are is not PHRASE's to say. There is one for each way into home, so with home at the bottom and REACH at 2 there are two, from the note above and the one above that, and a wider REACH or a home in the middle gives more. Each note keeps its step toward home until the last, which is how the round is sure to come out whole, and it is why a round tends to end by walking home by steps.
+
+**BREATH** puts a rest before each return home: for one clock there is no gate, and home comes on the next. A round then takes a clock more for each phrase. As it comes that is 22 notes and 2 rests, 24 clocks; seven notes with every move allowed is 42 and 6, 48 clocks.
+
+**ONCE** chooses what it is that comes once. At MOVES it is every move. At THREES it is every run of three notes, so that each move is made once after each note that can come before it: 252 notes for seven, and 343 with REPEATS. At THREES every move is allowed, and REACH, PHRASE and BREATH are not read.
+
+**Playing it.** A note at each rise of **CLOCK**. **RESET**, the button or a trigger at the jack, has the next clock start the round again from home. **V/OCT** (the input) is added to every note. **GATE** (the knob) is how long the gate is, from a twentieth of the step to nearly all of it, reckoned from the time between the last two clocks; at the top the notes are tied, and the gate stays high from note to note, falling only at a rest and dipping for an instant before a note that is played again.
+
+Turning NOTES, HOME, REACH, FIRST, PHRASE, WAY, REPEATS or ONCE makes another round, which starts from home at the next clock. ROOT, SCALE and OCTAVE do not: the round goes on from where it is, on the new notes. Nor does a new chord at the NOTES jack, so long as it has as many notes and the same one of them, counted from the lowest, is home. In the menu, *A change starts a new round* can be set to *When the round playing ends*, and *When the round ends* can be set to stop there and wait for RESET.
+
+**What comes out.** **V/OCT**, at 1 V an octave with C4 at 0 V, and **GATE**. **HOME** is a trigger each time the note is home, and **END** is a trigger as the round ends, with the first note of the next. **LEFT** is how much of the round is still to come, from 10 V at its first note down toward 0 V at its last. **LEAP** is how big the move to this note was: 0 V for the same note again and 10 V for a leap from one end of the notes to the other.
+
+**The screen.** On the left is a square of all the moves: the note left is the row, lowest at the bottom, and the note arrived at is the column. A move not yet made is dim, one made is lit, and the last made is red; a mark at the side and underneath shows which note is home. In the middle are the note sounding, the notes, the moves allowed, and where in the round it is. On the right is the whole round as a line of notes, lit as far as it has been played.
+
+| Control | What it does |
+|---|---|
+| ROOT, SCALE | The notes. As they come, C and major |
+| NOTES | How many, 2 to 12. As it comes, 7 |
+| HOME | Which of the notes is the root. As it comes, the lowest |
+| OCTAVE | Two octaves down to two up |
+| REACH, and its jack | The furthest a move may go, in notes. As it comes, 2: steps and thirds |
+| FIRST | The size of move spent first. As it comes, steps |
+| PHRASE | About how many notes before it turns for home, or never. As it comes, 6 |
+| WAY | Of two moves the same size, the one UP or the one DOWN first. As it comes, UP |
+| REPEATS | A note to itself is a move. As it comes, NO |
+| ONCE | Every move once, or every run of three notes. As it comes, MOVES |
+| BREATH | A rest before each return home. As it comes, YES |
+| GATE (knob) | How long the gate is; at the top, tied. As it comes, half the step |
+| RESET (button and jack) | The next clock starts the round again |
+| CLOCK | A note at each rise |
+| V/OCT (input) | 1 V an octave, added to every note |
+| NOTES (jack) | A polyphonic cable of pitches in place of ROOT, SCALE, NOTES, HOME and OCTAVE; its first channel is home |
+| V/OCT, GATE | The tune |
+| HOME | A trigger on each home note |
+| END | A trigger as the round ends |
+| LEFT | How much of the round is to come, 10 V to 0 V |
+| LEAP | How big the last move was, 0 to 10 V |
+| *A change starts a new round* (menu) | At the next clock, or when the round playing ends |
+| *When the round ends* (menu) | It goes round again, or it stops and waits for RESET |
+
+REACH's jack adds to its knob, and 10 V is the whole knob; a voltage that changes REACH starts a new round like a turn of the knob, so a stepped or slow one suits it. The clock and trigger jacks are high from 1 V and low again at 0.1 V, and the triggers that come out are 10 V for a thousandth of a second. Until a second clock has come the gate is as long as the clock's own pulse. A cable at the NOTES jack with one channel is not read. Nothing in Síð is left to chance: the same settings give the same round, every time.
+
+**Patched to other things.** HOME to an accent, a bass note or a drum, so that the root is marked each time the tune comes back to it. END to the reset of something longer, or to a switch that changes REACH or the chord for the next round. LEAP to a filter or to loudness, so that the wide moves are played harder than the steps, or the other way. LEFT to anything that should open slowly over the round and shut at its end. A chord at the NOTES jack that changes every bar or two: the round carries on across the changes. Two of them on one clock with REACH at 2 and 3: the rounds are 22 and 30 notes and come back together only after a long while. GATE at the top into a voice with glide. A slow clock and ONCE at THREES for a line of some minutes that never says the same thing twice.
+
+**What to expect.** The tune is in key and it does not repeat itself inside a round, and that it has used every move is not something the ear counts. Síð has no leaning toward home beyond where its phrases begin and end. No note comes more often for being home; the notes in the middle of the set come most, having the most moves. So the sense of a key comes from HOME's trigger, from BREATH, and from what is played under it. With REACH wide it leaps, and a round of every move has as many sevenths as seconds; keep REACH at 2 or 3 for a tune that sings. Round lengths seldom fit bars of four. As it comes a round is 24 clocks, and seven notes with every move and BREATH is 48, which do; most others do not, and RESET from a bar clock, or the drift against the bar, is the way to live with them. With REACH at 1 there is only the scale, up and down. It costs next to nothing to run.
+
 ## Layout
 
 | Path | Contents |
@@ -2177,7 +2243,9 @@ The jacks under SPAN, RES, PACE and DAMP add to their knobs, and 10 V is the who
 | `src/Skiddaw.cpp` | The Skiddaw module: panel, screen and jacks |
 | `src/sweng/` | Sweng's engine: the row of weights and springs, and the five filters that sit where the weights are (`Chain`). No Rack dependencies; unit-tested in `test/test_sweng.cpp` |
 | `src/Sweng.cpp` | The Sweng module: panel, screen and jacks |
-| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/EndebyrdnesExpander.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg`, `res/Swearm.svg`, `res/Stilk.svg`, `res/Draen.svg`, `res/Folm.svg`, `res/FolmExpander.svg`, `res/Bede.svg`, `res/Wanian.svg`, `res/Stefn.svg`, `res/Stede.svg`, `res/Brosnian.svg`, `res/Eft.svg`, `res/Scraef.svg`, `res/Weder.svg`, `res/WederExpander.svg`, `res/Aethm.svg`, `res/Windhearpe.svg`, `res/Woh.svg`, `res/Belhring.svg`, `res/Tid.svg`, `res/Wrixl.svg`, `res/Ryne.svg`, `res/Grund.svg`, `res/Salm.svg`, `res/Piob.svg`, `res/Skiddaw.svg`, `res/Sweng.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
+| `src/sith/` | Síð's engine: the round in which every move is made once, and the scales (`Round`). No Rack dependencies; unit-tested in `test/test_sith.cpp` |
+| `src/Sith.cpp` | The Síð module: panel, screen and jacks |
+| `res/Movements.svg`, `res/Expander.svg`, `res/Guthan.svg`, `res/Endebyrdnes.svg`, `res/EndebyrdnesExpander.svg`, `res/Hearm.svg`, `res/Resonans.svg`, `res/Brecan.svg`, `res/Snaed.svg`, `res/Swearm.svg`, `res/Stilk.svg`, `res/Draen.svg`, `res/Folm.svg`, `res/FolmExpander.svg`, `res/Bede.svg`, `res/Wanian.svg`, `res/Stefn.svg`, `res/Stede.svg`, `res/Brosnian.svg`, `res/Eft.svg`, `res/Scraef.svg`, `res/Weder.svg`, `res/WederExpander.svg`, `res/Aethm.svg`, `res/Windhearpe.svg`, `res/Woh.svg`, `res/Belhring.svg`, `res/Tid.svg`, `res/Wrixl.svg`, `res/Ryne.svg`, `res/Grund.svg`, `res/Salm.svg`, `res/Piob.svg`, `res/Skiddaw.svg`, `res/Sweng.svg`, `res/Sith.svg` | Panel artwork (shapes only; lettering is drawn in code). Blandan's panel is drawn in code, being too wide for Rack to keep as one image when zoomed in; `res/blandan-*.svg` are its faders |
 | `res/bevegelser-tree.png` | The linoprint behind Bevegelser's lanes (by Jonathan Davies), prepared and drawn the same way |
 | `res/endebyrdnes-landscape.png` | The linoprint behind Endebyrdnes's grid (by Jonathan Davies), prepared and drawn the same way |
 | `res/hearm-bird.png` | The linoprint behind Hearm's panel (by Jonathan Davies), prepared and drawn the same way |

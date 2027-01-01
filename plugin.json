@@ -436,6 +436,17 @@
         "Clock modulator",
         "Envelope follower"
       ]
+    },
+    {
+      "slug": "Sith",
+      "name": "Síð",
+      "description": "Melody round: a sequencer that makes its own tune from a scale or a chord, in which every move from one note to another is made once, and once only, before it comes round. REACH sets how far a move may go, from the scale up and down to every leap; the round falls into phrases that leave home and come back, with a breath between. Nothing is left to chance. With triggers at home and at the round's end, and how much is left and how big each move was as voltages",
+      "manualUrl": "https://raskeld.com/modules/sith.html",
+      "tags": [
+        "Sequencer",
+        "Quantizer",
+        "Arpeggiator"
+      ]
     }
   ]
 }
